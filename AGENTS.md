@@ -24,3 +24,6 @@
   shapes, status codes and error formats exactly — the frontend's behaviour depends on them.
 - Access rules live in app/Support/Rest/policies.php as a 1:1 translation of the Supabase RLS policies and column
   grants; every new table needs an entry (a test fails otherwise).
+- Storage uploads: supabase-js puts the file in a multipart field named "" which PHP drops. The frontend client must
+  rename it (phase 3, client.ts fetch wrapper); the server refuses multipart uploads without a file part.
+- Before every merge: review the PR diff against the Supabase originals, fix findings, re-run CI (owner's standing rule).

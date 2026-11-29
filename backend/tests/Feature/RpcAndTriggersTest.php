@@ -101,6 +101,8 @@ class RpcAndTriggersTest extends TestCase
 
         $this->order(['customer_phone' => '01722442364', 'status' => 'confirmed', 'created_at' => now('UTC')->subHours(2)]);
         $this->postJson('/rest/v1/orders', ['customer_phone' => '01722442364'] + $draft, $h)->assertStatus(201);
+        // dropped before the advance-payment rule runs, exactly like Supabase's trigger order
+        $this->postJson('/rest/v1/orders', ['customer_phone' => '01722442364', 'requires_advance_payment' => true] + $draft, $h)->assertStatus(201);
         $this->assertSame(0, DB::table('orders')->where('customer_phone', '01722442364')->where('status', 'abandoned')->count());
     }
 
@@ -196,6 +198,14 @@ class RpcAndTriggersTest extends TestCase
         $this->assertSame(['returned', 'inspected'], array_values((array) DB::table('orders')->where('id', $id)->first(['status', 'return_status'])));
         $this->assertSame(11, (int) DB::table('product_variants')->where('id', $this->variant)->value('stock'));
         $this->rpc('staff_receive_return', $args, $h)->assertStatus(400)->assertJsonPath('message', 'Return already received for this order');
+
+        // all items damaged: nothing restocked, inspection still saved
+        $id2 = $this->order(['status' => 'returned']);
+        $item2 = (string) Str::uuid();
+        DB::table('order_items')->insert(['id' => $item2, 'order_id' => $id2, 'product_id' => $this->prod, 'product_name' => 'Rack', 'product_price' => 1, 'quantity' => 1, 'total' => 1]);
+        $this->rpc('record_return_inspection', ['_order_id' => $id2, '_items' => [['order_item_id' => $item2, 'good_qty' => 0, 'damaged_qty' => 1]]], $h)
+            ->assertExactJson(['success' => true, 'restocked' => 0]);
+        $this->assertSame(0, (int) DB::table('return_inspections')->where('order_item_id', $item2)->value('restocked'));
         $this->rpc('does_not_exist', [], $h)->assertStatus(404)->assertJsonPath('code', 'PGRST202');
     }
 }

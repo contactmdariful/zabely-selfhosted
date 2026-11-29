@@ -45,8 +45,17 @@ class StorageController extends Controller
             return $this->err(403, 'Unauthorized', 'new row violates row-level security policy');
         }
         $path = $this->cleanPath($path) ?? abort(400);
+        // supabase-js sends the file in a multipart field named "" which PHP silently drops; the frontend client
+        // renames it to "file" (frontend/src/integrations/supabase/client.ts). Never store an empty object.
         $file = collect($request->allFiles())->flatten()->first();
+        $multipart = str_starts_with(strtolower((string) $request->header('Content-Type')), 'multipart/');
+        if ($multipart && ! $file) {
+            return $this->err(400, 'invalid_request', 'No file found in the upload');
+        }
         $bytes = $file ? (string) file_get_contents($file->getRealPath()) : $request->getContent();
+        if ($bytes === '') {
+            return $this->err(400, 'invalid_request', 'Empty upload');
+        }
         $mime = $file ? ($file->getMimeType() ?: $file->getClientMimeType()) : (string) $request->header('Content-Type', 'application/octet-stream');
         [$max, $types] = self::BUCKETS[$bucket];
         if ($max !== null && strlen($bytes) > $max) {

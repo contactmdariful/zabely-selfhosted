@@ -29,8 +29,9 @@ final class OrderTriggers
         }
         self::$registered = true;
         WriteHooks::on('orders', 'beforeInsert', function (array &$row) {
-            self::validateAdvancePayment($row);
+            // Postgres fires BEFORE triggers in name order: a_skip_incomplete… runs before enforce_advance_payment.
             self::skipIncompleteIfRealOrder($row);
+            self::validateAdvancePayment($row);
             if (($row['order_number'] ?? null) === null) {
                 $row['order_number'] = self::nextOrderNumber();
             }

@@ -46,6 +46,11 @@ class StorageTest extends TestCase
         $this->post('/storage/v1/object/product-images/2026/rack.png', ['' => $file], $h + ['x-upsert' => 'true'])->assertOk();
         $this->post('/storage/v1/object/product-images/../../.env', ['' => $file], $h)->assertStatus(400);
 
+        // a multipart request whose file part PHP dropped must not create an empty object
+        $this->post('/storage/v1/object/product-images/empty.png', ['cacheControl' => '3600'], $h + ['Content-Type' => 'multipart/form-data; boundary=x'])->assertStatus(400);
+        $this->call('POST', '/storage/v1/object/product-images/raw.webp', [], [], [], $this->transformHeadersToServerVars($h + ['Content-Type' => 'image/webp']), 'RIFFxxxxWEBP')->assertOk();
+        $this->assertSame('RIFFxxxxWEBP', Storage::disk('public')->get('product-images/raw.webp'));
+
         $bigText = UploadedFile::fake()->createWithContent('x.txt', 'hello');
         $this->post('/storage/v1/object/product-description-images/x.txt', ['' => $bigText], $h)->assertStatus(415);
 

@@ -378,7 +378,7 @@ final class Functions
             }
             DB::table('return_inspections')->insert(['id' => (string) Str::uuid(), 'order_id' => $orderId, 'order_item_id' => $oi->id,
                 'good_qty' => $good, 'damaged_qty' => $bad, 'note' => ($i['note'] ?? '') === '' ? null : $i['note'],
-                'restocked' => $good > 0 && $vid !== null, 'inspected_by' => $this->user->id]);
+                'restocked' => (int) ($good > 0 && $vid !== null), 'inspected_by' => $this->user->id]);
         }
         if ($restocked > 0) {
             WriteHooks::afterUpdate('product_variants', [], []);
