@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
 class VerifyImport extends Command
 {
     protected $signature = 'zabely:verify-import
-        {--storage-base= : Same value given to zabely:import-supabase}
+        {--site-url= : Same value given to zabely:import-supabase}
         {--supabase-url= : Supabase project URL (default SUPABASE_URL)}
         {--no-deep : Only counts and totals}';
 
@@ -31,6 +31,9 @@ class VerifyImport extends Command
     {
         $source = DB::connection('supabase');
         $target = DB::connection();
+
+        $this->info('0) Schema: nullability and defaults of every column match Supabase');
+        $this->schemaCheck($source);
 
         $this->info('1) Row counts');
         $this->line(sprintf('  %-28s %10s %10s', 'table', 'supabase', 'mysql'));
@@ -57,7 +60,7 @@ class VerifyImport extends Command
             $this->info('3) Every row and every value');
             $converter = new ValueConverter(
                 (string) ($this->option('supabase-url') ?: env('SUPABASE_URL', '')),
-                $this->option('storage-base') ?: null,
+                $this->option('site-url') ?: null,
             );
             $cmp = new RowComparator;
             $this->deepUsers($source, $target, $converter, $cmp);
@@ -76,6 +79,37 @@ class VerifyImport extends Command
         return self::SUCCESS;
     }
 
+    private function schemaCheck($source): void
+    {
+        $pg = [];
+        foreach ($source->select("select table_name, column_name, is_nullable, column_default from information_schema.columns where table_schema = 'public'") as $c) {
+            $pg[$c->table_name][$c->column_name] = $c;
+        }
+        foreach (SupabaseImportPlan::tables() as $table) {
+            $issues = [];
+            $appDefaults = array_keys(\App\Support\Rest\Defaults::for($table));
+            foreach (\Illuminate\Support\Facades\Schema::getColumns($table) as $m) {
+                if (! empty($m['generation'])) {
+                    continue;
+                }
+                $p = $pg[$table][$m['name']] ?? null;
+                if (! $p) {
+                    continue; // column sets are compared by the import itself
+                }
+                $pgNullable = $p->is_nullable === 'YES';
+                if ($pgNullable !== (bool) $m['nullable']) {
+                    $issues[] = $m['name'].' nullable '.($pgNullable ? 'yes' : 'no').' vs '.($m['nullable'] ? 'yes' : 'no');
+                }
+                $handled = $m['default'] !== null || in_array($m['name'], $appDefaults, true)
+                    || ($m['name'] === 'id' && str_contains((string) $p->column_default, 'gen_random_uuid'));
+                if ($p->column_default !== null && ! $handled) {
+                    $issues[] = $m['name'].' has no default (Supabase: '.$p->column_default.')';
+                }
+            }
+            $this->report($issues === [], sprintf('  %-28s %s', $table, $issues ? implode('; ', $issues) : ''));
+        }
+    }
+
     private function report(bool $ok, string $line): void
     {
         $this->problems += $ok ? 0 : 1;
@@ -88,7 +122,7 @@ class VerifyImport extends Command
         $cols = [];
         foreach (Schema::getColumns($table) as $c) {
             if (empty($c['generation'])) {
-                $cols[$c['name']] = $c['type_name'];
+                $cols[$c['name']] = \App\Support\Rest\JsonColumns::type($table, $c['name'], $c['type_name']);
             }
         }
 

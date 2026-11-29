@@ -31,6 +31,25 @@ class SchemaTest extends TestCase
         $this->assertSame(count($plan), count(array_unique($plan)));
     }
 
+    public function test_json_column_list_matches_the_schema(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('MariaDB reports JSON as LONGTEXT; the list exists for that reason.');
+        }
+        $declared = [];
+        foreach (array_merge(['users'], SupabaseImportPlan::tables()) as $t) {
+            foreach (Schema::getColumns($t) as $c) {
+                if (strtolower($c['type_name']) === 'json') {
+                    $declared[$t][] = $c['name'];
+                }
+            }
+        }
+        $expected = \App\Support\Rest\JsonColumns::MAP;
+        ksort($declared);
+        ksort($expected);
+        $this->assertEquals($expected, $declared);
+    }
+
     private function order(array $overrides = []): string
     {
         $customer = (string) Str::uuid();

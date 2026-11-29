@@ -11,7 +11,7 @@ class ValueConverterTest extends TestCase
 {
     private function converter(): ValueConverter
     {
-        return new ValueConverter('https://zouuffgvmiekphfuoqay.supabase.co', 'https://zabely.com/storage');
+        return new ValueConverter('https://zouuffgvmiekphfuoqay.supabase.co', 'https://zabely.com');
     }
 
     public static function cases(): array
@@ -28,11 +28,12 @@ class ValueConverterTest extends TestCase
             'bangla text untouched' => ['বাংলা টেক্সট', 'text', 'বাংলা টেক্সট'],
             'decimal untouched' => ['3499.00', 'decimal', '3499.00'],
             'storage url' => ['https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/object/public/product-images/a b.jpg', 'text',
-                'https://zabely.com/storage/product-images/a b.jpg'],
+                'https://zabely.com/storage/v1/object/public/product-images/a b.jpg'],
             'escaped storage url in json' => ['{"u":"https:\/\/zouuffgvmiekphfuoqay.supabase.co\/storage\/v1\/object\/public\/branding\/logo.png"}', 'json',
-                '{"u":"https:\/\/zabely.com\/storage\/branding\/logo.png"}'],
+                '{"u":"https:\/\/zabely.com\/storage\/v1\/object\/public\/branding\/logo.png"}'],
+            'non-storage supabase url untouched' => ['https://zouuffgvmiekphfuoqay.supabase.co/functions/v1/x', 'text', 'https://zouuffgvmiekphfuoqay.supabase.co/functions/v1/x'],
             'render url in json' => ['{"u":"https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/render/image/public/product-images/x.webp?width=400"}', 'json',
-                '{"u":"https://zabely.com/storage/product-images/x.webp?width=400"}'],
+                '{"u":"https://zabely.com/storage/v1/render/image/public/product-images/x.webp?width=400"}'],
         ];
     }
 

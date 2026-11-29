@@ -15,12 +15,12 @@ use Throwable;
  * Read-only on Supabase. Re-runnable: MySQL tables are emptied first (use it again on switch-over night
  * for the final copy). Rows keep their UUIDs, so links, invoices and courier consignments stay valid.
  *
- *   php artisan zabely:import-supabase --storage-base=https://zabely.com/storage
+ *   php artisan zabely:import-supabase --site-url=https://zabely.com
  */
 class ImportSupabase extends Command
 {
     protected $signature = 'zabely:import-supabase
-        {--storage-base= : Rewrite Supabase public file URLs to this base (e.g. https://zabely.com/storage)}
+        {--site-url= : New site origin; Supabase file URLs become <site-url>/storage/v1/... (e.g. https://zabely.com)}
         {--supabase-url= : Supabase project URL whose file links are rewritten (default SUPABASE_URL)}
         {--only=* : Import only these tables (users = auth users)}
         {--chunk=500 : Rows per insert}
@@ -42,7 +42,7 @@ class ImportSupabase extends Command
 
         $converter = new ValueConverter(
             (string) ($this->option('supabase-url') ?: env('SUPABASE_URL', '')),
-            $this->option('storage-base') ?: null,
+            $this->option('site-url') ?: null,
         );
 
         $target->statement('SET FOREIGN_KEY_CHECKS=0');
@@ -75,7 +75,7 @@ class ImportSupabase extends Command
             if (! empty($c['generation'])) {
                 continue; // generated columns are computed by MySQL
             }
-            $cols[$c['name']] = $c['type_name'];
+            $cols[$c['name']] = \App\Support\Rest\JsonColumns::type($table, $c['name'], $c['type_name']);
         }
 
         return $cols;

@@ -9,12 +9,6 @@ namespace App\Support\Import;
  */
 final class SupabaseImportPlan
 {
-    /** Supabase public storage prefixes that are rewritten to the new site's storage URL. */
-    public const STORAGE_PREFIXES = [
-        '/storage/v1/object/public/',
-        '/storage/v1/render/image/public/',
-    ];
-
     /** @return list<string> */
     public static function tables(): array
     {

@@ -62,6 +62,25 @@ final class TableMeta
         return self::$fks[$table];
     }
 
+    /** Plain literal column defaults (not expressions like CURRENT_TIMESTAMP), as PHP values. */
+    public static function literalDefaults(string $table): array
+    {
+        $out = [];
+        foreach (self::columns($table) as $name => $m) {
+            $d = $m['default'];
+            if ($d === null || $m['generated'] || str_contains((string) $d, '(') || stripos((string) $d, 'current_timestamp') !== false) {
+                continue;
+            }
+            $d = trim((string) $d);
+            if (strlen($d) >= 2 && $d[0] === "'" && $d[strlen($d) - 1] === "'") {
+                $d = str_replace("''", "'", substr($d, 1, -1));
+            }
+            $out[$name] = $d;
+        }
+
+        return $out;
+    }
+
     public static function isBoolean(string $table, string $column): bool
     {
         return (self::columns($table)[$column]['type'] ?? '') === 'tinyint(1)';

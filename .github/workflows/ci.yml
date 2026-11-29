@@ -7,22 +7,29 @@ on:
 
 jobs:
   backend:
-    name: Laravel on MySQL 8
+    # cPanel hosts run MySQL 8 or MariaDB; test all of them.
+    name: Laravel on ${{ matrix.db }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mysql:8.0', 'mariadb:10.6', 'mariadb:10.11']
     defaults:
       run:
         working-directory: backend
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.db }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: zabely_test
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: zabely_test
         ports: ['3306:3306']
         options: >-
-          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+          --health-cmd="mysqladmin ping -proot || healthcheck.sh --connect" --health-interval=5s --health-timeout=5s --health-retries=30
     env:
-      DB_CONNECTION: mysql
+      DB_CONNECTION: ${{ startsWith(matrix.db, 'mariadb') && 'mariadb' || 'mysql' }}
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_DATABASE: zabely_test

@@ -14,7 +14,7 @@ final class ValueConverter
 {
     public function __construct(
         private readonly string $supabaseOrigin = '',
-        private readonly ?string $storageBase = null,
+        private readonly ?string $storageBase = null, // new site origin, e.g. https://zabely.com
     ) {}
 
     /**
@@ -74,21 +74,25 @@ final class ValueConverter
         return in_array(strtolower((string) $value), ['1', 't', 'true', 'y', 'yes', 'on'], true);
     }
 
-    /** Supabase public storage URLs → the new site's storage URL (same bucket/path). */
+    /**
+     * Supabase file URLs → the same /storage/v1/... path on the new site, e.g.
+     * https://<project>.supabase.co/storage/v1/object/public/product-images/a.jpg
+     *   → https://zabely.com/storage/v1/object/public/product-images/a.jpg
+     * The path is kept so the image resizer (/storage/v1/render/image/...) and the frontend's
+     * thumbnail logic keep working. Only storage URLs are touched.
+     */
     public function rewriteStorage(string $text, bool $json): string
     {
         $host = (string) parse_url($this->supabaseOrigin, PHP_URL_HOST);
         if ($this->storageBase === null || $host === '' || ! str_contains($text, $host)) {
             return $text;
         }
-        $base = rtrim($this->storageBase, '/').'/';
-        foreach (SupabaseImportPlan::STORAGE_PREFIXES as $prefix) {
-            $from = rtrim($this->supabaseOrigin, '/').$prefix;
-            $text = str_replace($from, $base, $text);
-            if ($json) {
-                // JSON may escape slashes ("https:\/\/...").
-                $text = str_replace(str_replace('/', '\/', $from), str_replace('/', '\/', $base), $text);
-            }
+        $from = rtrim($this->supabaseOrigin, '/').'/storage/v1/';
+        $to = rtrim($this->storageBase, '/').'/storage/v1/';
+        $text = str_replace($from, $to, $text);
+        if ($json) {
+            // JSON may escape slashes ("https:\/\/...").
+            $text = str_replace(str_replace('/', '\/', $from), str_replace('/', '\/', $to), $text);
         }
 
         return $text;

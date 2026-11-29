@@ -216,6 +216,21 @@ class RestApiTest extends TestCase
         $this->assertSame(2, DB::table('orders')->count());
     }
 
+    public function test_public_review_uses_column_default_rating_and_delete_never_returns_hidden_columns(): void
+    {
+        // rating omitted → default 5 passes the 1..5 check, like Supabase's WITH CHECK after defaults
+        $this->postJson('/rest/v1/product_reviews', ['product_id' => $this->ids['p1'], 'customer_name' => 'Rahim', 'customer_phone' => '01700000000'], $this->anon())->assertStatus(201);
+        $this->assertSame(5, (int) DB::table('product_reviews')->value('rating'));
+
+        $h = $this->staff() + ['Prefer' => 'return=representation'];
+        $res = $this->deleteJson($this->q('product_reviews', ['customer_name' => 'eq.Rahim']), [], $h)->assertOk()->json(0);
+        $this->assertArrayNotHasKey('customer_phone', $res);
+        $this->flushHeaders();
+        $this->deleteJson($this->q('products', ['slug' => 'eq.shoe-box', 'select' => 'slug,cost_price']), [], $this->staff() + ['Prefer' => 'return=representation'])
+            ->assertStatus(403);
+        $this->assertSame(1, DB::table('products')->where('slug', 'shoe-box')->count()); // rolled back
+    }
+
     public function test_insert_many_with_defaults(): void
     {
         $h = $this->staff() + ['Prefer' => 'return=representation,missing=default'];

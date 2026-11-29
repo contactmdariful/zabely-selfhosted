@@ -46,9 +46,9 @@ jobs:
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan migrate --force
       - name: Import all data
-        run: php artisan zabely:import-supabase --force --storage-base=https://zabely.com/storage
+        run: php artisan zabely:import-supabase --force --site-url=https://zabely.com
       - name: Verify counts and totals
-        run: php artisan zabely:verify-import --storage-base=https://zabely.com/storage
+        run: php artisan zabely:verify-import --site-url=https://zabely.com
       - name: Download files
         if: ${{ inputs.files }}
         run: php artisan zabely:import-storage && du -sh storage/app/public/*
