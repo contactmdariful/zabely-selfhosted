@@ -163,18 +163,18 @@ class GoTrueTest extends TestCase
         DB::table('user_permissions')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'permission_key' => 'reports.view', 'override_type' => 'grant']);
         DB::table('user_permissions')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'permission' => 'orders.edit', 'override_type' => 'revoke']);
 
-        Route::middleware('staff')->get('/rest/v1/_test_staff', fn () => ['ok' => true]);
-        Route::middleware('permission:orders.edit')->get('/rest/v1/_test_perm', fn () => ['ok' => true]);
+        Route::middleware('staff')->get('/test-only/staff', fn () => ['ok' => true]);
+        Route::middleware('permission:orders.edit')->get('/test-only/perm', fn () => ['ok' => true]);
         $token = $this->signIn()->json('access_token');
 
-        $this->getJson('/rest/v1/_test_staff', $this->as($token))->assertStatus(403);   // no role yet = customer
+        $this->getJson('/test-only/staff', $this->as($token))->assertStatus(403);   // no role yet = customer
         DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'role' => 'staff']);
-        $this->getJson('/rest/v1/_test_staff', $this->as($token))->assertOk();
-        $this->getJson('/rest/v1/_test_perm', $this->as($token))->assertStatus(403);    // revoked
+        $this->getJson('/test-only/staff', $this->as($token))->assertOk();
+        $this->getJson('/test-only/perm', $this->as($token))->assertStatus(403);    // revoked
         $this->assertSame(['orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
 
         DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'role' => 'super_admin']);
-        $this->getJson('/rest/v1/_test_perm', $this->as($token))->assertOk();
+        $this->getJson('/test-only/perm', $this->as($token))->assertOk();
         $this->assertSame(['orders.edit', 'orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
     }
 }

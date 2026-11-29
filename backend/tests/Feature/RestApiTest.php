@@ -58,9 +58,11 @@ class RestApiTest extends TestCase
     private function staff(string $role = 'staff'): array
     {
         $uid = (string) Str::uuid();
-        DB::table('users')->insert(['id' => $uid, 'email' => "$role@zabely.com", 'password' => bcrypt('Secret123')]);
+        $email = $role.'-'.Str::random(6).'@zabely.com';
+        DB::table('users')->insert(['id' => $uid, 'email' => $email, 'password' => bcrypt('Secret123')]);
         DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $uid, 'role' => $role]);
-        $token = $this->postJson('/auth/v1/token?grant_type=password', ['email' => "$role@zabely.com", 'password' => 'Secret123'])->json('access_token');
+        $this->flushHeaders();
+        $token = $this->postJson('/auth/v1/token?grant_type=password', ['email' => $email, 'password' => 'Secret123'])->json('access_token');
         $this->app['auth']->forgetGuards();
 
         return ['Authorization' => "Bearer $token"];
@@ -68,6 +70,7 @@ class RestApiTest extends TestCase
 
     private function anon(): array
     {
+        $this->flushHeaders();
         $this->app['auth']->forgetGuards();
 
         return ['apikey' => 'sb_publishable_x', 'Authorization' => 'Bearer sb_publishable_x'];
@@ -158,7 +161,8 @@ class RestApiTest extends TestCase
         $h = $this->staff();
         $res = $this->withHeaders($h + ['Prefer' => 'count=exact'])->getJson($this->q('orders', ['select' => 'id', 'limit' => '1', 'offset' => '1']));
         $res->assertOk()->assertHeader('Content-Range', '1-1/2');
-        $this->withHeaders($h + ['Prefer' => 'count=exact'])->call('HEAD', $this->q('orders', ['select' => 'id']))->assertHeader('Content-Range', '0-1/2');
+        $this->call('HEAD', $this->q('orders', ['select' => 'id']), [], [], [], $this->transformHeadersToServerVars($h + ['Prefer' => 'count=exact']))
+            ->assertHeader('Content-Range', '0-1/2');
 
         $one = $this->withHeaders($h + ['Accept' => 'application/vnd.pgrst.object+json'])->getJson($this->q('orders', ['select' => 'order_number', 'order_number' => 'eq.168']));
         $one->assertOk()->assertExactJson(['order_number' => '168']);
@@ -191,6 +195,7 @@ class RestApiTest extends TestCase
         $this->assertSame(2, (int) DB::table('storefront_revision')->value('rev'));
         $this->assertNotNull(DB::table('products')->where('slug', 'rack')->value('updated_at'));
 
+        $this->flushHeaders();
         $this->patchJson('/rest/v1/products', ['price' => 1], $this->staff('admin'))->assertStatus(400)->assertJsonPath('code', '21000');
         $this->patchJson($this->q('products', ['slug' => 'eq.rack']), ['price' => 1], $this->anon())->assertNoContent();
         $this->assertSame('3299.00', DB::table('products')->where('slug', 'rack')->value('price'));
