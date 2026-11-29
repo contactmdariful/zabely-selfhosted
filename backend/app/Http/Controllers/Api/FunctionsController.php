@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Functions\EdgeFunction;
+use App\Functions\PlaceOrder;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * /functions/v1/{name}[/{subpath}] — supabase.functions.invoke(name) and the direct fetch() calls.
+ * Each ported Edge Function is one class; names not ported yet answer 404 like Supabase does.
+ */
+class FunctionsController extends Controller
+{
+    /** @var array<string, class-string<EdgeFunction>> */
+    public const FUNCTIONS = [
+        'place-order' => PlaceOrder::class,
+    ];
+
+    public function handle(Request $request, string $name, string $subpath = ''): Response
+    {
+        $class = self::FUNCTIONS[$name] ?? null;
+        if ($class === null) {
+            return response()->json(['code' => 'NOT_FOUND', 'message' => 'Requested function was not found'], 404, EdgeFunction::CORS);
+        }
+        $fn = app($class);
+        if ($request->isMethod('OPTIONS')) {
+            return response('ok', 200, $fn->cors());
+        }
+
+        return $fn->handle($request, $subpath);
+    }
+}

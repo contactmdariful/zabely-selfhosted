@@ -2,9 +2,9 @@
 
 namespace App\Support\Rest;
 
+use App\Support\Db\Rows;
 use App\Support\Rest\Hooks\WriteHooks;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * INSERT / UPSERT / UPDATE / DELETE for the data API, inside one transaction, with the policy checks
@@ -96,21 +96,7 @@ final class Writer
 
     private function updateOne(string $table, array $old, array $changes): mixed
     {
-        $pk = TableMeta::primaryKey($table);
-        if (TableMeta::has($table, 'updated_at') && ! array_key_exists('updated_at', $changes)) {
-            $changes['updated_at'] = now('UTC')->format('Y-m-d H:i:s.u');
-        }
-        WriteHooks::beforeUpdate($table, $old, $changes);
-        if ($changes !== []) {
-            $q = DB::table($table);
-            foreach ($pk as $c) {
-                $q->where($c, $old[$c]);
-            }
-            $q->update($changes);
-        }
-        WriteHooks::afterUpdate($table, $old, $changes);
-
-        return count($pk) === 1 ? ($changes[$pk[0]] ?? $old[$pk[0]]) : array_map(fn ($c) => $changes[$c] ?? $old[$c], $pk);
+        return Rows::updateOne($table, $old, $changes);
     }
 
     /** Rows matched by the request filters that the caller may see (locked for the write). */
@@ -148,22 +134,9 @@ final class Writer
         return $row;
     }
 
-    /** Postgres column defaults that MySQL cannot express. */
     private function withDefaults(string $table, array $row): array
     {
-        $pk = TableMeta::primaryKey($table);
-        // UUID ids: CHAR(36) on MySQL / MariaDB ≤ 10.6, native UUID type on MariaDB ≥ 10.7.
-        $idType = TableMeta::columns($table)['id']['type'] ?? '';
-        if ($pk === ['id'] && ! isset($row['id']) && (str_starts_with($idType, 'char(36)') || $idType === 'uuid')) {
-            $row['id'] = (string) Str::uuid();
-        }
-        foreach (Defaults::for($table) as $col => $make) {
-            if (! array_key_exists($col, $row)) {
-                $row[$col] = $make();
-            }
-        }
-
-        return $row;
+        return Rows::withDefaults($table, $row);
     }
 
     private function findConflict(string $table, array $conflict, array $row): ?array
