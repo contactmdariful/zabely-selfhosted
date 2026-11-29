@@ -48,7 +48,7 @@ jobs:
       - name: Import all data
         run: php artisan zabely:import-supabase --force --storage-base=https://zabely.com/storage
       - name: Verify counts and totals
-        run: php artisan zabely:verify-import
+        run: php artisan zabely:verify-import --storage-base=https://zabely.com/storage
       - name: Download files
         if: ${{ inputs.files }}
         run: php artisan zabely:import-storage && du -sh storage/app/public/*
