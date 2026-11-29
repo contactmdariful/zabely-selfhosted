@@ -16,7 +16,7 @@ return [
     */
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'web'),
+        'guard' => env('AUTH_GUARD', 'supabase'),
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
@@ -41,6 +41,11 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+        ],
+
+        // Bearer JWT issued by /auth/v1/token (see App\\Support\\Auth\\GoTrue). No token / the public key = anon.
+        'supabase' => [
+            'driver' => 'supabase-jwt',
         ],
     ],
 

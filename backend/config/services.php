@@ -2,6 +2,11 @@
 
 return [
 
+    // Signing secret for login tokens (JWT HS256). Defaults to a value derived from APP_KEY.
+    'gotrue' => [
+        'jwt_secret' => env('JWT_SECRET'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

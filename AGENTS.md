@@ -19,3 +19,8 @@
 - cPanel limits: no long-running workers. Background work runs from one cron line
   (`* * * * * php artisan schedule:run`), queues are processed with `queue:work --stop-when-empty` from the scheduler.
 - Packagist is unreachable from the agent sandbox: dependencies install and tests run in GitHub Actions (MySQL 8 service).
+- Backend speaks the Supabase HTTP API (docs/SUPABASE-COMPAT-API.md): /rest/v1 (PostgREST subset), /rest/v1/rpc,
+  /functions/v1, /storage/v1, /auth/v1. The frontend keeps supabase-js; only the URL/key change. Match response
+  shapes, status codes and error formats exactly — the frontend's behaviour depends on them.
+- Access rules live in app/Support/Rest/policies.php as a 1:1 translation of the Supabase RLS policies and column
+  grants; every new table needs an entry (a test fails otherwise).
