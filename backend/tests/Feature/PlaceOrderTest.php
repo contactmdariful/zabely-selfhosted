@@ -54,8 +54,13 @@ class PlaceOrderTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->call('POST', '/functions/v1/place-order', [], [], [],
+        $r = $this->call('POST', '/functions/v1/place-order', [], [], [],
             ['CONTENT_TYPE' => 'application/json', 'HTTP_APIKEY' => 'pk', 'REMOTE_ADDR' => '203.0.113.9'], json_encode($body));
+        if ($r->status() === 500 && is_file($log = storage_path('logs/laravel.log'))) {
+            fwrite(STDERR, "\n--- laravel.log ---\n".substr((string) file_get_contents($log), -1500)."\n");
+        }
+
+        return $r;
     }
 
     public function test_new_order_prices_stock_customer_items_and_timeline(): void
