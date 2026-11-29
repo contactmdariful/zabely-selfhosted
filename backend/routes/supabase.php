@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\GoTrueController;
+use App\Http\Controllers\Api\RestController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,4 +14,9 @@ Route::prefix('auth/v1')->group(function () {
     Route::get('user', [GoTrueController::class, 'user']);
     Route::put('user', [GoTrueController::class, 'updateUser']);
     Route::post('logout', [GoTrueController::class, 'logout']);
+});
+
+Route::prefix('rest/v1')->group(function () {
+    Route::match(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'], '{table}', [RestController::class, 'handle'])
+        ->where('table', '[a-z_][a-z0-9_]*');
 });
