@@ -15,6 +15,13 @@ export default defineConfig(({ mode }) => ({
     headers: {
       'Cache-Control': 'no-store',
     },
+    // Local development: forward the Supabase-style API paths to Laravel (`php artisan serve`).
+    proxy: Object.fromEntries(
+      ['/auth/v1', '/rest/v1', '/storage/v1', '/functions/v1'].map((p) => [
+        p,
+        { target: process.env.BACKEND_DEV_URL || 'http://127.0.0.1:8000', changeOrigin: true },
+      ]),
+    ),
   },
   plugins: [
     react(),

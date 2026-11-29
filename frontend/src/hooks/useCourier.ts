@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { checkCourierStatusAfterBooking } from '@/lib/courierCheckAfterBooking';
+import { BACKEND_URL } from '@/integrations/supabase/backend';
 
 interface ConsignmentRequest {
   order_id: string;
@@ -41,7 +42,7 @@ interface TrackingResponse {
   courier: string;
 }
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://zouuffgvmiekphfuoqay.supabase.co';
+const SUPABASE_URL = BACKEND_URL;
 
 export const useCreateConsignment = () => {
   const { toast } = useToast();

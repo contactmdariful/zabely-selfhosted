@@ -20,6 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { BACKEND_PUBLIC_KEY, BACKEND_URL } from '@/integrations/supabase/backend';
 
 interface Courier {
   id: string;
@@ -44,10 +45,10 @@ const COURIER_GUIDES: Record<string, string> = {
   redx: 'Go to RedX Merchant Dashboard → API Settings → Webhook URL → Paste Callback URL',
 };
 
-const WEBHOOK_URL = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/courier-webhook`;
+const WEBHOOK_URL = `${BACKEND_URL}/functions/v1/courier-webhook`;
 // Only used by the reachability ping. It is NOT the webhook token: courier-webhook accepts a
 // Steadfast call only when its Bearer token equals that courier's saved API Secret.
-const AUTH_TOKEN = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const AUTH_TOKEN = BACKEND_PUBLIC_KEY;
 /** The Callback URL names the courier so the webhook never has to guess it from the payload. */
 const courierWebhookUrl = (code: string) => `${WEBHOOK_URL}/${code.toLowerCase()}`;
 

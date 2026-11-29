@@ -27,3 +27,9 @@
 - Storage uploads: supabase-js puts the file in a multipart field named "" which PHP drops. The frontend client must
   rename it (phase 3, client.ts fetch wrapper); the server refuses multipart uploads without a file part.
 - Before every merge: review the PR diff against the Supabase originals, fix findings, re-run CI (owner's standing rule).
+
+## Frontend ↔ backend
+- `frontend/src/integrations/supabase/backend.ts` decides the backend URL (`VITE_SUPABASE_URL`, empty = same domain) and wraps `fetch` (multipart field rename). `client.ts` only builds the client. Do not hard-code `supabase.co` anywhere.
+- `frontend/.lovable/staging/**` and `frontend/supabase/functions/_shared/**` are shared TypeScript the app imports (copied from the live repo); keep their paths so imports stay identical.
+- Dev: `php artisan serve` + `npm run dev` (Vite proxies `/auth/v1`, `/rest/v1`, `/storage/v1`, `/functions/v1` to `BACKEND_DEV_URL`, default `http://127.0.0.1:8000`).
+- CI job `e2e` runs the app's real client against Laravel (`frontend/e2e/supabase-client.e2e.ts`).

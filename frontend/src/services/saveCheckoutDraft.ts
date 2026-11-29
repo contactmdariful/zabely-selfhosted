@@ -1,3 +1,4 @@
+import { BACKEND_PUBLIC_KEY, BACKEND_URL } from '@/integrations/supabase/backend';
 import { supabase } from '@/integrations/supabase/client';
 import { checkoutMetaContext } from '@/lib/metaConsent';
 // Only consented context is supplied; the live handler ignores it until the coordinated Meta release.
@@ -6,9 +7,9 @@ export async function saveAbandonedCheckout(body: Record<string, unknown>, optio
     // Start synchronously on page hide; no auth/session refresh or metadata await.
     // Draft capability + device are validated by the handler; no tracking event is emitted.
     try {
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/abandoned-checkout`, {
+      const response = await fetch(`${BACKEND_URL}/functions/v1/abandoned-checkout`, {
         method: 'POST', keepalive: true,
-        headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        headers: { 'Content-Type': 'application/json', apikey: BACKEND_PUBLIC_KEY },
         body: JSON.stringify(payload),
       });
       return { data: await response.json(), error: response.ok ? null : new Error('DRAFT_SAVE_FAILED') };
