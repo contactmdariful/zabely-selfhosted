@@ -46,16 +46,26 @@ return new class extends Migration
             $table->integer('last_activity')->index();
         });
 
-        // Laravel Sanctum API tokens (admin + customer logins), keyed by UUID users.
-        Schema::create('personal_access_tokens', function (Blueprint $table) {
+        // GoTrue-compatible login sessions (supabase-js auth). Refresh tokens are stored as SHA-256 hashes,
+        // rotated on every refresh; reusing an old one (outside a 10 s grace) revokes the whole session.
+        Schema::create('auth_sessions', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('user_id')->index()->constrained('users')->cascadeOnDelete();
+            $table->text('user_agent')->nullable();
+            $table->string('ip', 64)->nullable();
+            $table->dateTime('revoked_at', 6)->nullable();
+            $table->dateTime('created_at', 6)->useCurrent();
+            $table->dateTime('updated_at', 6)->useCurrent();
+        });
+
+        Schema::create('auth_refresh_tokens', function (Blueprint $table) {
             $table->id();
-            $table->uuidMorphs('tokenable');
-            $table->text('name');
-            $table->string('token', 64)->unique();
-            $table->text('abilities')->nullable();
-            $table->timestamp('last_used_at')->nullable();
-            $table->timestamp('expires_at')->nullable()->index();
-            $table->timestamps();
+            $table->char('token_hash', 64)->unique();
+            $table->foreignUuid('session_id')->index()->constrained('auth_sessions')->cascadeOnDelete();
+            $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
+            $table->boolean('revoked')->default(false);
+            $table->dateTime('created_at', 6)->useCurrent();
+            $table->dateTime('revoked_at', 6)->nullable();
         });
 
         // Named counters (order numbers). Replaces the Postgres order-number trigger:
@@ -69,7 +79,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('sequences');
-        Schema::dropIfExists('personal_access_tokens');
+        Schema::dropIfExists('auth_refresh_tokens');
+        Schema::dropIfExists('auth_sessions');
         Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
