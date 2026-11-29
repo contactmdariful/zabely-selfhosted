@@ -38,7 +38,10 @@ check('admin signs in', !login.error && !!login.data.session?.access_token, logi
 {
   const { data: u } = await supabase.auth.getUser();
   check('getUser returns the admin', u.user?.email === email, u.user?.email);
-  const ctx = await supabase.rpc('get_admin_auth_context' as never);
+  // Called the way AuthContext.tsx calls it.
+  const ctx = await supabase.rpc('get_admin_auth_context', { _user_id: u.user!.id });
+  const other = await supabase.rpc('get_admin_auth_context', { _user_id: '00000000-0000-0000-0000-000000000000' });
+  check('get_admin_auth_context for someone else is empty', !other.error && !JSON.stringify(other.data).includes('admin'), other.data);
   check('get_admin_auth_context says admin', !ctx.error && JSON.stringify(ctx.data).includes('admin'), ctx.error ?? ctx.data);
   // Same as live Supabase: cost_price is never readable through the table, even for admins;
   // the admin panel gets it from staff_product_costs() (src/lib/productCosts.ts).
@@ -90,11 +93,12 @@ check('admin signs in', !login.error && !!login.data.session?.access_token, logi
 
 // --- session refresh and sign-out ---
 {
+  const { data: me } = await supabase.auth.getUser();
   const ref = await supabase.auth.refreshSession();
   check('refresh session', !ref.error && !!ref.data.session?.access_token, ref.error);
   const out = await supabase.auth.signOut();
   check('sign out', !out.error, out.error);
-  const after = await supabase.rpc('get_admin_auth_context' as never);
+  const after = await supabase.rpc('get_admin_auth_context', { _user_id: me.user!.id });
   check('after sign-out the visitor has no admin role', !after.error && !JSON.stringify(after.data).includes('admin'), after.error ?? after.data);
 }
 
