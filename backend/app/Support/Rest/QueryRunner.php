@@ -32,10 +32,15 @@ final class QueryRunner
 
         $total = $withCount ? (clone $q)->count() : null;
         $this->applyOrder($q, $table, $alias, $this->req->order[''] ?? []);
-        if (isset($this->req->limit[''])) {
+        $pk = TableMeta::primaryKey($table);
+        if ($onlyIds !== null && empty($this->req->order['']) && count($pk) === 1 && $onlyIds !== []) {
+            // Rows written by this request come back in write order, like PostgREST.
+            $q->orderByRaw("FIELD($alias.`{$pk[0]}`, ".implode(',', array_fill(0, count($onlyIds), '?')).')', $onlyIds);
+        }
+        if ($onlyIds === null && isset($this->req->limit[''])) {
             $q->limit($this->req->limit['']);
         }
-        if (isset($this->req->offset[''])) {
+        if ($onlyIds === null && isset($this->req->offset[''])) {
             $q->offset($this->req->offset['']);
             if (! isset($this->req->limit[''])) {
                 $q->limit(PHP_INT_MAX);

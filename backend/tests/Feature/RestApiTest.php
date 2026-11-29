@@ -164,9 +164,9 @@ class RestApiTest extends TestCase
         $this->call('HEAD', $this->q('orders', ['select' => 'id']), [], [], [], $this->transformHeadersToServerVars($h + ['Prefer' => 'count=exact']))
             ->assertHeader('Content-Range', '0-1/2');
 
-        $one = $this->withHeaders($h + ['Accept' => 'application/vnd.pgrst.object+json'])->getJson($this->q('orders', ['select' => 'order_number', 'order_number' => 'eq.168']));
+        $one = $this->get($this->q('orders', ['select' => 'order_number', 'order_number' => 'eq.168']), $h + ['Accept' => 'application/vnd.pgrst.object+json']);
         $one->assertOk()->assertExactJson(['order_number' => '168']);
-        $this->withHeaders($h + ['Accept' => 'application/vnd.pgrst.object+json'])->getJson($this->q('orders', ['select' => 'id']))
+        $this->get($this->q('orders', ['select' => 'id']), $h + ['Accept' => 'application/vnd.pgrst.object+json'])
             ->assertStatus(406)->assertJsonPath('code', 'PGRST116');
     }
 
