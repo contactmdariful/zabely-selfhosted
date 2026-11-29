@@ -32,6 +32,32 @@ const slug = `e2e-${Date.now()}`;
   check('visitor cannot insert products', !!denied.error, denied.status);
 }
 
+// --- checkout: place-order called like src/services/orderSubmission.ts invoke() ---
+{
+  const seed = await supabase.from('products').select('id').eq('slug', 'e2e-seed').single();
+  const body = {
+    request_id: crypto.randomUUID(), name: 'E2E Customer', phone: '01712345678',
+    address: 'House 1, Road 2, Dhanmondi, Dhaka', notes: null, shipping_zone: 'outside_dhaka',
+    items: [{ product_id: seed.data?.id, quantity: 2, size: null, color: null }],
+    device_id: 'e2e-device', requires_advance_payment: false, advance_payment_amount: 0,
+    risk_score: 0, is_flagged: false, meta_context: null,
+  };
+  const placed = await supabase.functions.invoke('place-order', { body });
+  const d = placed.data as Record<string, unknown> | null;
+  check('place-order saves the order', !placed.error && d?.success === true && !!d.orderId && !!d.orderNumber && !!d.customerId, placed.error ?? d);
+  check('place-order totals are numbers (orderSubmission checks this)',
+    [d?.subtotal, d?.shippingCost, d?.total].every((v) => typeof v === 'number') && d?.subtotal === 600 && d?.total === 720, d);
+  const again = await supabase.functions.invoke('place-order', { body });
+  check('retry of the same checkout is the same order', (again.data as any)?.idempotent === true && (again.data as any)?.orderId === d?.orderId, again.data);
+  const bad = await supabase.functions.invoke('place-order', {
+    body: { ...body, request_id: crypto.randomUUID(), phone: '01812345678', device_id: 'other', items: [{ product_id: crypto.randomUUID(), quantity: 1 }] },
+  });
+  let payload: Record<string, unknown> = {};
+  try { payload = await (bad.error as any).context.clone().json(); } catch { /* checked below */ }
+  check('unavailable product → 409 with a readable message', (bad.error as any)?.context?.status === 409
+    && payload.error_code === 'OUT_OF_STOCK' && payload.message === 'A cart product is unavailable', payload);
+}
+
 // --- admin login ---
 const login = await supabase.auth.signInWithPassword({ email, password });
 check('admin signs in', !login.error && !!login.data.session?.access_token, login.error);
