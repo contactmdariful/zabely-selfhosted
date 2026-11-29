@@ -152,7 +152,9 @@ final class Writer
     private function withDefaults(string $table, array $row): array
     {
         $pk = TableMeta::primaryKey($table);
-        if ($pk === ['id'] && ! isset($row['id']) && str_starts_with(TableMeta::columns($table)['id']['type'], 'char(36)')) {
+        // UUID ids: CHAR(36) on MySQL / MariaDB ≤ 10.6, native UUID type on MariaDB ≥ 10.7.
+        $idType = TableMeta::columns($table)['id']['type'] ?? '';
+        if ($pk === ['id'] && ! isset($row['id']) && (str_starts_with($idType, 'char(36)') || $idType === 'uuid')) {
             $row['id'] = (string) Str::uuid();
         }
         foreach (Defaults::for($table) as $col => $make) {
