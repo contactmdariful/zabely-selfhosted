@@ -1,0 +1,395 @@
+<?php
+
+namespace App\Support\Rpc;
+
+use App\Models\User;
+use App\Support\Rest\Hooks\OrderTriggers;
+use App\Support\Rest\Hooks\WriteHooks;
+use App\Support\Rest\Policy;
+use App\Support\Rest\RestError;
+use App\Support\Rest\Values;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * The Postgres functions the frontend calls through supabase.rpc(), ported line by line
+ * (sources read from Supabase, Nov 2026). Each returns the same JSON the function returned.
+ */
+final class Functions
+{
+    public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
+        'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
+        'staff_receive_return', 'record_return_inspection'];
+
+    public function __construct(private readonly ?User $user) {}
+
+    private function fail(string $message, string $code = 'P0001'): never
+    {
+        throw new RestError($code === '42501' ? ($this->user ? 403 : 401) : 400, $code, $message);
+    }
+
+    private function requireStaff(string $message = 'Not authorized', string $code = 'P0001'): void
+    {
+        if (! $this->user?->access()->isStaff()) {
+            $this->fail($message, $code);
+        }
+    }
+
+    private function now(): string
+    {
+        return now('UTC')->format('Y-m-d H:i:s.u');
+    }
+
+    /** Row → JSON values the way to_jsonb() renders them. */
+    private function json(string $table, object|array $row, ?array $only = null): array
+    {
+        $out = [];
+        foreach ((array) $row as $k => $v) {
+            if ($only === null || in_array($k, $only, true)) {
+                $out[$k] = Values::out($table, $k, $v);
+            }
+        }
+        if ($only !== null) {
+            $out = array_merge(array_flip($only), array_intersect_key($out, array_flip($only)));
+        }
+
+        return $out;
+    }
+
+    // ------------------------------------------------------------------------------------------
+
+    public function get_admin_auth_context(array $a): array
+    {
+        $id = $a['_user_id'] ?? null;
+        if (! $this->user || ! $id || $this->user->id !== $id) {
+            return ['roles' => [], 'permissions' => []];
+        }
+
+        return $this->user->access()->toArray();
+    }
+
+    /** SECURITY INVOKER: site_settings follow the caller's read policy (anon sees only public keys). */
+    public function storefront_bootstrap(array $a): array
+    {
+        $policy = new Policy($this->user?->access());
+        $q = DB::table('site_settings as s')->where('s.key', '<>', 'meta_tracking_secrets');
+        $policy->scopeRead('site_settings', $q, 's');
+        $settings = $q->get(['s.key', 's.value'])->map(fn ($s) => ['key' => $s->key, 'value' => json_decode($s->value, true)])->all();
+
+        $banners = DB::table('banners')->where('is_active', 1)->orderBy('sort_order')->get()
+            ->map(fn ($b) => $this->json('banners', $b, ['id', 'title_en', 'subtitle_en', 'image_url', 'link_url', 'sort_order', 'is_active', 'created_at', 'updated_at']))->all();
+
+        $footers = DB::table('footer_settings')->get();
+        $footer = match ($footers->count()) {
+            0 => null,
+            1 => $this->json('footer_settings', $footers[0], ['id', 'contact_phone', 'contact_email', 'contact_address', 'facebook_url', 'instagram_url',
+                'youtube_url', 'tiktok_url', 'whatsapp_number', 'copyright_text_en', 'about_text_en', 'payment_methods', 'whatsapp_message']),
+            default => 'ambiguous',
+        };
+
+        $links = DB::table('footer_links')->where('is_active', 1)->orderBy('group_name_en')->orderBy('sort_order')->get()
+            ->map(fn ($l) => $this->json('footer_links', $l, ['id', 'group_name_en', 'title_en', 'url', 'sort_order', 'is_active']))->all();
+
+        $categories = DB::table('categories')->where('is_active', 1)->orderBy('sort_order')->get()
+            ->map(fn ($c) => $this->json('categories', $c, ['id', 'name_en', 'slug', 'type', 'parent_id', 'image_url', 'is_active', 'sort_order',
+                'created_at', 'updated_at', 'seo_title', 'seo_description', 'short_description']))->all();
+
+        $sections = DB::table('homepage_sections')->orderBy('sort_order')->get()
+            ->map(fn ($h) => $this->json('homepage_sections', $h, ['id', 'section_key', 'title_en', 'subtitle_en', 'is_visible', 'sort_order', 'settings']))->all();
+
+        $menus = DB::table('menus')->where('location', 'header')->where('is_active', 1)->get();
+        $menu = match ($menus->count()) {
+            0 => null,
+            1 => [
+                'menu' => $this->json('menus', $menus[0]),
+                'items' => DB::table('menu_items')->where('menu_id', $menus[0]->id)->where('is_active', 1)->orderBy('sort_order')->get()
+                    ->map(fn ($i) => $this->json('menu_items', $i))->all(),
+            ],
+            default => 'ambiguous',
+        };
+
+        return [
+            'site_settings' => $settings, 'banners' => $banners, 'footer_settings' => $footer, 'footer_links' => $links,
+            'categories' => $categories, 'homepage_sections' => $sections, 'header_menu' => $menu,
+        ];
+    }
+
+    public function admin_dashboard_summary(array $a): array
+    {
+        $this->requireStaff();
+        $todayStart = Values::utc((string) ($a['_today_start'] ?? now('Asia/Dhaka')->startOfDay()->toIso8601String()));
+        $sale = "'confirmed','shipped','delivered'";
+        $today = DB::selectOne("select count(*) as n,
+              coalesce(sum(case when status in ($sale) then total end), 0) as sales,
+              coalesce(sum(case when status = 'delivered' then total end), 0) as delivered
+            from orders where is_deleted = 0 and created_at >= ?", [$todayStart]);
+        $agg = DB::selectOne("select count(*) as total,
+              sum(status = 'pending') as pending, coalesce(sum(case when status = 'pending' then total end), 0) as pending_value,
+              sum(status = 'confirmed') as confirmed, sum(status = 'shipped') as shipped, sum(status = 'delivered') as delivered,
+              sum(status = 'cancelled') as cancelled, sum(status = 'returned') as returned, sum(status = 'abandoned') as abandoned,
+              sum(is_flagged = 1) as flagged, coalesce(sum(case when status in ($sale) then total end), 0) as revenue,
+              sum(status in ($sale)) as sale_count, sum(status <> 'abandoned') as new_orders
+            from orders where is_deleted = 0");
+        $n = fn ($v) => Values::number((string) ($v ?? 0));
+        $i = fn ($v) => (int) ($v ?? 0);
+        $saleCount = $i($agg->sale_count);
+        $revenue = (string) $agg->revenue;
+
+        return [
+            'total' => $i($agg->total),
+            'todayOrders' => $i($today->n),
+            'todaySales' => $n($today->sales),
+            'todayDeliveredRevenue' => $n($today->delivered),
+            'pending' => $i($agg->pending),
+            'pendingValue' => $n($agg->pending_value),
+            'confirmed' => $i($agg->confirmed),
+            'shipped' => $i($agg->shipped),
+            'delivered' => $i($agg->delivered),
+            'cancelled' => $i($agg->cancelled),
+            'returned' => $i($agg->returned),
+            'abandoned' => $i($agg->abandoned),
+            'flagged' => $i($agg->flagged),
+            'totalRevenue' => $n($revenue),
+            'saleCount' => $saleCount,
+            'aov' => $saleCount > 0 ? (int) round((float) $revenue / $saleCount) : 0,
+            'conversionRate' => $i($agg->new_orders) > 0 ? (int) round($saleCount / $i($agg->new_orders) * 100) : 0,
+            'products' => DB::table('products')->where('is_active', 1)->count(),
+            'featuredProducts' => DB::table('products')->where('is_active', 1)->where('is_featured', 1)->count(),
+            'customersTotal' => DB::table('customers')->where('is_deleted', 0)->count(),
+            'customersToday' => DB::table('customers')->where('is_deleted', 0)->where('created_at', '>=', $todayStart)->count(),
+            'customersBlocked' => DB::table('customers')->where('is_deleted', 0)->where('is_blocked', 1)->count(),
+        ];
+    }
+
+    public function public_order_number(array $a): ?string
+    {
+        return DB::table('orders')->where('id', $a['_order_id'] ?? '')->where('is_deleted', 0)->value('order_number');
+    }
+
+    public function staff_product_costs(array $a): array
+    {
+        $this->requireStaff('not authorized', '42501');
+        $ids = $a['_product_ids'] ?? null;
+
+        return DB::table('products')->when(is_array($ids), fn (Builder $q) => $q->whereIn('id', $ids))->get(['id', 'cost_price'])
+            ->map(fn ($p) => ['product_id' => $p->id, 'cost_price' => $p->cost_price === null ? null : Values::number((string) $p->cost_price)])->all();
+    }
+
+    public function admin_list_review_phones(array $a): array
+    {
+        if (! $this->user?->access()->hasRole('super_admin', 'admin')) {
+            $this->fail('not authorized', '42501');
+        }
+
+        return DB::table('product_reviews')->get(['id', 'customer_phone'])->map(fn ($r) => (array) $r)->all();
+    }
+
+    public function public_order_lookup_secure(array $a): ?array
+    {
+        $n = ltrim(trim((string) ($a['_order_number'] ?? '')), '#');
+        $key = $a['_access_key'] ?? null;
+        if ($n === '' || ! $key || ! Str::isUuid((string) $key)) {
+            return null;
+        }
+        $o = DB::table('orders')->where('id', $key)->where('order_number', $n)->where('is_deleted', 0)->first();
+        if (! $o) {
+            return null;
+        }
+        $items = DB::table('order_items as oi')->where('oi.order_id', $o->id)->orderBy('oi.created_at')->get()
+            ->map(fn ($oi) => $this->json('order_items', $oi, ['id', 'product_id', 'product_name', 'product_price', 'size', 'color', 'quantity', 'total', 'created_at'])
+                + ['product_image' => DB::table('product_images')->where('product_id', $oi->product_id)->orderBy('sort_order')->value('image_url')])->all();
+
+        return [
+            'order' => $this->json('orders', $o, ['id', 'order_number', 'status', 'payment_status', 'shipping_zone', 'shipping_cost', 'subtotal', 'total',
+                'discount_amount', 'discount_note', 'customer_name', 'customer_phone', 'customer_address', 'notes', 'consignment_id', 'tracking_code',
+                'requires_advance_payment', 'advance_payment_status', 'advance_payment_amount', 'created_at', 'updated_at']),
+            'items' => $items,
+            'courier_name' => $o->courier_id ? DB::table('couriers')->where('id', $o->courier_id)->value('name') : null,
+        ];
+    }
+
+    /** Turn an Incomplete (abandoned) order into a confirmed order from its saved cart, taking stock. */
+    public function confirm_incomplete_order(array $a): array
+    {
+        $this->requireStaff();
+
+        return DB::transaction(function () use ($a) {
+            $o = DB::table('orders')->where('id', $a['_order_id'] ?? '')->lockForUpdate()->first();
+            if (! $o || $o->is_deleted) {
+                $this->fail('Order unavailable or in Trash');
+            }
+            if ($o->status === 'confirmed') {
+                return ['success' => true, 'idempotent' => true];
+            }
+            if ($o->status !== 'abandoned') {
+                $this->fail('Only incomplete orders can be confirmed here');
+            }
+            $meta = json_decode((string) $o->notes, true);
+            if (! is_array($meta) && $o->notes !== null && $o->notes !== '') {
+                throw new RestError(400, '22P02', 'invalid input syntax for type json');
+            }
+            $items = $meta['cart_data'] ?? null;
+            if (! is_array($items) || ! array_is_list($items) || count($items) === 0) {
+                $this->fail('Missing cart details; review this order before confirming');
+            }
+            if (DB::table('order_items')->where('order_id', $o->id)->exists()) {
+                $this->fail('Existing order items require review before confirmation');
+            }
+            $subtotal = '0';
+            foreach ($items as $i) {
+                $qty = isset($i['quantity']) ? (int) $i['quantity'] : null;
+                if ($qty === null || $qty < 1) {
+                    $this->fail('Invalid quantity');
+                }
+                $pid = $i['productId'] ?? $i['product_id'] ?? null;
+                $p = $pid ? DB::table('products')->where('id', $pid)->sharedLock()->first() : null;
+                if (! $p) {
+                    $this->fail('Product unavailable');
+                }
+                $price = (isset($i['price']) && $i['price'] !== '') ? (string) $i['price'] : (string) $p->price;
+                if (bccomp($price, '0', 2) < 0) {
+                    $this->fail('Invalid price');
+                }
+                $color = ($i['color'] ?? $i['colorName'] ?? null) ?: null;
+                $size = (string) ($i['size'] ?? '');
+                $v = DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
+                    ->where('pv.product_id', $p->id)
+                    ->where(fn ($q) => $color === null ? $q->whereNull('pv.color_id') : $q->whereRaw('lower(c.name) = lower(?)', [$color]))
+                    ->where(fn ($q) => $size === '' ? $q->whereNull('pv.size_id') : $q->where('s.name', $size))
+                    ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
+                if ($v) {
+                    if ($v->stock < $qty) {
+                        $this->fail("Insufficient stock for {$p->name_en}");
+                    }
+                    DB::table('product_variants')->where('id', $v->id)->decrement('stock', $qty);
+                    WriteHooks::afterUpdate('product_variants', [], []);
+                } elseif (DB::table('product_variants')->where('product_id', $p->id)->exists()) {
+                    $this->fail("Select a valid size/color for {$p->name_en}");
+                }
+                $line = bcmul($price, (string) $qty, 2);
+                DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'product_id' => $p->id, 'product_name' => $p->name_en,
+                    'product_price' => $price, 'cost_price' => $p->cost_price, 'size' => $size, 'color' => $color, 'quantity' => $qty, 'total' => $line]);
+                $subtotal = bcadd($subtotal, $line, 2);
+            }
+            WriteHooks::afterWrite('product_variants');
+
+            $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
+                ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
+            $ship = $allFree ? '0' : (string) $o->shipping_cost;
+            $total = bcsub(bcadd($subtotal, $ship, 2), (string) ($o->discount_amount ?? '0'), 2);
+            $recovery = array_merge(json_decode((string) ($o->recovery_metadata ?? '{}'), true) ?: [], $meta);
+            $note = trim((string) ($meta['customer_note'] ?? ''));
+            $changes = ['status' => 'confirmed', 'subtotal' => $subtotal, 'shipping_cost' => $ship,
+                'total' => bccomp($total, '0', 2) < 0 ? '0' : $total, 'recovery_metadata' => json_encode($recovery, JSON_UNESCAPED_UNICODE),
+                'notes' => $note === '' ? null : $note, 'updated_at' => $this->now()];
+            $old = (array) $o;
+            WriteHooks::beforeUpdate('orders', $old, $changes);
+            DB::table('orders')->where('id', $o->id)->update($changes);
+            WriteHooks::afterUpdate('orders', $old, $changes);
+            DB::table('abandoned_checkouts')->where('converted_order_id', $o->id)->update(['recovered' => 1]);
+            DB::table('activity_logs')->insert(['id' => (string) Str::uuid(), 'user_id' => $this->user->id, 'action' => 'confirm_incomplete_order',
+                'entity_type' => 'order', 'entity_id' => $o->id, 'details' => json_encode(['order_number' => $o->order_number])]);
+
+            return ['success' => true, 'idempotent' => false];
+        });
+    }
+
+    public function record_return_inspection(array $a): array
+    {
+        $this->requireStaff();
+
+        return DB::transaction(function () use ($a) {
+            $orderId = $a['_order_id'] ?? '';
+            if (! DB::table('orders')->where('id', $orderId)->where('status', 'returned')->lockForUpdate()->exists()) {
+                $this->fail('Only returned orders can be inspected');
+            }
+
+            return $this->inspect($orderId, $a['_items'] ?? null);
+        });
+    }
+
+    public function staff_receive_return(array $a): array
+    {
+        $this->requireStaff();
+
+        return DB::transaction(function () use ($a) {
+            $orderId = $a['_order_id'] ?? '';
+            $o = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+            if (! $o) {
+                $this->fail('Order not found');
+            }
+            if ($o->return_status === 'inspected') {
+                $this->fail('Return already received for this order');
+            }
+            if (! (in_array($o->status, ['partial_delivered', 'returned'], true) || ($o->status === 'cancelled' && $o->consignment_id !== null))) {
+                $this->fail('Only partial delivered, courier-cancelled or returned orders can be received back');
+            }
+            if ($o->status !== 'returned') {
+                $old = (array) $o;
+                $changes = ['status' => 'returned', 'updated_at' => $this->now()];
+                WriteHooks::beforeUpdate('orders', $old, $changes);
+                DB::table('orders')->where('id', $o->id)->update($changes);
+                WriteHooks::afterUpdate('orders', $old, $changes);
+                OrderTriggers::event($o->id, 'return_received', null, null, null, 'admin', $this->user->id, ['previous_status' => $o->status]);
+            }
+
+            return $this->inspect($o->id, $a['_items'] ?? null) + ['previous_status' => $o->status];
+        });
+    }
+
+    /** Shared body of record_return_inspection: good items back to stock once per order item. */
+    private function inspect(string $orderId, mixed $items): array
+    {
+        if (! is_array($items) || ! array_is_list($items)) {
+            $this->fail('Invalid items');
+        }
+        $restocked = 0;
+        foreach ($items as $i) {
+            $oi = DB::table('order_items')->where('id', $i['order_item_id'] ?? '')->where('order_id', $orderId)->first();
+            if (! $oi) {
+                $this->fail('Item not in this order');
+            }
+            if (DB::table('return_inspections')->where('order_item_id', $oi->id)->exists()) {
+                continue;
+            }
+            $good = (int) ($i['good_qty'] ?? 0);
+            $bad = (int) ($i['damaged_qty'] ?? 0);
+            if ($good < 0 || $bad < 0 || $good + $bad > $oi->quantity) {
+                $this->fail("Invalid quantities for {$oi->product_name}");
+            }
+            $vid = null;
+            if ($good > 0) {
+                $v = DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
+                    ->where('pv.product_id', $oi->product_id)
+                    ->where(fn ($q) => $q->where(fn ($x) => $x->whereNull('pv.color_id')->whereRaw('? is null', [$oi->color]))
+                        ->orWhereRaw('lower(c.name) = lower(?)', [$oi->color])->orWhereNull('pv.color_id'))
+                    ->where(fn ($q) => $q->whereRaw("coalesce(?, '') = ''", [$oi->size])->orWhere('s.name', $oi->size)->orWhereNull('pv.size_id'))
+                    ->orderByRaw('(lower(c.name) = lower(?)) is null, (lower(c.name) = lower(?)) desc', [$oi->color, $oi->color])->orderBy('pv.created_at')
+                    ->lockForUpdate()->first(['pv.id', 'pv.stock']);
+                if ($v) {
+                    $vid = $v->id;
+                    DB::table('stock_adjustments')->insert(['id' => (string) Str::uuid(), 'variant_id' => $v->id, 'product_id' => $oi->product_id,
+                        'previous_stock' => $v->stock, 'new_stock' => $v->stock + $good, 'adjustment' => $good, 'reason' => 'returned',
+                        'notes' => 'Return inspection order '.$orderId, 'adjusted_by' => $this->user->id]);
+                    DB::table('product_variants')->where('id', $v->id)->increment('stock', $good);
+                    $restocked += $good;
+                }
+            }
+            DB::table('return_inspections')->insert(['id' => (string) Str::uuid(), 'order_id' => $orderId, 'order_item_id' => $oi->id,
+                'good_qty' => $good, 'damaged_qty' => $bad, 'note' => ($i['note'] ?? '') === '' ? null : $i['note'],
+                'restocked' => $good > 0 && $vid !== null, 'inspected_by' => $this->user->id]);
+        }
+        if ($restocked > 0) {
+            WriteHooks::afterUpdate('product_variants', [], []);
+            WriteHooks::afterWrite('product_variants');
+        }
+        $old = (array) DB::table('orders')->where('id', $orderId)->first();
+        $changes = ['return_status' => 'inspected', 'updated_at' => $this->now()];
+        DB::table('orders')->where('id', $orderId)->update($changes);
+        WriteHooks::afterUpdate('orders', $old, $changes);
+        OrderTriggers::event($orderId, 'return_inspected', null, null, null, 'admin', $this->user->id, ['restocked' => $restocked]);
+
+        return ['success' => true, 'restocked' => $restocked];
+    }
+}

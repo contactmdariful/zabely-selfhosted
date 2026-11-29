@@ -18,6 +18,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Replacements for the Supabase database triggers (run by the data API, RPCs and functions).
+        \App\Support\Rest\Hooks\OrderTriggers::register();
+
         // "Authorization: Bearer <access_token>" from supabase-js. Anything that is not a valid,
         // unexpired token of an active session (including the public key) is treated as anon.
         Auth::viaRequest('supabase-jwt', function (Request $request): ?User {
