@@ -37,8 +37,9 @@ final class Writer
                     continue;
                 }
             }
-            $this->policy->assertInsert($table, $row);
             $row = $this->withDefaults($table, $row);
+            // Supabase evaluates WITH CHECK on the row after column defaults are applied.
+            $this->policy->assertInsert($table, $row + TableMeta::literalDefaults($table));
             try {
                 WriteHooks::beforeInsert($table, $row);
             } catch (Hooks\SkipRow) {

@@ -48,7 +48,7 @@ class RestController extends Controller
         $writer = new Writer($policy, $req, $runner);
         $representation = ($prefer['return'] ?? 'minimal') === 'representation';
 
-        return DB::transaction(function () use ($request, $table, $writer, $runner, $select, $representation, $single, $prefer, $req, $withCount) {
+        return DB::transaction(function () use ($request, $table, $writer, $runner, $select, $representation, $single, $prefer, $req, $withCount, $policy) {
             switch ($request->method()) {
                 case 'POST':
                     $body = $request->json()->all();
@@ -65,15 +65,7 @@ class RestController extends Controller
                     if (! $representation) {
                         return response()->noContent();
                     }
-                    $pk = \App\Support\Rest\TableMeta::primaryKey($table)[0];
-                    $out = array_map(function ($r) use ($table) {
-                        $o = [];
-                        foreach ($r as $k => $v) {
-                            $o[$k] = \App\Support\Rest\Values::out($table, $k, $v);
-                        }
-
-                        return $o;
-                    }, $deleted);
+                    $out = $this->projectDeleted($table, $deleted, $select, $policy);
 
                     return $this->rows($request, $out, $withCount ? count($out) : null, $single, 200, $req);
                 default:
@@ -86,6 +78,35 @@ class RestController extends Controller
 
             return $this->rows($request, $result['rows'], $withCount ? count($ids) : null, $single, $status, $req);
         });
+    }
+
+    /** Deleted rows can no longer be re-read: project the selected columns, never hidden or generated ones. */
+    private function projectDeleted(string $table, array $rows, array $select, Policy $policy): array
+    {
+        $hidden = $policy->hidden($table);
+        $cols = [];
+        if ($select['star']) {
+            foreach (\App\Support\Rest\TableMeta::columns($table) as $c => $m) {
+                if (! $m['generated'] && ! in_array($c, $hidden, true)) {
+                    $cols[$c] = $c;
+                }
+            }
+        }
+        foreach ($select['columns'] as [$out, $col]) {
+            if (in_array($col, $hidden, true) || ! \App\Support\Rest\TableMeta::has($table, $col)) {
+                throw RestError::permission($table, $policy->signedIn());
+            }
+            $cols[$out] = $col;
+        }
+
+        return array_map(function ($r) use ($table, $cols) {
+            $o = [];
+            foreach ($cols as $out => $col) {
+                $o[$out] = \App\Support\Rest\Values::out($table, $col, $r[$col] ?? null);
+            }
+
+            return $o;
+        }, $rows);
     }
 
     private function rows(Request $request, array $rows, ?int $total, bool $single, int $status, RestRequest $req): Response

@@ -24,7 +24,7 @@ final class Values
             return (bool) (int) $value;
         }
 
-        return match ($meta['type_name']) {
+        return match (JsonColumns::type($table, $column, $meta['type_name'])) {
             'decimal', 'numeric', 'float', 'double' => self::number((string) $value),
             'tinyint', 'smallint', 'int', 'integer', 'bigint', 'mediumint' => (int) $value,
             'json' => is_string($value) ? json_decode($value, true) : $value,
@@ -47,7 +47,7 @@ final class Values
             return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ? 1 : 0;
         }
 
-        return match ($meta['type_name']) {
+        return match (JsonColumns::type($table, $column, $meta['type_name'])) {
             // The request body was JSON-decoded, so this is the JSON value itself (a string stays a JSON string).
             'json' => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION),
             'datetime', 'timestamp' => self::utc((string) $value),

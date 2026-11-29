@@ -34,7 +34,7 @@ talks to Supabase until phase 3.
 ```bash
 cd backend
 php artisan migrate --force
-php artisan zabely:import-supabase --force --storage-base=https://zabely.com/storage
+php artisan zabely:import-supabase --force --site-url=https://zabely.com
 php artisan zabely:verify-import          # every table count + money/stock totals must match
 php artisan zabely:import-storage         # product images, logos (3 public buckets, ~46 MB)
 ```
