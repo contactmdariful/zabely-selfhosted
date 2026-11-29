@@ -89,10 +89,10 @@ final class PlaceStorefrontOrder
         }
 
         try {
-            return DB::transaction(fn () => self::place(compact(
-                'requestId', 'phone', 'name', 'address', 'notes', 'deviceId', 'ip', 'zone', 'requiresPayment',
-                'risk', 'flagged', 'items', 'fbClickId', 'fbp', 'fbc', 'fbSource'
-            ), $request));
+            $values = compact('requestId', 'phone', 'name', 'address', 'notes', 'deviceId', 'ip', 'zone', 'requiresPayment',
+                'risk', 'flagged', 'items', 'fbClickId', 'fbp', 'fbc', 'fbSource');
+
+            return DB::transaction(fn () => self::place($values, $request));
         } catch (QueryException $e) {
             // unique_violation on checkout_request_id: a parallel retry of the same checkout won.
             if (($e->errorInfo[1] ?? null) === 1062 && ($existing = self::existing($requestId))) {
