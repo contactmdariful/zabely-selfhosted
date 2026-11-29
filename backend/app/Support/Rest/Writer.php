@@ -39,7 +39,11 @@ final class Writer
             }
             $this->policy->assertInsert($table, $row);
             $row = $this->withDefaults($table, $row);
-            WriteHooks::beforeInsert($table, $row);
+            try {
+                WriteHooks::beforeInsert($table, $row);
+            } catch (Hooks\SkipRow) {
+                continue; // a BEFORE trigger returned NULL: the row is silently not inserted
+            }
             DB::table($table)->insert($row);
             $id = count($pk) === 1 ? $row[$pk[0]] : array_map(fn ($c) => $row[$c], $pk);
             WriteHooks::afterInsert($table, $row);

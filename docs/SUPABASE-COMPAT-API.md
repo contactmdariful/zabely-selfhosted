@@ -59,3 +59,9 @@ Errors: PostgREST shape `{code, message, details, hint}`.
 Postgres triggers on `orders`, catalog tables and others (order number, order timeline, storefront revision bump,
 updated_at, payment-on-delivery, incomplete-order cleanup, SMS enqueue) become model observers that run inside the
 same transaction as the write, whether the write comes from the data API, an RPC or a function.
+
+## Frontend client changes (phase 3, only in src/integrations/supabase/client.ts)
+
+- URL and public key point at this site.
+- A `fetch` wrapper renames the multipart file field `""` to `"file"` for `/storage/v1/object/*` uploads
+  (PHP ignores form fields with an empty name — verified; without this every admin image upload would fail).

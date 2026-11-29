@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\GoTrueController;
 use App\Http\Controllers\Api\RestController;
+use App\Http\Controllers\Api\RpcController;
+use App\Http\Controllers\Api\StorageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,6 +19,14 @@ Route::prefix('auth/v1')->group(function () {
 });
 
 Route::prefix('rest/v1')->group(function () {
+    Route::match(['GET', 'POST'], 'rpc/{fn}', [RpcController::class, 'handle'])->where('fn', '[a-z_][a-z0-9_]*');
     Route::match(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'], '{table}', [RestController::class, 'handle'])
         ->where('table', '[a-z_][a-z0-9_]*');
+});
+
+Route::prefix('storage/v1')->group(function () {
+    Route::get('object/public/{bucket}/{path}', [StorageController::class, 'show'])->where('path', '.*');
+    Route::get('render/image/public/{bucket}/{path}', [StorageController::class, 'render'])->where('path', '.*');
+    Route::match(['POST', 'PUT'], 'object/{bucket}/{path}', [StorageController::class, 'upload'])->where('path', '.*');
+    Route::delete('object/{bucket}', [StorageController::class, 'remove']);
 });
