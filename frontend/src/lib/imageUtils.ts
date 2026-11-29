@@ -1,5 +1,5 @@
 /**
- * Optimized image helpers for Supabase Storage images.
+ * Optimized image helpers for storage images (served by the Laravel backend at the same paths).
  *
  * IMPORTANT (measured 2026-09): appending `?width=&quality=` to a
  * `/storage/v1/object/public/...` URL is a NO-OP — the object endpoint ignores
@@ -17,8 +17,8 @@
 const OBJECT_PATH = '/storage/v1/object/public/';
 const RENDER_PATH = '/storage/v1/render/image/public/';
 
-const isSupabaseStorageObject = (url: string) =>
-  url.includes('supabase.co') && url.includes(OBJECT_PATH);
+// Any storage-object URL: the Laravel backend (and Supabase) both serve the render endpoint.
+const isSupabaseStorageObject = (url: string) => url.includes(OBJECT_PATH);
 
 export const getOptimizedImageUrl = (
   url: string | undefined | null,

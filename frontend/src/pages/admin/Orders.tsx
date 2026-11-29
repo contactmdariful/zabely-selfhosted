@@ -87,6 +87,7 @@ import WhatsAppInvoiceModal from '@/components/admin/WhatsAppInvoiceModal';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ALL_ORDER_STATUSES, DEFAULT_SMS_NOTIFY_STATUSES } from '@/lib/orderLifecycle';
 import { visibleTrash } from '@/lib/mergedDrafts';
+import { BACKEND_URL } from '@/integrations/supabase/backend';
 
 const ORDER_STATUSES: OrderStatus[] = ALL_ORDER_STATUSES;
 const ADVANCE_PAYMENT_STATUSES: AdvancePaymentStatus[] = ['not_required', 'pending', 'paid', 'failed'];
@@ -1820,7 +1821,7 @@ const Orders = () => {
                 return 'Login expired — please sign in again';
               }
 
-              const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://zouuffgvmiekphfuoqay.supabase.co';
+              const supabaseUrl = BACKEND_URL;
               const response = await fetch(
                 `${supabaseUrl}/functions/v1/courier/create-consignment`,
                 {
