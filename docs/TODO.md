@@ -12,3 +12,5 @@
 | 8 | 10 frontend test files that read Edge Function / SQL source are excluded in `vitest.config.ts`; re-check each behaviour as a PHP test when its function is ported | 4 |
 | 9 | `npm run build` also runs `generate-routes` + `prerender` (they fetch from the backend); run them in the deploy job once Laravel is live | 6 |
 | 10 | Customers stay signed in only on the new site's own session: everyone signs in once again after switch-over (Supabase sessions do not carry over) | 6 |
+| 11 | place-order after-order effects are stubs in `app/Support/Orders/OrderEffects.php`: switch each on with its function — `notifyCreated` (order-status-notification), `warmCourierRating` (check-courier-history), `dispatchOrderPlaced` + `META_SENDER_READY` (meta-capi) | 4 |
+| 12 | `.env` on the host: `TRUST_CLOUDFLARE=true` only if the domain is proxied by Cloudflare | 6 |
