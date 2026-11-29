@@ -50,7 +50,9 @@ class SmsTest extends TestCase
 
     private function order(array $o = []): string
     {
-        $row = Rows::insert('orders', array_merge(['customer_name' => 'Rahim', 'customer_phone' => '8801712345678',
+        $customer = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $customer, 'name' => 'Rahim', 'phone' => $o['customer_phone'] ?? '8801712345678']);
+        $row = Rows::insert('orders', array_merge(['customer_id' => $customer, 'customer_name' => 'Rahim', 'customer_phone' => '8801712345678',
             'customer_address' => 'Mirpur 10, Dhaka', 'shipping_zone' => 'inside_dhaka', 'subtotal' => 500, 'shipping_cost' => 60, 'total' => 560], $o));
 
         return $row['id'];
