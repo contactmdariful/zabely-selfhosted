@@ -26,6 +26,8 @@ const slug = `e2e-${Date.now()}`;
   check('visitor cannot read cost_price', !!hidden.error, hidden.data);
   const boot = await supabase.rpc('storefront_bootstrap' as never);
   check('storefront_bootstrap rpc', !boot.error, boot.error);
+  const costs = await supabase.rpc('staff_product_costs' as never, { _product_ids: [data?.id] } as never);
+  check('visitor cannot call staff_product_costs', !!costs.error, costs.data);
   const denied = await supabase.from('products').insert({ name_en: 'x', slug: slug + '-anon' });
   check('visitor cannot insert products', !!denied.error, denied.status);
 }
@@ -37,9 +39,15 @@ check('admin signs in', !login.error && !!login.data.session?.access_token, logi
   const { data: u } = await supabase.auth.getUser();
   check('getUser returns the admin', u.user?.email === email, u.user?.email);
   const ctx = await supabase.rpc('get_admin_auth_context' as never);
-  check('get_admin_auth_context rpc', !ctx.error, ctx.error);
-  const cost = await supabase.from('products').select('cost_price').eq('slug', 'e2e-seed').single();
-  check('admin reads cost_price', !cost.error && Number((cost.data as { cost_price: number }).cost_price) === 120, cost.error ?? cost.data);
+  check('get_admin_auth_context says admin', !ctx.error && JSON.stringify(ctx.data).includes('admin'), ctx.error ?? ctx.data);
+  // Same as live Supabase: cost_price is never readable through the table, even for admins;
+  // the admin panel gets it from staff_product_costs() (src/lib/productCosts.ts).
+  const direct = await supabase.from('products').select('cost_price').eq('slug', 'e2e-seed').single();
+  check('cost_price stays hidden from direct table reads', !!direct.error, direct.data);
+  const seed = await supabase.from('products').select('id').eq('slug', 'e2e-seed').single();
+  const cost = await supabase.rpc('staff_product_costs' as never, { _product_ids: [seed.data?.id] } as never);
+  const row = (cost.data as { cost_price: number }[] | null)?.[0];
+  check('admin gets cost_price via staff_product_costs', !cost.error && Number(row?.cost_price) === 120, cost.error ?? cost.data);
 }
 
 // --- admin write path: insert, embed, update, count, delete ---
@@ -86,8 +94,8 @@ check('admin signs in', !login.error && !!login.data.session?.access_token, logi
   check('refresh session', !ref.error && !!ref.data.session?.access_token, ref.error);
   const out = await supabase.auth.signOut();
   check('sign out', !out.error, out.error);
-  const after = await supabase.from('products').select('cost_price').limit(1);
-  check('after sign-out cost_price is hidden again', !!after.error, after.data);
+  const after = await supabase.rpc('get_admin_auth_context' as never);
+  check('after sign-out the visitor has no admin role', !after.error && !JSON.stringify(after.data).includes('admin'), after.error ?? after.data);
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll end-to-end checks passed');
