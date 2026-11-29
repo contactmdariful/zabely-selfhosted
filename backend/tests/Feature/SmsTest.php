@@ -171,7 +171,8 @@ class SmsTest extends TestCase
         DB::table('order_sms_jobs')->where('order_id', $id)->update(['due_at' => now('UTC')->subMinute()->format('Y-m-d H:i:s.u')]);
         $this->artisan('zabely:process-order-sms');
         $job = DB::table('order_sms_jobs')->where('order_id', $id)->first();
-        $this->assertSame(['pending', 1, 'One or more admin SMS messages failed; check SMS logs'], [$job->state, (int) $job->attempts, $job->last_error]);
+        // process-order-sms keeps result.error || result.details: the 500 body's error comes first.
+        $this->assertSame(['pending', 1, 'Internal server error'], [$job->state, (int) $job->attempts, $job->last_error]);
         $this->assertGreaterThan(now('UTC')->addMinute()->format('Y-m-d H:i:s'), $job->due_at);
 
         DB::table('order_sms_jobs')->where('id', $job->id)->update(['attempts' => 4, 'due_at' => now('UTC')->subMinute()->format('Y-m-d H:i:s.u')]);
