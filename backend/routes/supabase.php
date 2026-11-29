@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\FunctionsController;
 use App\Http\Controllers\Api\GoTrueController;
 use App\Http\Controllers\Api\RestController;
 use App\Http\Controllers\Api\RpcController;
@@ -30,3 +31,6 @@ Route::prefix('storage/v1')->group(function () {
     Route::match(['POST', 'PUT'], 'object/{bucket}/{path}', [StorageController::class, 'upload'])->where('path', '.*');
     Route::delete('object/{bucket}', [StorageController::class, 'remove']);
 });
+
+Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], 'functions/v1/{name}/{subpath?}', [FunctionsController::class, 'handle'])
+    ->where('name', '[a-z0-9-]+')->where('subpath', '.*');

@@ -1,0 +1,236 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\Rest\TableMeta;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** /functions/v1/place-order + place_storefront_order, against the rules of the Postgres original. */
+class PlaceOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $rack;
+
+    private string $rackVariant;
+
+    private string $mug;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        TableMeta::flush();
+        DB::table('storefront_revision')->insert(['id' => 1, 'rev' => 1]);
+        $this->rack = (string) Str::uuid();
+        $this->rackVariant = (string) Str::uuid();
+        $this->mug = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $this->rack, 'name_en' => 'Rack', 'slug' => 'rack', 'price' => 3499, 'cost_price' => 2100]);
+        DB::table('product_variants')->insert(['id' => $this->rackVariant, 'product_id' => $this->rack, 'stock' => 5]);
+        DB::table('products')->insert(['id' => $this->mug, 'name_en' => 'Mug', 'slug' => 'mug', 'price' => 250.50, 'cost_price' => 100]);
+    }
+
+    private function body(array $over = []): array
+    {
+        return array_merge([
+            'request_id' => (string) Str::uuid(),
+            'name' => '  Sebol Ahmed ',
+            'phone' => '01722-442364',
+            'address' => 'House 12, Road 5, Dhanmondi, Dhaka',
+            'notes' => null,
+            'shipping_zone' => 'inside_dhaka',
+            'items' => [['product_id' => $this->rack, 'quantity' => 2, 'size' => null, 'color' => null]],
+            'device_id' => 'dev-1',
+            'requires_advance_payment' => false,
+            'advance_payment_amount' => 0,
+            'risk_score' => 10,
+            'is_flagged' => false,
+        ], $over);
+    }
+
+    private function place(array $body)
+    {
+        $this->app['auth']->forgetGuards();
+
+        $r = $this->call('POST', '/functions/v1/place-order', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_APIKEY' => 'pk', 'REMOTE_ADDR' => '203.0.113.9'], json_encode($body));
+        if ($r->status() === 500 && is_file($log = storage_path('logs/laravel.log'))) {
+            fwrite(STDERR, "\n--- laravel.log ---\n".substr((string) file_get_contents($log), -1500)."\n");
+        }
+
+        return $r;
+    }
+
+    public function test_new_order_prices_stock_customer_items_and_timeline(): void
+    {
+        $r = $this->place($this->body(['items' => [
+            ['product_id' => $this->rack, 'quantity' => 2, 'size' => 'L', 'color' => null],
+            ['product_id' => $this->mug, 'quantity' => 1, 'size' => null, 'color' => null],
+        ]]));
+        $r->assertOk();
+        $j = $r->json();
+        $this->assertTrue($j['success']);
+        $this->assertFalse($j['idempotent']);
+        $this->assertSame('8801722442364', $j['formattedPhone']);
+        $this->assertSame(7248.5, $j['subtotal']);          // 2 × 3499 + 250.50
+        $this->assertSame(60, $j['shippingCost']);           // default inside Dhaka
+        $this->assertSame(7308.5, $j['total']);
+        $this->assertFalse($j['metaServerOrderPlaced']);
+        $this->assertMatchesRegularExpression('/^\d{2,}$/', $j['orderNumber']);
+
+        $order = DB::table('orders')->where('id', $j['orderId'])->first();
+        $this->assertSame('Sebol Ahmed', $order->customer_name);
+        $this->assertSame('8801722442364', $order->customer_phone);
+        $this->assertSame('pending', $order->status);
+        $this->assertSame('not_required', $order->advance_payment_status);
+        $this->assertSame('203.0.113.9', $order->ip_address);
+        $this->assertSame('organic', $order->fb_source);
+        $this->assertSame('7308.50', $order->total);
+
+        $this->assertSame(3, (int) DB::table('product_variants')->where('id', $this->rackVariant)->value('stock'));
+        $items = DB::table('order_items')->where('order_id', $j['orderId'])->orderBy('product_name', 'desc')->get();
+        $this->assertCount(2, $items);
+        $this->assertSame(['Rack', 'L', null, 2, '6998.00', '2100.00'], [$items[0]->product_name, $items[0]->size, $items[0]->color, (int) $items[0]->quantity, $items[0]->total, $items[0]->cost_price]);
+        $this->assertSame('', $items[1]->size); // empty size is '' like Postgres, color stays NULL
+
+        $customer = DB::table('customers')->where('id', $j['customerId'])->first();
+        $this->assertSame(['Sebol Ahmed', '8801722442364', 1], [$customer->name, $customer->phone, (int) $customer->total_orders]);
+        $this->assertTrue(DB::table('order_events')->where('order_id', $j['orderId'])->exists());
+        $this->assertGreaterThan(1, (int) DB::table('storefront_revision')->value('rev')); // stock change bumps the storefront
+    }
+
+    public function test_same_request_twice_is_one_order(): void
+    {
+        $body = $this->body();
+        $first = $this->place($body)->json();
+        $again = $this->place($body)->assertOk()->json();
+        $this->assertTrue($again['idempotent']);
+        $this->assertSame($first['orderId'], $again['orderId']);
+        $this->assertNull($again['formattedPhone']);
+        $this->assertSame($first['total'], $again['total']);
+        $this->assertSame(1, DB::table('orders')->count());
+        $this->assertSame(3, (int) DB::table('product_variants')->where('id', $this->rackVariant)->value('stock'));
+    }
+
+    public function test_validation_errors_match_the_edge_function(): void
+    {
+        $r = $this->place($this->body(['request_id' => 'x', 'name' => ' a ', 'phone' => '123', 'shipping_zone' => 'mars',
+            'items' => [['product_id' => 'nope', 'quantity' => 0]], 'is_flagged' => 'no', 'risk_score' => 1.5]));
+        $r->assertStatus(400)->assertJsonPath('message', 'Invalid checkout information');
+        $d = $r->json('details');
+        $this->assertSame(['Invalid id'], $d['request_id']);
+        $this->assertSame(['Must be at least 2 characters'], $d['name']);
+        $this->assertSame(['Invalid mobile number'], $d['phone']);
+        $this->assertSame(['Invalid delivery area'], $d['shipping_zone']);
+        $this->assertSame(['Invalid product', 'Invalid quantity'], $d['items']);
+        $this->assertSame(['Expected boolean'], $d['is_flagged']);
+        $this->assertSame(['Invalid risk score'], $d['risk_score']);
+        $this->place([])->assertStatus(400);
+        $this->call('POST', '/functions/v1/place-order', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{bad')
+            ->assertStatus(400)->assertJsonPath('message', 'Invalid checkout information');
+        $this->get('/functions/v1/place-order')->assertStatus(405);
+        $this->assertSame(0, DB::table('orders')->count());
+    }
+
+    public function test_not_enough_stock_rolls_everything_back(): void
+    {
+        $r = $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 6, 'size' => null, 'color' => null]]]));
+        $r->assertStatus(409)->assertJson(['success' => false, 'error_code' => 'OUT_OF_STOCK', 'message' => 'Insufficient stock for Rack']);
+        $this->assertSame(0, DB::table('orders')->count());
+        $this->assertSame(0, DB::table('customers')->count());
+        $this->assertSame(0, DB::table('order_items')->count());
+        $this->assertSame(5, (int) DB::table('product_variants')->where('id', $this->rackVariant)->value('stock'));
+    }
+
+    public function test_inactive_or_unknown_product_is_unavailable(): void
+    {
+        DB::table('products')->where('id', $this->mug)->update(['is_active' => 0]);
+        $this->place($this->body(['items' => [['product_id' => $this->mug, 'quantity' => 1]]]))
+            ->assertStatus(409)->assertJson(['error_code' => 'OUT_OF_STOCK', 'message' => 'A cart product is unavailable']);
+        $this->place($this->body(['phone' => '01812345678']))->assertOk(); // the request id was not used up
+    }
+
+    public function test_blocked_phone_device_ip_and_customer(): void
+    {
+        DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'phone', 'value' => '8801722442364']);
+        $this->place($this->body())->assertStatus(403)->assertJson(['success' => false, 'error_code' => 'CUSTOMER_BLOCKED']);
+        DB::table('blocked_entries')->delete();
+        DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'ip', 'value' => '203.0.113.9']);
+        $this->place($this->body())->assertStatus(403);
+        DB::table('blocked_entries')->delete();
+        DB::table('customers')->insert(['id' => (string) Str::uuid(), 'name' => 'X', 'phone' => '8801722442364', 'is_blocked' => 1]);
+        $this->place($this->body())->assertStatus(403)->assertJsonPath('message', 'This customer is blocked.');
+        $this->assertSame(0, DB::table('orders')->count());
+    }
+
+    public function test_order_limit_default_one_per_day_by_phone_or_device(): void
+    {
+        $this->place($this->body())->assertOk();
+        $r = $this->place($this->body(['device_id' => 'other']));
+        $r->assertStatus(429)->assertJson(['success' => false, 'error_code' => 'ORDER_COOLDOWN', 'time_window_hours' => 24, 'max_orders' => 1]);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?\+00:00$/', $r->json('earliest_retry_at'));
+        $this->place($this->body(['phone' => '01812345678']))->assertStatus(429); // same device
+        $this->assertSame(2, DB::table('order_limit_notifications')->where('is_sent', 0)->count());
+
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'order_limit_config',
+            'value' => json_encode(['is_enabled' => false])]);
+        $this->place($this->body(['device_id' => 'other']))->assertOk();
+    }
+
+    public function test_cancelled_orders_do_not_count_towards_the_limit(): void
+    {
+        $id = $this->place($this->body())->json('orderId');
+        DB::table('orders')->where('id', $id)->update(['status' => 'cancelled']);
+        $this->place($this->body())->assertOk();
+    }
+
+    public function test_shipping_rates_and_free_shipping(): void
+    {
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'shipping_rates',
+            'value' => json_encode(['inside_dhaka' => 70, 'outside_dhaka' => 130])]);
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'order_limit_config',
+            'value' => json_encode(['is_enabled' => false])]);
+        $this->assertSame(130, $this->place($this->body(['shipping_zone' => 'outside_dhaka']))->json('shippingCost'));
+        DB::table('products')->update(['free_shipping' => 1]);
+        $j = $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1], ['product_id' => $this->mug, 'quantity' => 1]]]))->json();
+        $this->assertSame(0, $j['shippingCost']);
+        DB::table('products')->where('id', $this->mug)->update(['free_shipping' => 0]);
+        $this->assertSame(70, $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1], ['product_id' => $this->mug, 'quantity' => 1]]]))->json('shippingCost'));
+    }
+
+    public function test_advance_payment_is_capped_and_flags_the_order(): void
+    {
+        $j = $this->place($this->body(['requires_advance_payment' => true, 'advance_payment_amount' => 999999]))->json();
+        $o = DB::table('orders')->where('id', $j['orderId'])->first();
+        $this->assertSame(1, (int) $o->is_flagged);
+        $this->assertSame('pending', $o->advance_payment_status);
+        $this->assertSame('7058.00', $o->advance_payment_amount); // capped at the total (6998 + 60)
+    }
+
+    public function test_colour_picks_the_matching_variant_case_insensitively(): void
+    {
+        $red = (string) Str::uuid();
+        DB::table('colors')->insert(['id' => $red, 'name' => 'Red']);
+        $redVariant = (string) Str::uuid();
+        DB::table('product_variants')->insert(['id' => $redVariant, 'product_id' => $this->rack, 'color_id' => $red, 'stock' => 3]);
+        $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 2, 'color' => 'red']]]))->assertOk();
+        $this->assertSame(1, (int) DB::table('product_variants')->where('id', $redVariant)->value('stock'));
+        $this->assertSame(5, (int) DB::table('product_variants')->where('id', $this->rackVariant)->value('stock'));
+    }
+
+    public function test_facebook_click_ids_from_meta_context(): void
+    {
+        $fbp = 'fb.1.'.(int) (microtime(true) * 1000 - 1000).'.123456';
+        $j = $this->place($this->body(['meta_context' => ['fbp' => $fbp, 'fbclid' => 'AbC_1', 'fbc' => 'fb.1.9999999999999.x']]))->json();
+        $o = DB::table('orders')->where('id', $j['orderId'])->first();
+        $this->assertSame([$fbp, null, 'AbC_1', 'facebook'], [$o->fbp, $o->fbc, $o->fb_click_id, $o->fb_source]); // future fbc refused
+    }
+
+    public function test_preflight_is_cached_and_unknown_functions_are_404(): void
+    {
+        $this->call('OPTIONS', '/functions/v1/place-order')->assertOk()->assertHeader('Access-Control-Max-Age', '7200');
+        $this->postJson('/functions/v1/not-a-function')->assertStatus(404);
+    }
+}
