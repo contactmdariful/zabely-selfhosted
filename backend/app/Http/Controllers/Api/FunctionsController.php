@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Functions\EdgeFunction;
+use App\Functions\OrderStatusNotification;
 use App\Functions\PlaceOrder;
+use App\Functions\SendSms;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,6 +19,8 @@ class FunctionsController extends Controller
     /** @var array<string, class-string<EdgeFunction>> */
     public const FUNCTIONS = [
         'place-order' => PlaceOrder::class,
+        'order-status-notification' => OrderStatusNotification::class,
+        'send-sms' => SendSms::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response

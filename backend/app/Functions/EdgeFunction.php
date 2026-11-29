@@ -32,6 +32,29 @@ abstract class EdgeFunction
             $this->cors() + ['Content-Type' => 'application/json']);
     }
 
+    /** Roles the Edge Functions accepted as "admin or staff". */
+    public const STAFF_ROLES = ['admin', 'super_admin', 'manager', 'staff'];
+
+    /**
+     * verifyAdminOrServiceRole(): a signed-in user with one of STAFF_ROLES, else the same 401 answers.
+     * (The service-role key has no equivalent here: server code calls the PHP classes directly.)
+     */
+    protected function denyUnlessStaff(Request $request): ?Response
+    {
+        if (! str_starts_with((string) $request->header('Authorization'), 'Bearer ')) {
+            return $this->json(['error' => 'Missing Authorization header'], 401);
+        }
+        $user = $request->user();
+        if (! $user) {
+            return $this->json(['error' => 'Invalid token'], 401);
+        }
+        if (array_intersect($user->access()->roles, self::STAFF_ROLES) === []) {
+            return $this->json(['error' => 'Admin access required'], 401);
+        }
+
+        return null;
+    }
+
     /**
      * The visitor's IP. Like the Edge runtime this prefers Cloudflare's header — but only when the site
      * is really behind Cloudflare (TRUST_CLOUDFLARE=true); otherwise the connection address, which a

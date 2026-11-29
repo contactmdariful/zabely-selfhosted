@@ -3,6 +3,7 @@
 namespace App\Support\Orders;
 
 use App\Support\Background;
+use App\Support\Sms\OrderNotifier;
 
 /**
  * What place-order starts after a successful new order (none of it delays or changes the order):
@@ -39,9 +40,16 @@ final class OrderEffects
         return $owned;
     }
 
+    /** dispatchCreatedOrder(): customer "order received" SMS + admin new-order alert. */
     private static function notifyCreated(array $result): void
     {
-        // Ported with order-status-notification (phase 4): new_status 'pending', order_created true.
+        [$status, $body] = OrderNotifier::handle(['order_id' => $result['orderId'], 'new_status' => 'pending', 'order_created' => true], true);
+        if ($status < 200 || $status > 299) {
+            throw new \RuntimeException("Order notification failed ($status)");
+        }
+        if (($body['success'] ?? null) === false) {
+            throw new \RuntimeException('Order notification was not accepted');
+        }
     }
 
     private static function warmCourierRating(string $phone): void
