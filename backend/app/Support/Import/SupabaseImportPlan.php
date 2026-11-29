@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Support\Import;
+
+/**
+ * What is copied from Supabase and in which order (parents before children).
+ * Every public table of the Supabase project is listed; ImportTest asserts the list
+ * matches the MySQL schema so a new table can never be silently skipped.
+ */
+final class SupabaseImportPlan
+{
+    /** Supabase public storage prefixes that are rewritten to the new site's storage URL. */
+    public const STORAGE_PREFIXES = [
+        '/storage/v1/object/public/',
+        '/storage/v1/render/image/public/',
+    ];
+
+    /** @return list<string> */
+    public static function tables(): array
+    {
+        return [
+            // catalog
+            'brands', 'categories', 'colors', 'sizes', 'products', 'product_categories', 'product_images',
+            'product_variants', 'product_specifications', 'product_reviews',
+            // content & settings
+            'banners', 'menus', 'menu_items', 'footer_links', 'footer_settings', 'homepage_sections', 'static_pages',
+            'site_settings', 'theme_settings', 'storefront_revision', 'newsletter_subscribers', 'payment_methods',
+            // customers & orders
+            'customers', 'customer_auth_tokens', 'customer_otps', 'couriers', 'orders', 'order_items', 'order_events',
+            'order_advance_payments', 'payments', 'abandoned_checkouts', 'return_inspections',
+            'order_limit_notifications', 'blocked_entries', 'fraud_check_cache',
+            // stock history (needs users + variants)
+            'stock_adjustments',
+            // courier, sms, meta
+            'courier_status_events', 'courier_sync_leases', 'courier_tracking_messages', 'webhook_logs',
+            'order_sms_jobs', 'order_sms_dispatch_config', 'sms_logs',
+            'fb_purchase_events', 'meta_event_log', 'meta_outbox',
+            // team & permissions
+            'permissions', 'role_permissions', 'user_roles', 'user_permissions', 'team_profiles', 'activity_logs',
+            // accounting
+            'expense_categories', 'expenses', 'income_categories', 'incomes',
+        ];
+    }
+
+    /**
+     * Totals compared between Supabase and MySQL after the import (besides row counts).
+     *
+     * @return array<string, list<string>> table => numeric columns to SUM
+     */
+    public static function checksums(): array
+    {
+        return [
+            'orders' => ['total', 'subtotal', 'shipping_cost'],
+            'order_items' => ['total', 'quantity'],
+            'product_variants' => ['stock'],
+            'products' => ['price'],
+            'payments' => ['amount'],
+            'expenses' => ['amount'],
+            'incomes' => ['amount'],
+            'customers' => ['total_orders'],
+        ];
+    }
+}

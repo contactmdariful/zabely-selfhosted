@@ -1,0 +1,1913 @@
+import { WORK_STAGES } from '@/lib/workStages';
+import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
+import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
+import { bookingToast, cancelOrderWithReason, type BookingResponse } from '@/lib/lifecycleActions';
+import CancelOrderDialog from '@/components/admin/orders/CancelOrderDialog';
+import { COURIER_OPS_ENABLED } from '@/lib/lifecycleFeature';
+import OrderStatusCell from '@/components/admin/orders/OrderStatusCell';
+import { applyStatusChange, canReceiveReturn, type StatusAction, type TransitionOrder, type Status } from '@/lib/orderTransitions';
+import { markOrderPacked } from '@/lib/lifecycleActions';
+import { usePermissions } from '@/hooks/usePermissions';
+import { customerNote } from "@/lib/orderNotes";
+import { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
+import { orderChunkRange, nextOrderChunk, orderDisplayPage, ORDER_CHUNK_SIZE } from '@/lib/orderLoading';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ORDER_SUMMARY_BATCH, ORDER_SUMMARY_COLUMNS, countOrders, matchesActiveOrderFilters, type OrderSummaryRow } from '@/lib/orderSummary';
+import { supabase } from '@/integrations/supabase/client';
+import { refreshTracking } from '@/lib/courierOps';
+import { logActivity } from '@/lib/activityLogger';
+import AdminLayout from '@/components/admin/AdminLayout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Calendar } from '@/components/ui/calendar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { useToast } from '@/hooks/use-toast';
+import { useSendOrderNotification } from '@/hooks/useSmsNotification';
+import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, Package, PhoneCall, Clock, Unlock, TrendingUp, MessageCircle } from 'lucide-react';
+import { format } from '@/lib/bdDate';
+import { cn, getPublicOrigin } from '@/lib/utils';
+import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
+import OrderDetails from '@/components/admin/OrderDetails';
+import BulkShippingModal from '@/components/admin/BulkShippingModal';
+import BulkStatusModal from '@/components/admin/BulkStatusModal';
+import CreateOrderModal from '@/components/admin/CreateOrderModal';
+import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
+import CourierRatingSummary from '@/components/admin/CourierRatingSummary';
+import { useAutoCourierRatings } from '@/hooks/useAutoCourierRatings';
+import OrderProductSummary from '@/components/admin/OrderProductSummary';
+import { productsForOrder, type OrderProductPreview } from '@/lib/adminOrderProducts';
+import { COURIER_CACHE_COLUMNS, courierPhone } from '@/lib/adminCourier';
+import { runCourierSyncBatches, type SyncProgress } from '@/lib/courierSyncBatches';
+import { checkCourierStatusAfterBooking } from '@/lib/courierCheckAfterBooking';
+import ShippingConfirmModal from '@/components/admin/ShippingConfirmModal';
+import OrderCardView from '@/components/admin/OrderCardView';
+import WhatsAppInvoiceModal from '@/components/admin/WhatsAppInvoiceModal';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { ALL_ORDER_STATUSES, DEFAULT_SMS_NOTIFY_STATUSES } from '@/lib/orderLifecycle';
+import { visibleTrash } from '@/lib/mergedDrafts';
+
+const ORDER_STATUSES: OrderStatus[] = ALL_ORDER_STATUSES;
+const ADVANCE_PAYMENT_STATUSES: AdvancePaymentStatus[] = ['not_required', 'pending', 'paid', 'failed'];
+const SMS_TRIGGER_STATUSES: OrderStatus[] = [...DEFAULT_SMS_NOTIFY_STATUSES, 'pending'];
+
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  returned: 'Returned',
+  partial_delivered: 'Partial Delivered',
+  abandoned: 'Incomplete',
+};
+
+const statusColors: Record<OrderStatus, string> = {
+  pending: 'bg-yellow-100 text-yellow-800',
+  confirmed: 'bg-blue-100 text-blue-800',
+  shipped: 'bg-purple-100 text-purple-800',
+  delivered: 'bg-green-100 text-green-800',
+  cancelled: 'bg-red-100 text-red-800',
+  returned: 'bg-gray-100 text-gray-800',
+  partial_delivered: 'bg-amber-100 text-amber-800',
+  abandoned: 'bg-cyan-100 text-cyan-800',
+};
+
+const advancePaymentStatusColors: Record<AdvancePaymentStatus, string> = {
+  not_required: 'bg-gray-100 text-gray-600',
+  pending: 'bg-orange-100 text-orange-800',
+  paid: 'bg-green-100 text-green-800',
+  failed: 'bg-red-100 text-red-800',
+};
+
+const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
+  not_required: 'Not Required',
+  pending: 'Pending',
+  paid: 'Paid',
+  failed: 'Failed',
+};
+
+const Orders = () => {
+  const { user } = useAuth();
+  const { hasPermission, isSuperAdmin } = usePermissions();
+  const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit') };
+  const [busyOrderIds, setBusyOrderIds] = useState<Set<string>>(new Set());
+  const setBusy = (id: string, on: boolean) => setBusyOrderIds((prev) => { const n = new Set(prev); if (on) n.add(id); else n.delete(id); return n; });
+  const [displayPage, setDisplayPage] = useState(0);
+  const isMobile = useIsMobile();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [stageFilter, setStageFilter] = useState<string>('all');
+  const [advancePaymentFilter, setAdvancePaymentFilter] = useState<string>('all');
+  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
+  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const [bulkShippingOpen, setBulkShippingOpen] = useState(false);
+  const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
+  const [confirmPaymentOrder, setConfirmPaymentOrder] = useState<Order | null>(null);
+  const [deleteOrderId, setDeleteOrderId] = useState<string | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [resendingRetryLink, setResendingRetryLink] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState('active');
+  const [selectedDeletedOrderIds, setSelectedDeletedOrderIds] = useState<Set<string>>(new Set());
+  const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
+  const [resettingLimitPhone, setResettingLimitPhone] = useState<string | null>(null);
+  const [ratingDetailPhone, setRatingDetailPhone] = useState<string | null>(null);
+  const [confirmingAbandonedId, setConfirmingAbandonedId] = useState<string | null>(null);
+  const [shippingConfirmOrder, setShippingConfirmOrder] = useState<Order | null>(null);
+  const [whatsappOrder, setWhatsappOrder] = useState<Order | null>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const sendNotification = useSendOrderNotification();
+
+  // Reset order limit for a customer (cleanup abandoned data)
+  const resetOrderLimit = async (phone: string) => {
+    setResettingLimitPhone(phone);
+    try {
+      const { error } = await supabase.functions.invoke('abandoned-checkout', {
+        body: { action: 'cleanup', phone },
+      });
+      if (error) throw error;
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'লিমিট রিসেট হয়েছে', description: `${phone} এখন নতুন অর্ডার করতে পারবে` });
+    } catch (err: any) {
+      toast({ title: 'রিসেট ব্যর্থ', description: err.message, variant: 'destructive' });
+    } finally {
+      setResettingLimitPhone(null);
+    }
+  };
+
+  // Confirm abandoned order with order_items creation and stock reduction
+  const confirmAbandonedOrder = async (order: Order) => {
+    setConfirmingAbandonedId(order.id);
+    try {
+      // One automatic retry on a network drop (e.g. weak mobile signal).
+      // Safe: the confirm function is idempotent.
+      let res = await supabase.rpc('confirm_incomplete_order', { _order_id: order.id });
+      if (res.error && /fetch|network/i.test(res.error.message || '')) {
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await supabase.rpc('confirm_incomplete_order', { _order_id: order.id });
+      }
+      const { data, error } = res;
+      if (error && /fetch|network/i.test(error.message || '')) {
+        throw new Error('Internet connection problem — check your connection and tap Confirm again.');
+      }
+      if (error) throw error;
+      const result = data as { success?: boolean; idempotent?: boolean };
+      if (!result?.success) throw new Error('Confirmation was not completed');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] }),
+      ]);
+      toast({ title: 'Order confirmed', description: order.order_number });
+      if (!result.idempotent) {
+        sendNotification.mutate({ order_id: order.id, new_status: 'confirmed' });
+      }
+    } catch (err: any) {
+      toast({ title: 'Confirmation failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setConfirmingAbandonedId(null);
+    }
+  };
+
+  const resendRetryLinkMutation = useMutation({
+    mutationFn: async (order: Order) => {
+      const baseUrl = getPublicOrigin();
+      const retryUrl = `${baseUrl}/checkout`;
+      
+      const { data, error } = await supabase.functions.invoke('uddoktapay', {
+        body: {
+          action: 'mark_failed',
+          order_id: order.id,
+          retry_url: retryUrl,
+        },
+      });
+      
+      if (error) throw error;
+      return { order, data };
+    },
+    onSuccess: (result) => {
+      toast({
+        title: 'Retry Link Sent',
+        description: `Payment retry SMS sent to ${result.order.customer_phone}`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: 'Failed to send',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+    onSettled: () => {
+      setResendingRetryLink(null);
+    },
+  });
+
+  // Auto-apply filters from URL query parameters
+  useEffect(() => {
+    const advancePayment = searchParams.get('advance_payment');
+    const status = searchParams.get('status');
+    
+    if (advancePayment && ADVANCE_PAYMENT_STATUSES.includes(advancePayment as AdvancePaymentStatus)) {
+      setAdvancePaymentFilter(advancePayment);
+    }
+    if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
+      setStatusFilter(status);
+    }
+    
+    // Clear query params after applying
+    if (advancePayment || status) {
+      setSearchParams({}, { replace: true });
+    }
+  }, []);
+
+  const { data: orderPages, error: ordersError, refetch: refetchOrders,
+    hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = useInfiniteQuery({
+    queryKey: ['admin-orders', user?.id, 'chunks'],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam, signal }) => {
+      const { from, to } = orderChunkRange(pageParam);
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to)
+        .abortSignal(signal);
+
+      if (error) throw error;
+      return data as Order[];
+    },
+    getNextPageParam: (lastPage: Order[], pages: Order[][]) => nextOrderChunk(lastPage, pages),
+    enabled: !!user,
+    staleTime: 30_000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+  });
+  const orders = useMemo(() => orderPages?.pages.flat(), [orderPages]);
+  // Show the first chunk immediately; fetch history sequentially, never in a
+  // burst. Keep complete history for existing filters, counts and CSV export.
+  useEffect(() => {
+    if (!hasNextPage || isFetching || isFetchNextPageError) return;
+    const timer = setTimeout(() => { void fetchNextPage(); }, 400);
+    return () => clearTimeout(timer);
+  }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+
+  // Light columns for every live order: exact counters from the first paint,
+  // so they never step through "50+ → 100+ → 115" while rows keep loading.
+  const { data: orderSummary, error: summaryError } = useQuery({
+    queryKey: ['admin-orders', user?.id, 'summary'],
+    queryFn: async ({ signal }) => {
+      const rows: OrderSummaryRow[] = [];
+      for (let from = 0; ; from += ORDER_SUMMARY_BATCH) {
+        const { data, error } = await supabase
+          .from('orders')
+          .select(ORDER_SUMMARY_COLUMNS)
+          .eq('is_deleted', false)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + ORDER_SUMMARY_BATCH - 1)
+          .abortSignal(signal);
+        if (error) throw error;
+        rows.push(...(data as unknown as OrderSummaryRow[]));
+        if (!data || data.length < ORDER_SUMMARY_BATCH) return rows;
+      }
+    },
+    enabled: !!user,
+    staleTime: 30_000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+  });
+
+  const { data: trashedOrders = [], isLoading: isLoadingDeleted, isFetched: trashFetched } = useQuery({
+    queryKey: ['admin-orders-deleted', user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('is_deleted', true)
+        .order('deleted_at', { ascending: false });
+
+      if (error) throw error;
+      return data as Order[];
+    },
+    enabled: !!user,
+    staleTime: 30_000,
+    refetchOnMount: true,
+  });
+
+  // Incomplete drafts auto-archived when the same customer placed the real
+  // order are duplicates of that order, not trashed orders.
+  const deletedOrders = useMemo(
+    () => visibleTrash(trashedOrders, orderSummary ?? orders ?? []),
+    [trashedOrders, orderSummary, orders],
+  );
+
+  // Show the table as soon as the first rows arrive; counts, trash and
+  // ratings fill in on their own and never hold the table behind a skeleton.
+  const pageReady = !!orders || !!ordersError;
+  const showSkeleton = !pageReady;
+
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: OrderStatus }) => {
+      // Compare-and-set against the status staff saw; the server guard re-validates the move.
+      let current = (orders ?? []).find((o) => o.id === id) as unknown as TransitionOrder | undefined;
+      if (!current) {
+        const { data, error } = await supabase.from('orders').select('id,status,booking_status,consignment_id,courier_id,tracking_code').eq('id', id).single();
+        if (error) throw error;
+        current = data as unknown as TransitionOrder;
+      }
+      await applyStatusChange({
+        update: async (oid, from, to) => {
+          const { data, error } = await supabase.from('orders').update({ status: to as OrderStatus }).eq('id', oid).eq('status', from as OrderStatus).select('id');
+          return { rows: data?.length ?? 0, error };
+        },
+      }, current, status as Status, { lifecycle: LIFECYCLE_3C_ENABLED });
+      return { id, status };
+    },
+    onMutate: ({ id }) => setBusy(id, true),
+    onSettled: (_d, _e, v) => setBusy(v.id, false),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'Order status updated' });
+      logActivity({ action: 'status_change', entityType: 'order', entityId: data.id, details: { status: data.status } });
+      
+
+      // Send SMS notification for status change
+      if ((SMS_TRIGGER_STATUSES as string[]).includes(data.status)) {
+        sendNotification.mutate({
+          order_id: data.id,
+          new_status: data.status,
+        });
+      }
+    },
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      toast({ title: 'Status not changed', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  // Phase 3C-A: cancellations go through the reason-recording server action.
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; booked: boolean } | null>(null);
+  const cancelWithReason = useMutation({
+    mutationFn: async ({ id, reason, courierCancelled }: { id: string; reason: string; courierCancelled: boolean }) => {
+      await cancelOrderWithReason(id, reason, courierCancelled);
+      return id;
+    },
+    onSuccess: (id) => {
+      setCancelTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'Order cancelled' });
+      logActivity({ action: 'status_change', entityType: 'order', entityId: id, details: { status: 'cancelled' } });
+      sendNotification.mutate({ order_id: id, new_status: 'cancelled' });
+    },
+    onError: (e: Error) => toast({ title: 'Not cancelled', description: e.message, variant: 'destructive' }),
+  });
+  const runOrderTask = async (id: string, fn: () => Promise<unknown>, ok: string) => {
+    if (busyOrderIds.has(id)) return;
+    setBusy(id, true);
+    try {
+      await fn();
+      toast({ title: ok });
+    } catch (e) {
+      toast({ title: 'Action failed', description: e instanceof Error ? e.message : 'Please try again', variant: 'destructive' });
+    } finally {
+      setBusy(id, false);
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+    }
+  };
+  const handleStatusAction = (order: TransitionOrder, action: StatusAction) => {
+    if (busyOrderIds.has(order.id)) return;
+    const full = (orders ?? []).find((o) => o.id === order.id) ?? null;
+    switch (action.key) {
+      case 'follow_up': case 'resolve_booking': case 'record_return': case 'inspect_return': case 'receive_return':
+        if (full) setSelectedOrder(full);
+        return;
+      case 'book':
+        if (full) setShippingConfirmOrder(full);
+        return;
+      case 'prepare':
+        runOrderTask(order.id, () => markOrderPacked(order.id), 'Marked packed — ready to book');
+        return;
+      case 'refresh':
+        // Shared handler: an overloaded server (HTTP 546) becomes a clear retry message, never a crash.
+        runOrderTask(order.id, () => refreshTracking(order.id), 'Courier status checked');
+        return;
+      default:
+        if (action.to) requestStatusChange({ id: order.id, status: action.to as OrderStatus });
+    }
+  };
+  const requestStatusChange = ({ id, status }: { id: string; status: OrderStatus }) => {
+    if (LIFECYCLE_3C_ENABLED && status === 'cancelled') {
+      const o = (orders ?? []).find((x) => x.id === id);
+      setCancelTarget({ id, booked: !!o && (o.booking_status === 'booked' || !!o.consignment_id) });
+      return;
+    }
+    updateStatusMutation.mutate({ id, status });
+  };
+
+  const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
+  const syncDeliveryStatus = useMutation({
+    mutationFn: async () => {
+      const ids = (orders ?? [])
+        // Shipped/partial parcels for status, plus parcels coming back (return list / receipt).
+        .filter((o) => o.consignment_id && (!['delivered', 'returned', 'cancelled'].includes(o.status) || canReceiveReturn(o as never)))
+        .map((o) => o.id);
+      const p = await runCourierSyncBatches(ids,
+        (order_ids) => supabase.functions.invoke('sync-courier-status', { body: { order_ids } }) as never,
+        setSyncProgress);
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      const sum = (k: 'checked' | 'updated' | 'errors') => p.batches.reduce((n, b) => n + b[k], 0);
+      if (p.stoppedReason) throw new Error(`${p.stoppedReason} (${sum('checked')} of ${p.totalOrders} checked)`);
+      return { checked: sum('checked'), updated: sum('updated'), errors: Array(sum('errors')) };
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({
+        title: 'Sync complete',
+        description: `${data.updated} updated of ${data.checked} checked${data.errors?.length ? ` (${data.errors.length} errors)` : ''}`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: 'Sync failed', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const confirmAdvancePaymentMutation = useMutation({
+    mutationFn: async (order: Order) => {
+      const transactionId = `MANUAL-${Date.now()}`;
+      
+      const updates: { advance_payment_status: string; payment_transaction_id: string; status?: string } = {
+        advance_payment_status: 'paid',
+        payment_transaction_id: transactionId,
+      };
+      
+      // Auto-confirm if pending
+      if (order.status === 'pending') {
+        updates.status = 'confirmed';
+      }
+      
+      const { error } = await supabase
+        .from('orders')
+        .update(updates)
+        .eq('id', order.id);
+      
+      if (error) throw error;
+      return { order, newStatus: updates.status as OrderStatus | undefined };
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ 
+        title: 'Payment Confirmed', 
+        description: `Advance payment for ${data.order.order_number} marked as paid` 
+      });
+      
+      // Fire Facebook Purchase event if order was confirmed
+      if (data.newStatus === 'confirmed') {
+
+        sendNotification.mutate({
+          order_id: data.order.id,
+          new_status: 'confirmed',
+        });
+      }
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const deleteOrderMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const { error } = await supabase
+        .from('orders')
+        .update({ is_deleted: true, deleted_at: new Date().toISOString() })
+        .eq('id', orderId);
+      if (error) throw error;
+    },
+    onSuccess: (_, orderId) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'অর্ডার ডিলিট করা হয়েছে' });
+      setDeleteOrderId(null);
+      logActivity({ action: 'delete', entityType: 'order', entityId: orderId });
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (orderIds: string[]) => {
+      const { error } = await supabase
+        .from('orders')
+        .update({ is_deleted: true, deleted_at: new Date().toISOString() })
+        .in('id', orderIds);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: `${selectedOrderIds.size}টি অর্ডার ডিলিট করা হয়েছে` });
+      setBulkDeleteOpen(false);
+      clearSelection();
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const restoreOrderMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const { error } = await supabase
+        .from('orders')
+        .update({ is_deleted: false, deleted_at: null })
+        .eq('id', orderId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'অর্ডার রিস্টোর করা হয়েছে' });
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const [permanentDeleteOrderId, setPermanentDeleteOrderId] = useState<string | null>(null);
+
+  const permanentDeleteOrderMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      // Clear abandoned_checkouts FK reference
+      await supabase
+        .from('abandoned_checkouts')
+        .update({ converted_order_id: null })
+        .eq('converted_order_id', orderId);
+
+      // Delete related sms_logs
+      const { error: smsError } = await supabase
+        .from('sms_logs')
+        .delete()
+        .eq('order_id', orderId);
+      if (smsError) throw smsError;
+
+      // Delete related webhook_logs
+      const { error: webhookError } = await supabase
+        .from('webhook_logs')
+        .delete()
+        .eq('order_id', orderId);
+      if (webhookError) throw webhookError;
+
+      // Delete related payments
+      const { error: paymentsError } = await supabase
+        .from('payments')
+        .delete()
+        .eq('order_id', orderId);
+      if (paymentsError) throw paymentsError;
+
+      // Delete order items
+      const { error: itemsError } = await supabase
+        .from('order_items')
+        .delete()
+        .eq('order_id', orderId);
+      if (itemsError) throw itemsError;
+
+      // Then delete the order
+      const { error } = await supabase
+        .from('orders')
+        .delete()
+        .eq('id', orderId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: 'অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে' });
+      setPermanentDeleteOrderId(null);
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const bulkPermanentDeleteOrderMutation = useMutation({
+    mutationFn: async (orderIds: string[]) => {
+      if (orderIds.length === 0) return;
+
+      // Clear abandoned_checkouts FK reference for ALL orders in one call
+      const { error: abandonedError } = await supabase
+        .from('abandoned_checkouts')
+        .update({ converted_order_id: null })
+        .in('converted_order_id', orderIds);
+      if (abandonedError) throw abandonedError;
+
+      // Delete child rows across all orders in parallel bulk calls
+      const [smsRes, webhookRes, paymentsRes, itemsRes] = await Promise.all([
+        supabase.from('sms_logs').delete().in('order_id', orderIds),
+        supabase.from('webhook_logs').delete().in('order_id', orderIds),
+        supabase.from('payments').delete().in('order_id', orderIds),
+        supabase.from('order_items').delete().in('order_id', orderIds),
+      ]);
+      if (smsRes.error) throw smsRes.error;
+      if (webhookRes.error) throw webhookRes.error;
+      if (paymentsRes.error) throw paymentsRes.error;
+      if (itemsRes.error) throw itemsRes.error;
+
+      // Finally delete the orders themselves in one call
+      const { error } = await supabase.from('orders').delete().in('id', orderIds);
+      if (error) throw error;
+    },
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      toast({ title: `${selectedDeletedOrderIds.size}টি অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে` });
+      setBulkPermanentDeleteOpen(false);
+      setSelectedDeletedOrderIds(new Set());
+    },
+    onError: (error) => {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    },
+  });
+
+  const toggleDeletedOrderSelection = (orderId: string) => {
+    const newSelected = new Set(selectedDeletedOrderIds);
+    if (newSelected.has(orderId)) {
+      newSelected.delete(orderId);
+    } else {
+      newSelected.add(orderId);
+    }
+    setSelectedDeletedOrderIds(newSelected);
+  };
+
+  const toggleSelectAllDeletedOrders = () => {
+    if (selectedDeletedOrderIds.size === deletedOrders.length) {
+      setSelectedDeletedOrderIds(new Set());
+    } else {
+      setSelectedDeletedOrderIds(new Set(deletedOrders.map(o => o.id)));
+    }
+  };
+
+  // Only the complete light summary decides which shipped orders need courier
+  // evidence: adding ids while history chunks load re-ran the joined read each time.
+  const shipmentIdsKey = (orderSummary ?? []).filter(o => o.status === 'shipped').map(o => o.id).sort().join(',');
+  const shipmentIds = useMemo(() => shipmentIdsKey ? shipmentIdsKey.split(',') : [], [shipmentIdsKey]);
+  const courierEvidence = useCourierListEvidence(user?.id, shipmentIds);
+  const withCourierStage = <T extends { id: string }>(row: T) => ({ ...row,
+    courier_stage: courierEvidence.isError ? 'unknown' as const : courierEvidence.data?.get(row.id)?.stage,
+  });
+  const orderFilters = { search, status: statusFilter, advancePayment: advancePaymentFilter, stage: stageFilter, start: startDate, end: endDate };
+  const filteredOrders = orders?.filter((order) => matchesActiveOrderFilters(withCourierStage(order) as unknown as OrderSummaryRow, orderFilters));
+  const orderCounts = orderSummary
+    ? countOrders(orderSummary.map(withCourierStage), orderFilters)
+    : orders ? countOrders(orders.map(withCourierStage) as unknown as Parameters<typeof countOrders>[0], orderFilters) : undefined;
+
+  const abandonedOrders = orders?.filter((order) => order.status === 'abandoned' &&
+    (!search || [order.order_number, order.customer_name, order.customer_phone].some(value => value?.toLowerCase().includes(search.toLowerCase())))) || [];
+  const visibleCount = activeTab === 'abandoned' ? abandonedOrders.length : filteredOrders?.length ?? 0;
+  const pageCount = Math.max(1, Math.ceil(visibleCount / ORDER_CHUNK_SIZE));
+  const currentPage = Math.min(displayPage, pageCount - 1);
+  const displayedOrders = orderDisplayPage(filteredOrders ?? [], currentPage);
+  const displayedAbandonedOrders = orderDisplayPage(abandonedOrders, currentPage);
+  const visibleOrders = activeTab === 'abandoned' ? displayedAbandonedOrders : displayedOrders;
+  const uniquePhones = useMemo(() => [...new Set(visibleOrders.map(o => courierPhone(o.customer_phone)))].sort(),
+    [visibleOrders.map(o => o.customer_phone).join('|')]);
+  const { data: fraudCache, isLoading: ratingsLoading, error: ratingsError } = useQuery({
+    queryKey: ['fraud-cache-ratings', user?.id, uniquePhones],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from('fraud_check_cache').select(COURIER_CACHE_COLUMNS)
+        .in('phone', uniquePhones).abortSignal(signal);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user && activeTab !== 'trash' && uniquePhones.length > 0,
+    staleTime: 30_000,
+  });
+  const ratingMap = new Map((fraudCache ?? []).map(row => [courierPhone(row.phone), row]));
+  const autoRatingPending = useAutoCourierRatings({
+    accountId: user?.id, phones: uniquePhones, cachedPhones: new Set(ratingMap.keys()),
+    // Auto courier rating checks are off (owner request: reduce load); ratings show from cache or on manual check.
+    ready: false,
+  });
+  const ratingLoadingFor = (phone: string) => ratingsLoading || autoRatingPending.has(courierPhone(phone));
+  const visibleOrderIds = visibleOrders.map(o => o.id).sort();
+  const { data: productMap, isLoading: productsLoading, error: productsError } = useQuery({
+    queryKey: ['admin-order-products', user?.id, visibleOrders.map(o => [o.id, o.status, o.status === 'abandoned' ? o.notes : null])],
+    queryFn: async ({ signal }) => {
+      const map = new Map<string, OrderProductPreview[]>();
+      // One bounded joined read for the visible page, never one request per row.
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from('order_items').select(`
+          id,order_id,product_id,product_name,size,color,quantity,
+          product:products(images:product_images(image_url,sort_order))
+        `).in('order_id', visibleOrderIds).order('id')
+          .order('sort_order', { referencedTable: 'product.images', ascending: true })
+          .limit(1, { referencedTable: 'product.images' })
+          .range(from, from + 999).abortSignal(signal);
+        if (error) throw error;
+        for (const row of data ?? []) {
+          const item: OrderProductPreview = { ...row, image_url: row.product?.images?.[0]?.image_url ?? null };
+          map.set(row.order_id, [...(map.get(row.order_id) ?? []), item]);
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const draftProducts = visibleOrders.filter(o => o.status === 'abandoned' && !map.has(o.id));
+      const draftIds = [...new Set(draftProducts.flatMap(o => productsForOrder(o, map).map(i => i.product_id).filter((id): id is string => !!id && /^[0-9a-f-]{36}$/i.test(id))))];
+      if (draftIds.length) {
+        const { data, error } = await supabase.from('products').select('id,images:product_images(image_url,sort_order)')
+          .in('id', draftIds).order('sort_order', { referencedTable: 'images', ascending: true })
+          .limit(1, { referencedTable: 'images' }).abortSignal(signal);
+        if (error) throw error;
+        const images = new Map((data ?? []).map(p => [p.id, p.images?.[0]?.image_url ?? null]));
+        for (const order of draftProducts) map.set(order.id, productsForOrder(order, map).map(item => ({
+          ...item, image_url: item.image_url ?? (item.product_id ? images.get(item.product_id) ?? null : null),
+        })));
+      }
+      return map;
+    },
+    enabled: !!user && activeTab !== 'trash' && visibleOrderIds.length > 0,
+    staleTime: 30_000,
+  });
+  const orderProducts = (order: Order) => productsForOrder(order, productMap ?? new Map());
+  useEffect(() => { setDisplayPage(0); setSelectedOrderIds(new Set()); },
+    [search, statusFilter, stageFilter, advancePaymentFilter, startDate, endDate, activeTab]);
+
+  const clearDateFilter = () => {
+    setStartDate(undefined);
+    setEndDate(undefined);
+  };
+
+  const hasDateFilter = startDate || endDate;
+
+  const toggleOrderSelection = (orderId: string) => {
+    const newSelected = new Set(selectedOrderIds);
+    if (newSelected.has(orderId)) {
+      newSelected.delete(orderId);
+    } else {
+      newSelected.add(orderId);
+    }
+    setSelectedOrderIds(newSelected);
+  };
+
+  const toggleSelectAll = () => {
+    if (displayedOrders.length === 0) return;
+
+    const pageIds = displayedOrders.map((o) => o.id);
+    const allPageSelected = pageIds.every((id) => selectedOrderIds.has(id));
+    if (allPageSelected) {
+      setSelectedOrderIds(new Set());
+    } else {
+      setSelectedOrderIds(new Set(pageIds));
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedOrderIds(new Set());
+  };
+
+  const selectedOrders = orders?.filter((o) => selectedOrderIds.has(o.id)) || [];
+  const isAllSelected = displayedOrders.length > 0 && displayedOrders.every((o) => selectedOrderIds.has(o.id));
+  const isSomeSelected = selectedOrderIds.size > 0;
+
+  const exportToCSV = (ordersToExport: Order[]) => {
+    if (!ordersToExport.length) {
+      toast({ title: 'No orders to export', variant: 'destructive' });
+      return;
+    }
+
+    const headers = [
+      'Order Number',
+      'Date',
+      'Customer Name',
+      'Customer Phone',
+      'Customer Address',
+      'Shipping Zone',
+      'Status',
+      'Payment Status',
+      'Subtotal',
+      'Shipping Cost',
+      'Total',
+      'Consignment ID',
+      'Tracking Code',
+      'Notes',
+      'Admin Notes',
+      'Risk Score',
+      'Flagged',
+    ];
+
+    const rows = ordersToExport.map((order) => [
+      order.order_number,
+      format(new Date(order.created_at), 'yyyy-MM-dd HH:mm:ss'),
+      order.customer_name,
+      order.customer_phone,
+      `"${order.customer_address.replace(/"/g, '""')}"`,
+      order.shipping_zone.replace('_', ' '),
+      order.status,
+      order.payment_status,
+      order.subtotal,
+      order.shipping_cost,
+      order.total,
+      order.consignment_id || '',
+      order.tracking_code || '',
+      customerNote(order.notes) ? `"${customerNote(order.notes)!.replace(/"/g, '""')}"` : '',
+      order.admin_notes ? `"${order.admin_notes.replace(/"/g, '""')}"` : '',
+      order.risk_score,
+      order.is_flagged ? 'Yes' : 'No',
+    ]);
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map((row) => row.join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute(
+      'download',
+      `orders_export_${format(new Date(), 'yyyy-MM-dd_HH-mm')}.csv`
+    );
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    toast({
+      title: 'Export successful',
+      description: `Exported ${ordersToExport.length} orders to CSV`,
+    });
+  };
+
+  return (
+    <AdminLayout containWideContent>
+      <div className="space-y-6 min-w-0 max-w-full">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Orders</h2>
+          <p className="text-muted-foreground">Manage customer orders</p>
+        </div>
+        {(ordersError || isFetchNextPageError) && (
+          <div role="alert" className="flex items-center justify-between gap-3 border border-destructive rounded-md p-3 text-destructive">
+            <span>Orders could not be fully loaded. Check your connection and retry.</span>
+            <Button variant="outline" onClick={() => isFetchNextPageError ? fetchNextPage() : refetchOrders()}>Retry</Button>
+          </div>
+        )}
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="w-full grid grid-cols-3 sm:w-auto sm:inline-flex">
+            <TabsTrigger value="active" className="gap-1.5 text-xs sm:text-sm">
+              <Package className="h-4 w-4" />
+              <span className="hidden sm:inline">Active</span> ({showSkeleton || !orderCounts ? '—' : orderCounts.active})
+            </TabsTrigger>
+            <TabsTrigger value="abandoned" className="gap-1.5 text-xs sm:text-sm">
+              <PhoneCall className="h-4 w-4" />
+              <span className="hidden sm:inline">Incomplete</span> ({showSkeleton || !orderCounts ? '—' : orderCounts.incomplete})
+            </TabsTrigger>
+            <TabsTrigger value="trash" className="gap-1.5 text-xs sm:text-sm">
+              <Trash2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Trash</span> ({showSkeleton || !trashFetched ? '—' : deletedOrders.length})
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="active" className="mt-4 space-y-4">
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Work queues">
+          <span className="w-full text-xs font-medium uppercase tracking-wide text-muted-foreground sm:w-auto">Work queue</span>
+          {WORK_STAGES.map((s) => {
+            const count = orderCounts?.stages[s.key] ?? 0;
+            return (
+              <Button key={s.key} size="sm" variant={stageFilter === s.key ? 'default' : 'outline'} title={s.hint} aria-pressed={stageFilter === s.key}
+                onClick={() => setStageFilter(s.key)} className="h-8">
+                {s.label} <span className="ml-1.5 opacity-70">{showSkeleton || !orderCounts ? '—' : count}</span>
+              </Button>
+            );
+          })}
+        </div>
+
+        {courierEvidence.isError && <div className="flex items-center gap-2 text-sm text-destructive" role="alert">
+          Saved courier updates could not be loaded.
+          <Button variant="outline" size="sm" disabled={courierEvidence.isFetching} onClick={() => courierEvidence.refetch()}>Retry courier updates</Button>
+        </div>}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-3 lg:gap-4">
+          <div className="relative sm:col-span-2 lg:w-64 lg:min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search orders..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full sm:w-40">
+              <SelectValue placeholder="Order status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any order status</SelectItem>
+              {ORDER_STATUSES.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {STATUS_LABELS[status]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={advancePaymentFilter} onValueChange={setAdvancePaymentFilter}>
+            <SelectTrigger className="w-full sm:w-44">
+              <SelectValue placeholder="Advance Payment" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Payments</SelectItem>
+              {ADVANCE_PAYMENT_STATUSES.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {advancePaymentStatusLabels[status]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          
+          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    "flex-1 sm:flex-none sm:w-[140px] justify-start text-left font-normal",
+                    !startDate && "text-muted-foreground"
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {startDate ? format(startDate, "MMM dd, yyyy") : "From"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={startDate}
+                  onSelect={setStartDate}
+                  initialFocus
+                  className="p-3 pointer-events-auto"
+                />
+              </PopoverContent>
+            </Popover>
+            
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    "flex-1 sm:flex-none sm:w-[140px] justify-start text-left font-normal",
+                    !endDate && "text-muted-foreground"
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {endDate ? format(endDate, "MMM dd, yyyy") : "To"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={endDate}
+                  onSelect={setEndDate}
+                  initialFocus
+                  className="p-3 pointer-events-auto"
+                />
+              </PopoverContent>
+            </Popover>
+            
+            {hasDateFilter && (
+              <Button variant="ghost" size="icon" onClick={clearDateFilter}>
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+          
+          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+            <Button
+              variant="outline"
+              onClick={() => syncDeliveryStatus.mutate()}
+              disabled={syncDeliveryStatus.isPending}
+              className="flex-1 sm:flex-none"
+            >
+              {syncDeliveryStatus.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4 mr-2" />
+              )}
+              <span className="hidden sm:inline">Sync Delivery Status</span>
+              <span className="sm:hidden">Sync</span>
+            </Button>
+            {syncProgress && (
+              <div role="status" aria-live="polite" className="text-xs text-muted-foreground">
+                {syncProgress.totalOrders === 0 ? 'No open parcels to check' : (
+                  <details>
+                    <summary className="cursor-pointer">
+                      {syncProgress.running
+                        ? `Batch ${Math.min(syncProgress.batches.length + 1, syncProgress.totalBatches)} of ${syncProgress.totalBatches}…`
+                        : syncProgress.stoppedReason ? 'Sync stopped' : 'Sync finished'}
+                    </summary>
+                    <ul className="mt-1 space-y-0.5">
+                      {syncProgress.batches.map((b) => (
+                        <li key={b.index} className={b.state === 'failed' ? 'text-destructive' : undefined}>
+                          Batch {b.index}: {b.state === 'failed' ? b.message : `${b.checked} checked, ${b.updated} updated${b.errors ? `, ${b.errors} errors` : ''}`}
+                        </li>
+                      ))}
+                      {syncProgress.stoppedReason && <li className="text-destructive">{syncProgress.stoppedReason}</li>}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => exportToCSV(filteredOrders || [])}
+              disabled={!filteredOrders?.length || hasNextPage}
+              className="flex-1 sm:flex-none"
+            >
+              <Download className="h-4 w-4 mr-2" />
+              <span className="hidden sm:inline">Export CSV</span>
+              <span className="sm:hidden">Export</span>
+            </Button>
+            <Button onClick={() => setCreateOrderOpen(true)} className="flex-1 sm:flex-none">
+              <Plus className="h-4 w-4 mr-2" />
+              <span className="hidden sm:inline">Create Order</span>
+              <span className="sm:hidden">Create</span>
+            </Button>
+          </div>
+        </div>
+
+        {isSomeSelected && (
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-primary/5 border border-primary/20 rounded-lg px-4 py-3 animate-fade-in">
+            <div className="flex items-center gap-3">
+              <Badge variant="secondary" className="text-sm">
+                {selectedOrderIds.size} selected
+              </Badge>
+              <Button variant="ghost" size="sm" onClick={clearSelection}>
+                <X className="h-4 w-4 mr-1" />
+                Clear
+              </Button>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkStatusOpen(true)}
+              >
+                <RefreshCw className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Change Status</span>
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => setBulkShippingOpen(true)}
+              >
+                <Truck className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Bulk Ship</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setBulkDeleteOpen(true)}
+              >
+                <Trash2 className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Delete</span>
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Card View */}
+        {isMobile ? (
+          showSkeleton ? (
+            <div aria-label="Loading orders" className="space-y-3">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
+          ) : filteredOrders?.length === 0 ? (
+            <p className="text-center py-8 text-muted-foreground">No orders found</p>
+          ) : (
+            <OrderCardView
+              orders={displayedOrders}
+              selectedOrderIds={selectedOrderIds}
+              onToggleSelection={toggleOrderSelection}
+              onViewOrder={setSelectedOrder}
+              onWhatsAppShare={setWhatsappOrder}
+              onDeleteOrder={setDeleteOrderId}
+              onStatusChange={(id, status) => requestStatusChange({ id, status })}
+              statusCtx={statusCtx}
+              courierDisplayMap={courierEvidence.data}
+              courierLoading={courierEvidence.isLoading}
+              courierError={courierEvidence.isError}
+              busyOrderIds={busyOrderIds}
+              onStatusAction={handleStatusAction}
+              onConfirmPayment={setConfirmPaymentOrder}
+              onResendRetryLink={(order) => {
+                setResendingRetryLink(order.id);
+                resendRetryLinkMutation.mutate(order);
+              }}
+              onShippingConfirm={setShippingConfirmOrder}
+              resendingRetryLink={resendingRetryLink}
+              ratingMap={ratingMap}
+              ratingsLoading={ratingsLoading}
+              ratingLoadingFor={ratingLoadingFor}
+              ratingsError={!!ratingsError}
+              onRatingDetails={setRatingDetailPhone}
+              productMap={new Map(displayedOrders.map(order => [order.id, orderProducts(order)]))}
+              productsLoading={productsLoading}
+              productsError={!!productsError}
+            />
+          )
+        ) : (
+        <div className="rounded-md border overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-12">
+                  <Checkbox
+                    checked={isAllSelected}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label="Select all orders"
+                  />
+                </TableHead>
+                <TableHead>Order #</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead className="hidden md:table-cell">Zone</TableHead>
+                <TableHead>Total</TableHead>
+                <TableHead className="hidden lg:table-cell">Advance</TableHead>
+                <TableHead>Status &amp; next step</TableHead>
+                <TableHead className="hidden sm:table-cell">Date</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {showSkeleton ? (
+                Array.from({ length: 5 }, (_, i) => <TableRow key={i}>
+                  {Array.from({ length: 10 }, (_, j) => <TableCell key={j}><Skeleton className="h-5 w-full" /></TableCell>)}
+                </TableRow>)
+              ) : filteredOrders?.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                    No orders found
+                  </TableCell>
+                </TableRow>
+              ) : (
+                displayedOrders.map((order) => {
+                  const isPendingAdvancePayment = order.advance_payment_status === 'pending';
+                  const isFailedAdvancePayment = order.advance_payment_status === 'failed';
+                  const needsPaymentAction = isPendingAdvancePayment || isFailedAdvancePayment;
+                  return (
+                  <TableRow 
+                    key={order.id}
+                    className={cn(
+                      selectedOrderIds.has(order.id) && 'bg-primary/5',
+                      isPendingAdvancePayment && 'bg-orange-50 dark:bg-orange-950/20 border-l-4 border-l-orange-500',
+                      isFailedAdvancePayment && 'bg-red-50 dark:bg-red-950/20 border-l-4 border-l-red-500'
+                    )}
+                  >
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedOrderIds.has(order.id)}
+                        onCheckedChange={() => toggleOrderSelection(order.id)}
+                        aria-label={`Select order ${order.order_number}`}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">#{order.order_number}</span>
+                        {isPendingAdvancePayment && (
+                          <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
+                            <CreditCard className="h-3 w-3" />
+                            Payment Due
+                          </Badge>
+                        )}
+                        {order.is_flagged && (
+                          <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                        )}
+                        {order.consignment_id && (
+                          <Truck className="h-4 w-4 text-purple-500" />
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
+                    <TableCell>
+                      <div className="min-w-[200px] max-w-[260px]">
+                        <div className="font-medium break-words">{order.customer_name}</div>
+                        <div className="text-sm text-muted-foreground">{order.customer_phone}</div>
+                        <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} />
+                        {order.customer_address && (
+                          <div className="text-xs text-muted-foreground truncate max-w-[240px]" title={order.customer_address}>
+                            {order.customer_address}
+                          </div>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <Badge variant="outline" className="capitalize">
+                        {order.shipping_zone.replace('_', ' ')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>৳{order.total}</TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      <Badge 
+                        variant="outline" 
+                        className={cn("text-xs", advancePaymentStatusColors[order.advance_payment_status])}
+                      >
+                        {advancePaymentStatusLabels[order.advance_payment_status]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <OrderStatusCell order={order as unknown as TransitionOrder} ctx={statusCtx} busy={busyOrderIds.has(order.id)} onAction={handleStatusAction}
+                        courierDisplay={courierEvidence.data?.get(order.id)} courierLoading={courierEvidence.isLoading} courierError={courierEvidence.isError} />
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      {format(new Date(order.created_at), 'MMM dd, yyyy')}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        {isFailedAdvancePayment && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                            onClick={() => {
+                              setResendingRetryLink(order.id);
+                              resendRetryLinkMutation.mutate(order);
+                            }}
+                            disabled={resendingRetryLink === order.id}
+                            title="Resend Payment Retry Link"
+                          >
+                            {resendingRetryLink === order.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Send className="h-4 w-4" />
+                            )}
+                          </Button>
+                        )}
+                        {needsPaymentAction && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                            onClick={() => setConfirmPaymentOrder(order)}
+                            disabled={confirmAdvancePaymentMutation.isPending}
+                            title="Confirm Advance Payment"
+                          >
+                            <Check className="h-4 w-4" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                          onClick={() => setWhatsappOrder(order)}
+                          title="Send invoice on WhatsApp"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setSelectedOrder(order)}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => setDeleteOrderId(order.id)}
+                          title="Delete Order"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-muted-foreground">
+            {hasNextPage ? 'Loading older orders…' : `${filteredOrders?.length ?? 0} orders`} · Page {currentPage + 1} of {pageCount}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setDisplayPage(currentPage - 1)}>Previous</Button>
+            <Button variant="outline" size="sm" disabled={currentPage >= pageCount - 1} onClick={() => setDisplayPage(currentPage + 1)}>Next</Button>
+          </div>
+        </div>
+          </TabsContent>
+
+          <TabsContent value="abandoned" className="mt-4 space-y-4">
+            <Input aria-label="Search incomplete orders" placeholder="Search incomplete orders…" value={search} onChange={e => setSearch(e.target.value)} className="max-w-sm" />
+            {showSkeleton ? <Skeleton className="h-48 w-full" /> : abandonedOrders.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <PhoneCall className="h-12 w-12 mx-auto mb-4 opacity-30" />
+                <p className="text-lg font-medium">No incomplete checkouts</p>
+                <p className="text-sm">All incomplete orders from customers will appear here for recovery</p>
+              </div>
+            ) : (
+              isMobile ? <div className="space-y-3">
+                {displayedAbandonedOrders.map(order => <div key={order.id} className="rounded-lg border bg-card p-4 space-y-3">
+                  <div className="flex justify-between gap-2"><span className="font-semibold">#{order.order_number}</span><span className="font-semibold text-primary">৳{order.total}</span></div>
+                  <Badge variant="outline">Incomplete</Badge>
+                  <div><p className="font-medium break-words">{order.customer_name}</p><p className="text-sm text-muted-foreground">{order.customer_phone}</p>
+                    <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} /></div>
+                  <OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} />
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                    <Button size="sm" onClick={() => confirmAbandonedOrder(order)} disabled={confirmingAbandonedId === order.id}><Check className="h-4 w-4 mr-1" />Confirm</Button>
+                    <Button size="sm" variant="outline" onClick={() => requestStatusChange({ id: order.id, status: 'cancelled' })} disabled={updateStatusMutation.isPending}><X className="h-4 w-4 mr-1" />Cancel</Button>
+                    <Button size="sm" variant="outline" onClick={() => resetOrderLimit(order.customer_phone)} disabled={resettingLimitPhone === order.customer_phone}><Unlock className="h-4 w-4 mr-1" />Reset limit</Button>
+                    <Button size="icon" variant="ghost" aria-label="View incomplete order" onClick={() => setSelectedOrder(order)}><Eye className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className="text-destructive" aria-label="Delete incomplete order" onClick={() => setPermanentDeleteOrderId(order.id)}><Trash2 className="h-4 w-4" /></Button>
+                  </div>
+                </div>)}
+              </div> :
+              <div className="rounded-md border overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order #</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Courier rating</TableHead>
+                      <TableHead>Product</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead className="hidden sm:table-cell">Time</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {displayedAbandonedOrders.map((order) => {
+                      const timeAgo = (() => {
+                        const diff = Date.now() - new Date(order.created_at).getTime();
+                        const hours = Math.floor(diff / (1000 * 60 * 60));
+                        if (hours < 1) return `${Math.floor(diff / (1000 * 60))} min ago`;
+                        if (hours < 24) return `${hours}h ago`;
+                        return `${Math.floor(hours / 24)}d ago`;
+                      })();
+
+                      return (
+                        <TableRow key={order.id} className="bg-cyan-50/30 dark:bg-cyan-950/10">
+                          <TableCell>
+                            <span className="font-medium">#{order.order_number}</span>
+                          </TableCell>
+                          <TableCell>
+                            <div>
+                              <div className="font-medium">{order.customer_name}</div>
+                              <div className="text-sm text-muted-foreground">{order.customer_phone}</div>
+                              <div className="text-xs text-muted-foreground truncate max-w-[200px]">{order.customer_address}</div>
+                            </div>
+                          </TableCell>
+                          <TableCell><CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} /></TableCell>
+                          <TableCell><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
+                          <TableCell>৳{order.total}</TableCell>
+                          <TableCell className="hidden sm:table-cell">
+                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              {timeAgo}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1 sm:gap-2 flex-wrap">
+                              <Button
+                                size="sm"
+                                variant="default"
+                                className="gap-1"
+                                onClick={() => confirmAbandonedOrder(order)}
+                                disabled={confirmingAbandonedId === order.id}
+                              >
+                                {confirmingAbandonedId === order.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                                Confirm
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1 text-destructive hover:text-destructive"
+                                onClick={() => requestStatusChange({ id: order.id, status: 'cancelled' as OrderStatus })}
+                                disabled={updateStatusMutation.isPending}
+                              >
+                                <X className="h-3 w-3" />
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1"
+                                onClick={() => resetOrderLimit(order.customer_phone)}
+                                disabled={resettingLimitPhone === order.customer_phone}
+                                title="কাস্টমারের ২৪ ঘণ্টার লিমিট রিসেট করুন"
+                              >
+                                {resettingLimitPhone === order.customer_phone ? <Loader2 className="h-3 w-3 animate-spin" /> : <Unlock className="h-3 w-3" />}
+                                Reset Limit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setSelectedOrder(order)}
+                              >
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => setPermanentDeleteOrderId(order.id)}
+                                title="স্থায়ীভাবে ডিলিট"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">{abandonedOrders.length} incomplete orders · Page {currentPage + 1} of {pageCount}</span>
+              <div className="flex gap-2"><Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setDisplayPage(currentPage - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={currentPage + 1 >= pageCount} onClick={() => setDisplayPage(currentPage + 1)}>Next</Button></div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="trash" className="mt-4 space-y-4">
+            {selectedDeletedOrderIds.size > 0 && (
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 bg-muted rounded-lg">
+                <span className="text-sm font-medium">{selectedDeletedOrderIds.size}টি সিলেক্টেড</span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="gap-2"
+                    onClick={() => setBulkPermanentDeleteOpen(true)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">সবগুলো স্থায়ীভাবে মুছুন</span>
+                    <span className="sm:hidden">মুছুন</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedDeletedOrderIds(new Set())}
+                  >
+                    বাতিল
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="rounded-md border overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">
+                      <Checkbox
+                        checked={deletedOrders.length > 0 && selectedDeletedOrderIds.size === deletedOrders.length}
+                        onCheckedChange={toggleSelectAllDeletedOrders}
+                        aria-label="Select all"
+                      />
+                    </TableHead>
+                    <TableHead>Order #</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Total</TableHead>
+                    <TableHead className="hidden sm:table-cell">Status</TableHead>
+                    <TableHead className="hidden md:table-cell">Deleted At</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoadingDeleted ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8">
+                        <Loader2 className="h-6 w-6 animate-spin mx-auto" />
+                      </TableCell>
+                    </TableRow>
+                  ) : deletedOrders.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        Trash is empty
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    deletedOrders.map((order) => (
+                      <TableRow key={order.id} className="opacity-70">
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedDeletedOrderIds.has(order.id)}
+                            onCheckedChange={() => toggleDeletedOrderSelection(order.id)}
+                            aria-label="Select order"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-medium">#{order.order_number}</span>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{order.customer_name}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {order.customer_phone}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>৳{order.total}</TableCell>
+                        <TableCell className="hidden sm:table-cell">
+                          <Badge className={cn("text-xs", statusColors[order.status])}>
+                            {STATUS_LABELS[order.status as OrderStatus] || order.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {order.deleted_at ? format(new Date(order.deleted_at), 'MMM dd, yyyy') : '-'}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1 sm:gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-1 sm:gap-2"
+                              onClick={() => restoreOrderMutation.mutate(order.id)}
+                              disabled={restoreOrderMutation.isPending}
+                            >
+                              <RotateCcw className="h-4 w-4" />
+                              <span className="hidden sm:inline">Restore</span>
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="gap-1 sm:gap-2"
+                              onClick={() => setPermanentDeleteOrderId(order.id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              <span className="hidden sm:inline">স্থায়ী ডিলিট</span>
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
+        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
+          <DialogHeader>
+            <DialogTitle>Order Details - {selectedOrder?.order_number}</DialogTitle>
+          </DialogHeader>
+          {selectedOrder && (
+            <OrderDetails
+              order={(orders?.find((o) => o.id === selectedOrder.id) as Order | undefined) || selectedOrder}
+              onClose={() => setSelectedOrder(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <BulkShippingModal
+        open={bulkShippingOpen}
+        onOpenChange={setBulkShippingOpen}
+        selectedOrders={selectedOrders}
+        onComplete={clearSelection}
+      />
+
+      <BulkStatusModal
+        open={bulkStatusOpen}
+        onOpenChange={setBulkStatusOpen}
+        selectedOrders={selectedOrders}
+        onComplete={clearSelection}
+      />
+
+      <CreateOrderModal
+        open={createOrderOpen}
+        onOpenChange={setCreateOrderOpen}
+      />
+
+      <AlertDialog open={!!confirmPaymentOrder} onOpenChange={() => setConfirmPaymentOrder(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm Advance Payment</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to confirm the advance payment for order{' '}
+              <span className="font-semibold">{confirmPaymentOrder?.order_number}</span>?
+              {confirmPaymentOrder?.advance_payment_amount && (
+                <span className="block mt-2">
+                  Amount: <span className="font-semibold">৳{confirmPaymentOrder.advance_payment_amount}</span>
+                </span>
+              )}
+              {confirmPaymentOrder?.status === 'pending' && (
+                <span className="block mt-2 text-primary">
+                  This will also confirm the order and send SMS notification to the customer.
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmPaymentOrder) {
+                  confirmAdvancePaymentMutation.mutate(confirmPaymentOrder);
+                  setConfirmPaymentOrder(null);
+                }
+              }}
+              disabled={confirmAdvancePaymentMutation.isPending}
+            >
+              {confirmAdvancePaymentMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : null}
+              Confirm Payment
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Single Order Delete Dialog */}
+      <AlertDialog open={!!deleteOrderId} onOpenChange={() => setDeleteOrderId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>অর্ডার ডিলিট করুন</AlertDialogTitle>
+            <AlertDialogDescription>
+              আপনি কি নিশ্চিত যে এই অর্ডারটি ডিলিট করতে চান? এটি সফট ডিলিট হবে এবং পরে রিস্টোর করা যাবে।
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (deleteOrderId) {
+                  deleteOrderMutation.mutate(deleteOrderId);
+                }
+              }}
+              disabled={deleteOrderMutation.isPending}
+            >
+              {deleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              ডিলিট করুন
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Bulk Delete Dialog */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>একাধিক অর্ডার ডিলিট করুন</AlertDialogTitle>
+            <AlertDialogDescription>
+              আপনি কি নিশ্চিত যে {selectedOrderIds.size}টি অর্ডার ডিলিট করতে চান? এগুলো সফট ডিলিট হবে।
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => bulkDeleteMutation.mutate(Array.from(selectedOrderIds))}
+              disabled={bulkDeleteMutation.isPending}
+            >
+              {bulkDeleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {selectedOrderIds.size}টি ডিলিট করুন
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Permanent Delete Dialog */}
+      <AlertDialog open={!!permanentDeleteOrderId} onOpenChange={() => setPermanentDeleteOrderId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive">স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogDescription>
+              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! অর্ডার এবং তার সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (permanentDeleteOrderId) {
+                  permanentDeleteOrderMutation.mutate(permanentDeleteOrderId);
+                }
+              }}
+              disabled={permanentDeleteOrderMutation.isPending}
+            >
+              {permanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              স্থায়ীভাবে মুছুন
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Bulk Permanent Delete Dialog */}
+      <AlertDialog open={bulkPermanentDeleteOpen} onOpenChange={setBulkPermanentDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive">বাল্ক স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogDescription>
+              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! {selectedDeletedOrderIds.size}টি অর্ডার এবং তাদের সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>বাতিল</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => bulkPermanentDeleteOrderMutation.mutate(Array.from(selectedDeletedOrderIds))}
+              disabled={bulkPermanentDeleteOrderMutation.isPending}
+            >
+              {bulkPermanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {selectedDeletedOrderIds.size}টি স্থায়ীভাবে মুছুন
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Rating Detail Dialog */}
+      <Dialog open={!!ratingDetailPhone} onOpenChange={(open) => !open && setRatingDetailPhone(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5" />
+              Courier rating details
+            </DialogTitle>
+          </DialogHeader>
+          {ratingDetailPhone && (
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Phone: {ratingDetailPhone}</p>
+              <CustomerCourierRating phone={ratingDetailPhone} />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <CancelOrderDialog
+        open={!!cancelTarget}
+        booked={!!cancelTarget?.booked}
+        pending={cancelWithReason.isPending}
+        onOpenChange={(o) => !o && setCancelTarget(null)}
+        onConfirm={(reason, courierCancelled) => cancelTarget && cancelWithReason.mutate({ id: cancelTarget.id, reason, courierCancelled })}
+      />
+
+      {/* Shipping Confirm Modal */}
+      <ShippingConfirmModal
+        open={!!shippingConfirmOrder}
+        onOpenChange={(open) => !open && setShippingConfirmOrder(null)}
+        order={shippingConfirmOrder}
+        isLoading={updateStatusMutation.isPending}
+        onConfirm={async (orderId, courierId, courierCode, trackingCode) => {
+          try {
+            // If courier is selected with a code, call the courier edge function to create consignment
+            if (courierId && courierCode) {
+              const order = shippingConfirmOrder;
+              if (!order) return 'Order not found';
+
+              const { data: { session } } = await supabase.auth.getSession();
+              if (!session?.access_token) {
+                return 'Login expired — please sign in again';
+              }
+
+              const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://zouuffgvmiekphfuoqay.supabase.co';
+              const response = await fetch(
+                `${supabaseUrl}/functions/v1/courier/create-consignment`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`,
+                  },
+                  signal: AbortSignal.timeout(45000),
+                  body: JSON.stringify({
+                    order_id: orderId,
+                    courier_code: courierCode,
+                    recipient_name: order.customer_name,
+                    recipient_phone: order.customer_phone,
+                    recipient_address: order.customer_address,
+                    amount_to_collect: order.total,
+                  }),
+                }
+              );
+
+              if (LIFECYCLE_3C_ENABLED) {
+                // Booking never ships the order and never sends the "shipped" SMS; the courier's verified
+                // pickup event does. Unclear answers go to Booking issues instead of being retried.
+                const booking = (await response.json().catch(() => ({ success: false, error: 'Courier answer unreadable' }))) as BookingResponse;
+                const t = bookingToast(booking);
+                toast({ title: t.title, description: t.description, variant: t.destructive ? 'destructive' : undefined });
+                queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+                if (booking.outcome !== 'booked') return t.description;
+                checkCourierStatusAfterBooking(orderId, queryClient);
+                logActivity({ action: 'courier_booked', entityType: 'order', entityId: orderId, details: { courierId, consignment: booking.consignment_id } });
+                setShippingConfirmOrder(null);
+                return null;
+              }
+
+              if (!response.ok) {
+                const errData = await response.json().catch(() => ({ error: 'Courier API error' }));
+                const msg = errData.error || errData.message || `Courier error (${response.status})`;
+                toast({ title: 'কুরিয়ার এরর', description: msg, variant: 'destructive' });
+                return msg;
+              }
+
+              const result = await response.json();
+              toast({ title: 'কুরিয়ারে পাঠানো হয়েছে', description: `Tracking: ${result.tracking_code || 'N/A'}` });
+              checkCourierStatusAfterBooking(orderId, queryClient);
+            } else {
+              // No courier API — just update DB directly
+              const updates: { status: string; courier_id?: string; tracking_code?: string } = { status: 'shipped' };
+              if (courierId) updates.courier_id = courierId;
+              if (trackingCode) updates.tracking_code = trackingCode;
+
+              const { error } = await supabase
+                .from('orders')
+                .update(updates)
+                .eq('id', orderId);
+
+              if (error) {
+                toast({ title: 'Error', description: error.message, variant: 'destructive' });
+                return error.message;
+              }
+            }
+
+            queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+            queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+            toast({ title: 'Order shipped successfully' });
+            logActivity({ action: 'status_change', entityType: 'order', entityId: orderId, details: { status: 'shipped', courierId, trackingCode } });
+            sendNotification.mutate({ order_id: orderId, new_status: 'shipped' });
+            setShippingConfirmOrder(null);
+            return null;
+          } catch (err: any) {
+            const msg = err?.name === 'TimeoutError' ? 'Courier did not respond in 45 seconds. Check the courier panel before retrying.' : (err?.message || 'Shipping failed');
+            toast({ title: 'Error', description: msg, variant: 'destructive' });
+            return msg;
+          }
+        }}
+        onSkip={(orderId) => {
+          updateStatusMutation.mutate({ id: orderId, status: 'shipped' as OrderStatus });
+          setShippingConfirmOrder(null);
+        }}
+      />
+
+      <WhatsAppInvoiceModal
+        order={whatsappOrder}
+        open={!!whatsappOrder}
+        onOpenChange={(open) => !open && setWhatsappOrder(null)}
+      />
+    </AdminLayout>
+  );
+};
+
+export default Orders;

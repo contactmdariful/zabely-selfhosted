@@ -1,0 +1,1 @@
+- Product-detail offer badges render in normal flow above gallery media on one non-wrapping row; keep compact catalog badges independent so detail layout changes do not affect listings.

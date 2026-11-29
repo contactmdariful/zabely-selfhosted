@@ -1,0 +1,118 @@
+import PurchaseStatus from './PurchaseStatus';
+import { useState } from 'react';
+import { ChevronDown, Clock, Loader2, Truck, UserCheck } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import CourierListDetails from './CourierListDetails';
+import { COURIER_LIST_LABELS, type CourierListDisplay } from '@/lib/courierListStage';
+import { lifecycleLabel } from '@/lib/orderStage';
+import { attention, STATUS_LABEL, statusActions, type ActionContext, type StatusAction, type TransitionOrder } from '@/lib/orderTransitions';
+
+const BADGE: Record<string, string> = {
+  pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+  confirmed: 'bg-blue-100 text-blue-800 border-blue-200',
+  shipped: 'bg-purple-100 text-purple-800 border-purple-200',
+  delivered: 'bg-green-100 text-green-800 border-green-200',
+  cancelled: 'bg-red-100 text-red-800 border-red-200',
+  returned: 'bg-gray-100 text-gray-800 border-gray-200',
+  partial_delivered: 'bg-amber-100 text-amber-800 border-amber-200',
+  abandoned: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+};
+
+interface Props {
+  order: TransitionOrder;
+  ctx: ActionContext;
+  busy: boolean;
+  onAction: (order: TransitionOrder, action: StatusAction) => void;
+  compact?: boolean;
+  courierDisplay?: CourierListDisplay;
+  courierLoading?: boolean;
+  courierError?: boolean;
+}
+
+/** Order status badge, workflow stage, who it waits on, and only the actions valid right now. */
+export default function OrderStatusCell({ order, ctx, busy, onAction, compact, courierDisplay, courierLoading, courierError }: Props) {
+  const [pending, setPending] = useState<StatusAction | null>(null);
+  const actions = statusActions(order, ctx);
+  const stage = ctx.lifecycle ? lifecycleLabel(order) : null;
+  const status = STATUS_LABEL[order.status] ?? order.status;
+  const hint = attention(order, ctx.lifecycle);
+  const shipmentLabel = order.status === 'shipped'
+    ? COURIER_LIST_LABELS[courierError ? 'unknown' : courierDisplay?.stage ?? 'unknown'] : null;
+  const run = (a: StatusAction) => (a.confirm && !(a.key === 'cancel' && ctx.lifecycle) ? setPending(a) : onAction(order, a));
+
+  return (
+    <div className={cn('flex min-w-[9rem] flex-col gap-1', compact && 'min-w-0')}>
+      <div className="flex items-center gap-1">
+        <Badge variant="outline" className={cn('whitespace-nowrap text-xs font-medium', BADGE[order.status])} aria-label={`Order status: ${status}`}>
+          {shipmentLabel ?? status}
+        </Badge>
+        {actions.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-7 px-1.5" disabled={busy} aria-label={`Actions for order, current status ${status}`}>
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="z-50 w-56">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">Next steps</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {actions.map((a) => (
+                <DropdownMenuItem key={a.key} disabled={busy} onSelect={() => run(a)} className={cn(a.destructive && 'text-destructive focus:text-destructive')}>
+                  {a.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+      {stage && stage !== status && <span className="text-xs font-medium text-foreground/80">{stage}</span>}
+      {order.status === 'shipped' && <CourierListDetails display={courierDisplay} loading={courierLoading} error={courierError} />}
+      {hint.kind !== 'none' && (
+        <TooltipProvider delayDuration={200}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className={cn('flex items-center gap-1 text-[11px] leading-tight', hint.kind === 'courier' ? 'text-muted-foreground' : 'text-primary')} tabIndex={0}>
+                {hint.kind === 'courier' ? <Truck className="h-3 w-3 shrink-0" /> : <UserCheck className="h-3 w-3 shrink-0" />}
+                {hint.text}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{hint.kind === 'courier' ? 'Waiting for the courier. Status changes only when the courier reports it.' : 'Waiting for a staff action.'}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      {hint.kind === 'none' && actions.length === 0 && (
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Clock className="h-3 w-3" />No further action</span>
+      )}
+
+      <PurchaseStatus orderId={order.id} status={order.status} createdAt={(order as { created_at?: string }).created_at} version={order.updated_at} />
+
+      <AlertDialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pending?.label}?</AlertDialogTitle>
+            <AlertDialogDescription>{pending?.confirm}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <AlertDialogAction
+              className={cn(pending?.destructive && 'bg-destructive text-destructive-foreground hover:bg-destructive/90')}
+              onClick={() => { if (pending) onAction(order, pending); setPending(null); }}
+            >
+              {pending?.label}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

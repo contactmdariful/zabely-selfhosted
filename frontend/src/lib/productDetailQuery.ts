@@ -1,0 +1,39 @@
+import { supabase } from '@/integrations/supabase/client';
+import type { ProductWithDetails } from '@/types/database';
+import { publicCatalogCache, PUBLIC_CATALOG_STALE_MS } from '@/lib/publicCatalogCache';
+
+// Mount and intent-prefetch must share both the selection and freshness.
+// Revision invalidation still refreshes changed price/stock on the existing cadence.
+export const PRODUCT_DETAIL_STALE_MS = PUBLIC_CATALOG_STALE_MS;
+
+export function productDetailQuery(slug: string) {
+  return {
+    queryKey: ['product', slug],
+    ...publicCatalogCache,
+    queryFn: async (): Promise<ProductWithDetails | null> => {
+      const { data, error } = await supabase.from('products').select(`
+        id, name_en, slug, description_en, description_html, short_description, price, compare_price,
+        sku, video_url, is_active, is_featured, free_shipping, brand_id, created_at, updated_at,
+        product_images (id, product_id, image_url, alt_text, sort_order, created_at),
+        product_variants (id, product_id, size_id, color_id, stock, sku_suffix, image_url, created_at,
+          size:sizes(id, name, sort_order, is_active, created_at),
+          color:colors(id, name, hex_code, is_active, created_at)),
+        product_categories (category_id, categories (id, name_en, slug, type, parent_id,
+          image_url, is_active, sort_order, created_at, updated_at)),
+        product_specifications (id, product_id, spec_key, spec_value, sort_order, created_at),
+        brand:brands (id, name, slug)
+      `).eq('slug', slug).eq('is_active', true).maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      return {
+        ...data,
+        cost_price: null,
+        images: data.product_images || [],
+        variants: data.product_variants || [],
+        categories: data.product_categories.map(pc => pc.categories).filter(Boolean),
+        specifications: data.product_specifications || [],
+        brand: data.brand || null,
+      } as ProductWithDetails;
+    },
+  };
+}

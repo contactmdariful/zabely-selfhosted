@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>
+window.dataLayer = window.dataLayer || [];
+function gtag() {
+  dataLayer.push(arguments);
+}
+gtag("consent", "default", {
+  analytics_storage: "granted",
+  ad_storage: "granted",
+  ad_user_data: "granted",
+  ad_personalization: "granted",
+});
+gtag("consent", "default", {
+  analytics_storage: "denied",
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  wait_for_update: 500,
+  region:
+    "AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,IS,LI,NO,GB,CH,RE,GP,MQ,GF,YT,MF,AX,CA-QC".split(
+      ",",
+    ),
+});
+(function () {
+  var signals = {
+    analytics: ["analytics_storage"],
+    advertising: ["ad_storage", "ad_user_data", "ad_personalization"],
+  };
+  for (var purpose in signals) {
+    var choice = null;
+    try {
+      var saved = JSON.parse(localStorage.getItem("cookie_consent_" + purpose) || "null");
+      if (
+        saved &&
+        (saved.choice === "denied" || (saved.choice === "granted" && Date.now() - saved.at < 365 * 86400000))
+      ) {
+        choice = saved.choice;
+      }
+    } catch (e) {}
+    if (navigator.globalPrivacyControl === true) choice = "denied";
+    if (!choice) continue;
+    var update = {};
+    signals[purpose].forEach(function (signal) {
+      update[signal] = choice;
+    });
+    gtag("consent", "update", update);
+  }
+})();
+
+    </script>
+    <meta charset="UTF-8" />
+    <!-- Always serve the latest publish: the host pins a browser to the deployment it
+         first saw via the __dpl cookie (for ~7 days), so new publishes and their data
+         only appeared after clearing cookies. Dropping it lets the next page load get
+         the current deployment; a chunk removed by a newer publish is recovered by
+         lazyRetry's reload. -->
+    <script data-deploy-unpin>try{if(document.cookie.indexOf("__dpl=")>-1){document.cookie="__dpl=; Max-Age=0; path=/";}}catch(e){}</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#E86717" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Zabely.com" />
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/favicon.png" />
+    <title>Zabely.com – Online Shopping</title>
+    <meta name="description" content="Zabely.com – আপনার পছন্দের পণ্য কিনুন সেরা দামে। অনলাইনে নিরাপদ শপিং করুন।">
+    <meta name="author" content="Zabely.com" />
+
+    <!-- Preconnect to critical origins -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://i.ytimg.com" />
+    <link rel="preconnect" href="https://zouuffgvmiekphfuoqay.supabase.co" />
+    <link rel="dns-prefetch" href="https://zouuffgvmiekphfuoqay.supabase.co" />
+
+    <!-- Inter – clean modern editorial font (weights actually used across the app: 400/500/600/700) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Outfit:wght@600..700&family=Noto+Sans+Bengali:wght@400..700&display=swap" media="print" data-font-async="true" onload="this.onload=null;this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Outfit:wght@600..700&family=Noto+Sans+Bengali:wght@400..700&display=swap" /></noscript>
+
+    <!-- (removed unused /default-hero.jpg preload — the hero uses DB-driven images; the JPEG was fetched but never rendered) -->
+
+
+    <!-- Sitewide Open Graph / Twitter defaults (per-route SEOHead overrides these on prerendered pages) -->
+    <meta property="og:site_name" content="Zabely.com" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://zabely.com/" />
+    <meta property="og:title" content="Zabely.com – Online Shopping" />
+    <meta property="og:description" content="Zabely.com – আপনার পছন্দের পণ্য কিনুন সেরা দামে। অনলাইনে নিরাপদ শপিং করুন।" />
+    <meta property="og:image" content="https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/object/public/branding/og-image.png" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Zabely.com – Online Shopping" />
+    <meta name="twitter:description" content="Zabely.com – আপনার পছন্দের পণ্য কিনুন সেরা দামে। অনলাইনে নিরাপদ শপিং করুন।" />
+    <meta name="twitter:image" content="https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/object/public/branding/og-image.png" />
+
+    <link rel="canonical" href="https://zabely.com/" />
+
+  <!-- Organization schema (sitewide entity — sameAs supports brand entity graph) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "@id": "https://zabely.com/#organization",
+    "name": "Zabely.com",
+    "url": "https://zabely.com/",
+    "logo": "https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/object/public/branding/og-image.png",
+    "image": "https://zouuffgvmiekphfuoqay.supabase.co/storage/v1/object/public/branding/og-image.png",
+    "description": "Zabely.com — quality products at the best prices with fast delivery across Bangladesh.",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "East Medda",
+      "addressLocality": "Brahmanbaria Sadar",
+      "addressRegion": "Brahmanbaria",
+      "postalCode": "3400",
+      "addressCountry": "BD"
+    },
+    "areaServed": { "@type": "Country", "name": "Bangladesh" },
+    "sameAs": [
+      "https://www.facebook.com/zabelyofficial"
+    ]
+  }
+  </script>
+
+  <!-- WebSite schema with SearchAction (site-search box in Google) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://zabely.com/#website",
+    "url": "https://zabely.com/",
+    "name": "Zabely.com",
+    "publisher": { "@id": "https://zabely.com/#organization" },
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://zabely.com/shop?search={search_term_string}"
+      },
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+    <script>
+/* Early Meta Pixel: PageView at HTML parse on zabely.com only (never /admin, preview or localhost).
+   The app later sends the server copy with the same event ID. */
+(function(){try{
+ var P="1683882529414931",h=location.hostname;
+ if(location.protocol!=="https:"||(h!=="zabely.com"&&h!=="www.zabely.com")||/^\/admin(\/|$)/.test(location.pathname))return;
+ var q=new URLSearchParams(location.search).get("fbclid");
+ if(navigator.globalPrivacyControl===true||navigator.doNotTrack==="1"||navigator.doNotTrack==="yes")return;
+ var c=null;try{var s=JSON.parse(localStorage.getItem("cookie_consent_advertising")||"null");if(s&&(s.choice==="denied"||(s.choice==="granted"&&Date.now()-s.at<365*864e5)))c=s.choice;if(localStorage.getItem("zb_meta_pixel_off")==="1")return;}catch(e){}
+ if(c==="denied")return;
+ var id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2));
+ var E=window.__zbMetaEarly={pixel:P,pageViewId:id,path:location.pathname,fired:false,claimed:false};
+ function fire(country){
+  if(E.claimed||E.fired||location.pathname!==E.path||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1"||navigator.doNotTrack==="yes")return;
+  try{var latest=JSON.parse(localStorage.getItem("cookie_consent_advertising")||"null");if(latest&&latest.choice==="denied")return;}catch(e){}
+  if(q&&/^[A-Za-z0-9_-]{1,500}$/.test(q)){try{var o=JSON.parse(localStorage.getItem("zb_fbclid")||"null");if(!o||o.id!==q||Date.now()-o.at>=90*864e5)o={id:q,at:Date.now()};localStorage.setItem("zb_fbclid",JSON.stringify(o));document.cookie="_fbc=fb.1."+o.at+"."+o.id+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}}
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];n.disablePushState=!0;n.allowDuplicatePageViews=!1;t=b.createElement(e);t.async=!0;t.src=v;t.dataset.fbPixel="true";s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
+  var m={},pref=null;try{pref=JSON.parse(localStorage.getItem("zb_meta_matching_choice_v1")||"null");var st=JSON.parse(localStorage.getItem("zb_meta_match_v1")||"null");if(pref!==false&&(country==="BD"||(c==="granted"&&pref===true))&&st&&st.at<=Date.now()&&Date.now()-st.at<180*864e5)for(var k in st.v)if(/^(ph|em|fn|ln|ct|st|zp|country|external_id)$/.test(k)&&/^[a-f0-9]{64}$/.test(st.v[k]))m[k]=st.v[k];var device=localStorage.getItem("mf_device_id");if(!device){device=crypto.randomUUID();localStorage.setItem("mf_device_id",device);}m.external_id=device;var cookie=document.cookie.match(/(?:^|;\s*)_fbp=(fb\.[12]\.\d{13}\.[A-Za-z0-9_-]+)/);if(!cookie)document.cookie="_fbp=fb.1."+Date.now()+"."+Math.floor(Math.random()*1e10)+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}
+  fbq("consent","grant");fbq("set","autoConfig",false,P);fbq("init",P,m);fbq("track","PageView",{},{eventID:id});E.fired=true;
+ }
+ if(c==="granted"){fire();return;}
+ var C="AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,IS,LI,NO,GB,CH,RE,GP,MQ,GF,YT,MF,AX,CA".split(",");
+ fetch("/cdn-cgi/trace").then(function(r){return r.ok?r.text():""}).then(function(t){var hh=(t.match(/^h=(.+)$/m)||[])[1],l=(t.match(/^loc=([A-Z0-9]{2})$/m)||[])[1];if(hh===location.hostname&&l&&l!=="XX"&&l!=="T1"&&C.indexOf(l)<0)fire(l);}).catch(function(){});
+}catch(e){}})();
+    </script>
+</head>
+
+  <body>
+    <noscript>
+      <div style="max-width:720px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.6;color:#111">
+        <h1>Zabely.com – Online Shopping in Bangladesh</h1>
+        <p>Zabely.com is an online store offering quality electronics, fashion, home, kitchen and lifestyle products at the best prices with fast, cash-on-delivery shipping across Bangladesh.</p>
+        <p>Please enable JavaScript to browse products, categories and brands. You can also reach us on <a href="https://www.facebook.com/zabelyofficial">Facebook</a>.</p>
+        <ul>
+          <li><a href="/shop">Shop all products</a></li>
+          <li><a href="/page/about-us">About us</a></li>
+          <li><a href="/page/contact-us">Contact us</a></li>
+          <li><a href="/page/shipping-policy">Shipping policy</a></li>
+          <li><a href="/page/return-policy">Return policy</a></li>
+          <li><a href="/page/privacy-policy">Privacy policy</a></li>
+          <li><a href="/page/terms-conditions">Terms & conditions</a></li>
+        </ul>
+      </div>
+    </noscript>
+    <div id="root"></div>
+    <script>
+      /* Hosting serves the homepage snapshot for routes without their own file
+         (e.g. /admin/*). Drop a snapshot that belongs to another path before the
+         first paint so admin reloads never flash the storefront. */
+      (function () {
+        var n = function (v) { v = (v || "").replace(/\/+$/, ""); return v || "/"; };
+        var snap = document.documentElement.getAttribute("data-prerender-path");
+        var here = n(decodeURIComponent(location.pathname));
+        var root = document.getElementById("root");
+        if (root && (here.indexOf("/admin") === 0 || (snap && n(snap) !== here))) root.innerHTML = "";
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

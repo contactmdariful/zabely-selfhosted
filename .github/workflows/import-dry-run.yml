@@ -1,0 +1,54 @@
+name: Import dry run (Supabase → MySQL)
+
+# Copies the live Supabase data into a throwaway MySQL inside GitHub Actions and verifies every
+# table and total. Read-only on Supabase. Nothing is kept after the run.
+# Needs repository secrets: SUPABASE_DB_URL (Postgres connection string) and SUPABASE_URL.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Also download all storage files (product images)'
+        type: boolean
+        default: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: zabely
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: zabely
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_pgsql, bcmath, mbstring, intl, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan migrate --force
+      - name: Import all data
+        run: php artisan zabely:import-supabase --force --storage-base=https://zabely.com/storage
+      - name: Verify counts and totals
+        run: php artisan zabely:verify-import
+      - name: Download files
+        if: ${{ inputs.files }}
+        run: php artisan zabely:import-storage && du -sh storage/app/public/*
