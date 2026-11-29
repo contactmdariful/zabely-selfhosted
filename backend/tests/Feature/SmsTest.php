@@ -28,8 +28,11 @@ class SmsTest extends TestCase
         $this->setting('sms_config', ['api_key' => 'KEY', 'sender_id' => 'SID', 'is_enabled' => true, 'language' => 'bn',
             'notify_on' => ['pending', 'confirmed', 'shipped']]);
         $this->setting('admin_notification_config', ['is_enabled' => true, 'phones' => ['01811111111', '8801811111111', ' ', '01922222222']]);
-        Http::fake(['bulksmsbd.net/*' => Http::response(['response_code' => 202, 'success_message' => 'ok'])]);
+        Http::fake(['bulksmsbd.net/*' => fn () => Http::response($this->smsReply)]);
     }
+
+    /** What the fake BulkSMSBD answers (a second Http::fake() would not replace the first stub). */
+    private array $smsReply = ['response_code' => 202, 'success_message' => 'ok'];
 
     private function setting(string $key, array $value): void
     {
@@ -112,7 +115,8 @@ class SmsTest extends TestCase
         $this->postJson('/functions/v1/order-status-notification', ['order_id' => $id, 'new_status' => 'shipped'], $h)
             ->assertOk()->assertJson(['success' => true, 'message' => 'Notification sent']);
         $n = DB::table('orders')->where('id', $id)->value('order_number');
-        $this->assertSame("Rahim, অর্ডার #$n পাঠানো হয়েছে। ট্র্যাক: https://steadfast.com.bd/t/SF123 zabely.com",
+        // The link variant needs a 2nd segment, so (exactly like smsText.ts) the tracking-code variant is sent.
+        $this->assertSame("অর্ডার #$n পাঠানো হয়েছে। ট্র্যাকিং: SF123 zabely.com",
             DB::table('sms_logs')->where('type', 'order_shipped')->value('message'));
         $this->postJson('/functions/v1/order-status-notification', ['order_id' => $id, 'new_status' => 'shipped'], $h)
             ->assertOk()->assertJson(['success' => true, 'skipped' => true]);
@@ -128,7 +132,7 @@ class SmsTest extends TestCase
 
     public function test_provider_failure_is_logged_and_reported(): void
     {
-        Http::fake(['bulksmsbd.net/*' => Http::response(['response_code' => 1007, 'error_message' => 'Balance Insufficient'])]);
+        $this->smsReply = ['response_code' => 1007, 'error_message' => 'Balance Insufficient'];
         $id = $this->order(['status' => 'confirmed']);
         $this->postJson('/functions/v1/order-status-notification', ['order_id' => $id, 'new_status' => 'confirmed'], $this->staff())
             ->assertStatus(502)->assertJson(['success' => false, 'message' => 'Failed to send notification', 'error' => 'Balance Insufficient']);
@@ -162,7 +166,7 @@ class SmsTest extends TestCase
 
     public function test_failed_job_retries_with_backoff_and_gives_up_after_five(): void
     {
-        Http::fake(['bulksmsbd.net/*' => Http::response(['response_code' => 1007, 'error_message' => 'Balance Insufficient'])]);
+        $this->smsReply = ['response_code' => 1007, 'error_message' => 'Balance Insufficient'];
         $id = $this->order(['status' => 'abandoned', 'created_at' => now('UTC')->subMinutes(10)->format('Y-m-d H:i:s.u')]);
         DB::table('order_sms_jobs')->where('order_id', $id)->update(['due_at' => now('UTC')->subMinute()->format('Y-m-d H:i:s.u')]);
         $this->artisan('zabely:process-order-sms');
