@@ -39,6 +39,7 @@ tab.on('request', (r) => { if (/facebook\.(com|net)/.test(r.url())) console.log(
 tab.on('console', (m) => { if (/meta|pixel|fbq/i.test(m.text())) console.log('CONSOLE', m.type(), m.text().slice(0, 200)); });
 const step = async (s, fn) => { await fn(); await tab.waitForTimeout(6000); console.log(`STEP ${s}: pixel=${pixel.length} capi=${capi.length}`); };
 
+console.log('TRACE', (await (await fetch(BASE + '/cdn-cgi/trace')).text()).split('\n').filter((l) => /^(h|loc|ip)=/.test(l)).join(' '));
 await step('home', () => tab.goto(BASE + '/', { waitUntil: 'networkidle' }));
 await step('scroll (consent / deferred pixel)', () => tab.mouse.wheel(0, 1500));
 const prods = await (await fetch(`${BASE}/rest/v1/products?select=slug&is_active=eq.true&order=created_at.desc&limit=5`, { headers: { apikey: 'x' } })).json();
