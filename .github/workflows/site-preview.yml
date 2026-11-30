@@ -6,6 +6,10 @@ name: Site preview on a copy of the live data
 # Read-only on Supabase. The report (storefront screenshots + error list) is kept for 1 day.
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: 'site-walk.mjs (read-only walk) or admin-crud.mjs (add/edit/delete audit)'
+        default: 'site-walk.mjs'
 
 permissions:
   contents: write
@@ -84,9 +88,9 @@ jobs:
         run: |
           npm i --no-save --no-audit --no-fund playwright@1.49.1
           npx playwright install --with-deps chromium
-          node e2e/site-walk.mjs
+          node e2e/${{ inputs.script || 'site-walk.mjs' }}
       - name: Details of every problem
-        if: always()
+        if: always() && (inputs.script || 'site-walk.mjs') == 'site-walk.mjs'
         run: |
           python3 - <<'PY'
           import json, collections, os
@@ -99,7 +103,7 @@ jobs:
               print('CONSOLE', n, m)
           PY
       - name: Storefront screenshots to the preview-shots branch (public pages only)
-        if: always()
+        if: always() && (inputs.script || 'site-walk.mjs') == 'site-walk.mjs'
         run: |
           cd "$RUNNER_TEMP/site-walk/shots"
           git init -q && git checkout -q -b preview-shots
