@@ -49,6 +49,17 @@ const slug = `e2e-${Date.now()}`;
     [d?.subtotal, d?.shippingCost, d?.total].every((v) => typeof v === 'number') && d?.subtotal === 600 && d?.total === 720, d);
   const again = await supabase.functions.invoke('place-order', { body });
   check('retry of the same checkout is the same order', (again.data as any)?.idempotent === true && (again.data as any)?.orderId === d?.orderId, again.data);
+  const tracked = await supabase.functions.invoke('track-order', { body: { order_number: d?.orderNumber } });
+  const t0 = (tracked.data as any)?.orders?.[0];
+  check('track-order finds it, masked', !tracked.error && t0?.id === d?.orderId && t0?.customer_name === 'E2E C***'
+    && !JSON.stringify(tracked.data).includes('01712345678') && !JSON.stringify(tracked.data).includes('8801712345678'), tracked.error ?? tracked.data);
+  const dup = await supabase.functions.invoke('check-duplicate-order', { body: { phone: '01712345678', product_ids: [seed.data?.id] } });
+  check('check-duplicate-order sees the open order', (dup.data as any)?.duplicates?.[0]?.orderNumber === d?.orderNumber, dup.data);
+  const draft = { action: 'capture', draft_id: crypto.randomUUID(), phone: '01912345678', name: 'Draft Visitor', address: 'Uttara, Dhaka',
+    device_id: 'e2e-draft-device', shipping_zone: 'inside_dhaka',
+    cart_data: [{ productId: seed.data?.id, productName: 'E2E Seed', price: 300, quantity: 1 }], meta_context: null };
+  const cap = await supabase.functions.invoke('abandoned-checkout', { body: draft });
+  check('abandoned-checkout capture saves the draft', !cap.error && (cap.data as any)?.saved === true, cap.error ?? cap.data);
   const bad = await supabase.functions.invoke('place-order', {
     body: { ...body, request_id: crypto.randomUUID(), phone: '01812345678', device_id: 'other', items: [{ product_id: crypto.randomUUID(), quantity: 1 }] },
   });
