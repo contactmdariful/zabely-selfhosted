@@ -43,4 +43,4 @@ jobs:
           [ -n "$PHONE" ] && ARGS="$ARGS --phone=$(clean "$PHONE")"
           [ -n "$CODE" ] && ARGS="$ARGS --meta-test-code=$(clean "$CODE")"
           ssh -i ~/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes $USER_@$HOST \
-            "cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:check-services $ARGS"
+            "cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:check-services --local $ARGS"
