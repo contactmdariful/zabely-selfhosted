@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Truck, Store, MessageSquare, Package, Bell, Clock, Copy, ExternalLink, CreditCard, Shield, Palette, Image, Send, UserCheck } from 'lucide-react';
+import { Loader2, Save, Truck, Store, MessageSquare, Package, Bell, Clock, CreditCard, Shield, Palette, Image, Send, UserCheck } from 'lucide-react';
 import { ShippingRates, SiteInfo } from '@/types/database';
 import { DEFAULT_SMS_NOTIFY_STATUSES } from '@/lib/orderLifecycle';
 
@@ -34,7 +34,6 @@ import BlockedEntriesSettings from '@/components/admin/settings/BlockedEntriesSe
 import ColorsSettings from '@/components/admin/settings/ColorsSettings';
 import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettings';
 import { Json } from '@/integrations/supabase/types';
-import { generateCronSetupSql } from '@/hooks/useCronSetup';
 import { useSearchParams } from 'react-router-dom';
 
 interface PaymentGatewayConfig {
@@ -1455,41 +1454,9 @@ const Settings = () => {
                           <p className="text-primary font-medium mb-2">
                             ✓ Scheduled: Daily alerts at {scheduledTime} (BST)
                           </p>
-                          <p className="text-muted-foreground mb-2">
-                            To activate scheduled alerts, you need to run a SQL command in your Supabase dashboard:
+                          <p className="text-muted-foreground">
+                            The server checks stock and sends the SMS automatically every day at this time.
                           </p>
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                const [hour, minute] = scheduledTime.split(':').map(Number);
-                                const { setupSql } = generateCronSetupSql(hour, minute);
-                                navigator.clipboard.writeText(setupSql);
-                                toast({
-                                  title: 'SQL copied to clipboard',
-                                  description: 'Paste it in your Supabase SQL Editor',
-                                });
-                              }}
-                            >
-                              <Copy className="h-4 w-4 mr-1" />
-                              Copy Setup SQL
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              asChild
-                            >
-                              <a
-                                href="https://supabase.com/dashboard/project/zouuffgvmiekphfuoqay/sql/new"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <ExternalLink className="h-4 w-4 mr-1" />
-                                Open SQL Editor
-                              </a>
-                            </Button>
-                          </div>
                         </div>
                       )}
                     </div>

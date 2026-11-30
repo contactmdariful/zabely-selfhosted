@@ -8,7 +8,7 @@
 | 4 | `POST /auth/v1/recover` + `/auth/v1/verify` (admin "forgot password" email) — needs SMTP settings on the host | 5 |
 | 5 | Apache/LiteSpeed rule: serve `/storage/v1/object/public/*` straight from `storage/app/public` (skip PHP) + `php artisan storage:link` | 6 |
 | 6 | 22 Edge Functions → Laravel (`/functions/v1/*`), cron via `schedule:run` | 4–5 |
-| 7 | `frontend/src/hooks/useCronSetup.ts` shows pg_cron SQL for the low-stock alert; replace with the Laravel scheduler setting (and the Supabase dashboard link in admin Settings) | 5 |
+| 7 | ~~low-stock daily alert via pg_cron SQL~~ done (5a: zabely:low-stock-alert, Settings text) | 5 |
 | 8 | 10 frontend test files that read Edge Function / SQL source are excluded in `vitest.config.ts`; re-check each behaviour as a PHP test when its function is ported | 4 |
 | 9 | `npm run build` also runs `generate-routes` + `prerender` (they fetch from the backend); run them in the deploy job once Laravel is live | 6 |
 | 10 | Customers stay signed in only on the new site's own session: everyone signs in once again after switch-over (Supabase sessions do not carry over) | 6 |
@@ -21,4 +21,5 @@
 | 17 | Watch PHP worker use after go-live: every storefront Meta event (meta-capi) waits on Facebook (≤ 8 s) inside a PHP worker. If the host's entry-process limit is hit, queue browser events (database queue drained by the scheduler) instead of sending inline | 6 |
 | 18 | Not ported: `cooldown-notify` (read columns that do not exist; never ran on the live site). The order-limit reminder rows are still stored by place-order | — |
 | 19 | After switch-over: Google Merchant / any feed URL → `https://zabely.com/functions/v1/generate-product-feed`; Search Console sitemap → `https://zabely.com/sitemap.xml` (the host must send /sitemap.xml and /functions/v1/* to Laravel, not the React index.html) | 6 |
-| 20 | Low-stock daily alert time (Settings): the button still only shows the time like before; a real daily run would be a scheduler entry reading `inventory_alerts` (decide in phase 5) | 5 |
+| 20 | ~~Low-stock daily alert time~~ done (5a) | 5 |
+| 21 | Mail for "Forgot password": set MAIL_MAILER=smtp + MAIL_HOST/PORT/USERNAME/PASSWORD/FROM in the host `.env` (a cPanel mailbox such as no-reply@zabely.com) | 6 |

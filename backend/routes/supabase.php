@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\FunctionsController;
 use App\Http\Controllers\Api\GoTrueController;
+use App\Http\Controllers\Api\RecoveryController;
 use App\Http\Controllers\Api\RestController;
 use App\Http\Controllers\Api\RpcController;
 use App\Http\Controllers\Api\StorageController;
@@ -17,6 +18,8 @@ Route::prefix('auth/v1')->group(function () {
     Route::get('user', [GoTrueController::class, 'user']);
     Route::put('user', [GoTrueController::class, 'updateUser']);
     Route::post('logout', [GoTrueController::class, 'logout']);
+    Route::post('recover', [RecoveryController::class, 'recover'])->middleware('throttle:10,1');
+    Route::get('verify', [RecoveryController::class, 'verify']);
 });
 
 Route::prefix('rest/v1')->group(function () {
