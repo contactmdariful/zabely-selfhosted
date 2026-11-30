@@ -34,7 +34,7 @@ if [ -z "$DOCROOT" ]; then
   for d in "$HOME/$DOMAIN" "$HOME/public_html/$DOMAIN"; do [ -d "$d" ] && DOCROOT="$d" && break; done
 fi
 [ -n "$DOCROOT" ] && [ -d "$DOCROOT" ] || { echo "Document root for $DOMAIN not found. Create the domain in cPanel first."; exit 1; }
-case "$DOCROOT" in "$HOME/public_html"|"$HOME/public_html/") echo "Refusing to deploy into the main public_html"; exit 1;; esac
+case "$DOCROOT" in "$HOME/public_html"|"$HOME/public_html/") [ "$DOMAIN" = "zabely.com" ] || { echo "Refusing to deploy $DOMAIN into the main public_html"; exit 1; };; esac
 log "document root: $DOCROOT"
 
 # ---- Layout: shared .env + storage, one folder per release, 'current' points at the live one
@@ -49,7 +49,10 @@ mkdir -p "$REL/bootstrap/cache"
 ENVF="$APP/shared/.env"
 export ENVF
 KEY=""
+CATCHUP_LINE=""
 [ -f "$ENVF" ] && KEY=$(grep -E '^APP_KEY=.+' "$ENVF" | head -1 || true)
+# a code-only deploy keeps the running catch-up window; a new data copy brings its own (or none)
+[ -f "$ENVF" ] && [ "${IMPORT:-0}" != "1" ] && CATCHUP_LINE=$(grep -E '^CATCHUP_SINCE=.+' "$ENVF" | head -1 || true)
 {
   echo "APP_NAME=Zabely"
   echo "APP_ENV=production"
@@ -67,6 +70,7 @@ KEY=""
   echo "FILESYSTEM_DISK=public"
   echo "MAIL_MAILER=log"
   echo "META_CAPI_QUEUE=true"
+  [ -n "$CATCHUP_LINE" ] && echo "$CATCHUP_LINE"
   cat "$IN/env.partial"
 } > "$ENVF.new"
 chmod 600 "$ENVF.new" && mv "$ENVF.new" "$ENVF"

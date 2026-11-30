@@ -13,3 +13,5 @@ Schedule::command('zabely:process-order-sms')->everyMinute()->withoutOverlapping
 Schedule::command('zabely:sync-courier-status')->everyThirtyMinutes()->withoutOverlapping(10);
 Schedule::command('zabely:low-stock-alert')->everyMinute()->withoutOverlapping(5);
 Schedule::command('zabely:send-meta-events')->everyMinute()->withoutOverlapping(3);
+Schedule::command('zabely:catch-up-orders')->everyFiveMinutes()->withoutOverlapping(10)
+    ->when(fn () => ($s = config('services.catchup_since')) && now()->lt(\Illuminate\Support\Carbon::parse($s)->addDays(3)));
