@@ -239,4 +239,15 @@ class RestApiTest extends TestCase
         $res->assertStatus(201)->assertJsonCount(2)->assertJsonPath('0.is_paid', true)->assertJsonPath('1.amount', 250.75);
         $this->assertSame(now('Asia/Dhaka')->toDateString(), $res->json('0.expense_date'));
     }
+
+    public function test_json_path_selects(): void
+    {
+        DB::table('orders')->where('order_number', '168')->update(['recovery_metadata' => '{"a":1,"user":{"ph":["h1"],"ok":true},"list":[5,6]}']);
+        $h = $this->staff();
+        $r = $this->getJson($this->q('orders', ['select' => 'order_number,a:recovery_metadata->a,t:recovery_metadata->>a,has_phone:recovery_metadata->user->ph,recovery_metadata->user->>ok,recovery_metadata->list->>-1,recovery_metadata->>nope', 'order_number' => 'eq.168']), $h)->assertOk();
+        $this->assertSame([['order_number' => '168', 'a' => 1, 't' => '1', 'has_phone' => ['h1'], 'ok' => 'true', '-1' => '6', 'nope' => null]], $r->json());
+        $r = $this->getJson($this->q('orders', ['select' => 'ph:recovery_metadata->user->ph', 'order_number' => 'eq.169']), $h)->assertOk();
+        $this->assertSame([['ph' => null]], $r->json());
+        $this->getJson($this->q('orders', ['select' => 'nosuch->a']), $h)->assertStatus(400);
+    }
 }

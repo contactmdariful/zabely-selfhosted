@@ -36,6 +36,67 @@ class StorageController extends Controller
         return $path;
     }
 
+    /**
+     * supabase.storage.from(bucket).list(prefix, {limit, offset, sortBy, search}) — the admin media library.
+     * Files and folders directly inside the prefix. Staff only; anyone else gets [] (RLS hides every row).
+     */
+    public function list(Request $request, string $bucket): Response
+    {
+        if (! isset(self::BUCKETS[$bucket])) {
+            return $this->err(404, 'Bucket not found', 'Bucket not found');
+        }
+        if (! $request->user()?->access()->isStaff()) {
+            return response()->json([]);
+        }
+        $prefix = trim((string) $request->input('prefix', ''), '/');
+        if ($prefix !== '' && $this->cleanPath($prefix) === null) {
+            return response()->json([]);
+        }
+        $limit = max(1, min(1000, (int) $request->input('limit', 100)));
+        $offset = max(0, (int) $request->input('offset', 0));
+        $search = (string) $request->input('search', '');
+        $sort = (array) $request->input('sortBy', []);
+        $column = in_array($sort['column'] ?? 'name', ['name', 'created_at', 'updated_at', 'last_accessed_at'], true) ? ($sort['column'] ?? 'name') : 'name';
+        $desc = strtolower((string) ($sort['order'] ?? 'asc')) === 'desc';
+
+        $disk = Storage::disk('public');
+        $dir = $prefix === '' ? $bucket : "$bucket/$prefix";
+        $items = [];
+        foreach ($disk->directories($dir) as $d) {
+            $items[] = ['name' => basename($d), 'id' => null, 'updated_at' => null, 'created_at' => null, 'last_accessed_at' => null, 'metadata' => null];
+        }
+        foreach ($disk->files($dir) as $f) {
+            $name = basename($f);
+            if (str_starts_with($name, '.')) {
+                continue;
+            }
+            $at = gmdate('Y-m-d\TH:i:s.v\Z', $disk->lastModified($f));
+            $size = $disk->size($f);
+            $mime = $disk->mimeType($f) ?: 'application/octet-stream';
+            $items[] = ['name' => $name, 'id' => $this->objectId($bucket, $f), 'updated_at' => $at, 'created_at' => $at, 'last_accessed_at' => $at,
+                'metadata' => ['eTag' => '"'.md5_file($disk->path($f)).'"', 'size' => $size, 'mimetype' => $mime, 'cacheControl' => 'max-age=31536000',
+                    'lastModified' => $at, 'contentLength' => $size, 'httpStatusCode' => 200]];
+        }
+        if ($search !== '') {
+            $items = array_values(array_filter($items, fn ($i) => str_contains(strtolower($i['name']), strtolower($search))));
+        }
+        usort($items, function ($a, $b) use ($column, $desc) {
+            $r = $column === 'name' ? strcmp($a['name'], $b['name']) : (strcmp((string) $a[$column], (string) $b[$column]) ?: strcmp($a['name'], $b['name']));
+
+            return $desc ? -$r : $r;
+        });
+
+        return response()->json(array_slice($items, $offset, $limit));
+    }
+
+    /** Stable id for a stored file (Supabase rows have a uuid; here derived from bucket + path). */
+    private function objectId(string $bucket, string $path): string
+    {
+        $h = md5("$bucket/$path");
+
+        return substr($h, 0, 8).'-'.substr($h, 8, 4).'-4'.substr($h, 13, 3).'-a'.substr($h, 17, 3).'-'.substr($h, 20, 12);
+    }
+
     public function upload(Request $request, string $bucket, string $path): Response
     {
         if (! isset(self::BUCKETS[$bucket])) {

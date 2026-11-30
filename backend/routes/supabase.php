@@ -29,6 +29,7 @@ Route::prefix('rest/v1')->group(function () {
 });
 
 Route::prefix('storage/v1')->group(function () {
+    Route::post('object/list/{bucket}', [StorageController::class, 'list']);
     Route::get('object/public/{bucket}/{path}', [StorageController::class, 'show'])->where('path', '.*');
     Route::get('render/image/public/{bucket}/{path}', [StorageController::class, 'render'])->where('path', '.*');
     Route::match(['POST', 'PUT'], 'object/{bucket}/{path}', [StorageController::class, 'upload'])->where('path', '.*');

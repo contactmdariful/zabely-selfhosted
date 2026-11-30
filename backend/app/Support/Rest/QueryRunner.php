@@ -143,9 +143,9 @@ final class QueryRunner
                 }
             }
         }
-        foreach ($node['columns'] as [$out, $col]) {
-            $this->assertColumn($table, $col);
-            $columns[] = [$out, $col];
+        foreach ($node['columns'] as $c) {
+            $this->assertColumn($table, $c[1]);
+            $columns[] = $c;
         }
 
         $embedded = [];
@@ -156,8 +156,10 @@ final class QueryRunner
         $out = [];
         foreach ($rows as $i => $row) {
             $o = [];
-            foreach ($columns as [$name, $col]) {
-                $o[$name] = Values::out($table, $col, $row[$col] ?? null);
+            foreach ($columns as $c) {
+                [$name, $col] = $c;
+                $value = Values::out($table, $col, $row[$col] ?? null);
+                $o[$name] = isset($c[2]) ? self::jsonPath($value, $c[2]) : $value;
             }
             foreach ($embedded as $key => $values) {
                 $o[$key] = $values[$i];
@@ -166,6 +168,34 @@ final class QueryRunner
         }
 
         return $out;
+    }
+
+    /** col->a->>b on a decoded JSON value: -> keeps JSON, ->> gives text (objects/arrays as JSON text). */
+    private static function jsonPath(mixed $value, array $path): mixed
+    {
+        foreach ($path as [$op, $key]) {
+            if (is_string($value) && $value !== '' && in_array($value[0], ['{', '['], true)) {
+                $value = json_decode($value, true); // a JSON column read as text
+            }
+            if (! is_array($value)) {
+                return null;
+            }
+            $k = array_is_list($value) && preg_match('/^-?\d+$/', $key) ? ((int) $key < 0 ? count($value) + (int) $key : (int) $key) : $key;
+            if (! array_key_exists($k, $value)) {
+                return null;
+            }
+            $value = $value[$k];
+            if ($op === '->>') {
+                return match (true) {
+                    $value === null => null,
+                    is_bool($value) => $value ? 'true' : 'false',
+                    is_array($value) => json_encode($value === [] ? new \stdClass : $value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    default => (string) $value,
+                };
+            }
+        }
+
+        return $value;
     }
 
     /** @return array<int, mixed> embed value per parent row index */
