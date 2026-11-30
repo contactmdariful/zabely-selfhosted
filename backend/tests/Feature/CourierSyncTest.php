@@ -67,7 +67,7 @@ class CourierSyncTest extends TestCase
         return $id;
     }
 
-    private function status(string $id): string
+    private function orderStatus(string $id): string
     {
         return DB::table('orders')->where('id', $id)->value('status');
     }
@@ -91,7 +91,7 @@ class CourierSyncTest extends TestCase
         $this->assertSame('duplicate', $apply('in_transit')['result']);
         $this->assertSame(['ignored', 'not_final_provisional'], array_values(array_intersect_key($apply('delivered_approval_pending'), array_flip(['result', 'reason']))));
         $this->assertSame('applied', $apply('delivered')['result']);
-        $this->assertSame('delivered', $this->status($id));
+        $this->assertSame('delivered', $this->orderStatus($id));
         $this->assertSame('paid', DB::table('orders')->where('id', $id)->value('payment_status')); // delivered → paid trigger port
         $this->assertSame(['ignored', 'terminal_state'], array_values(array_intersect_key($apply('cancelled'), array_flip(['result', 'reason']))));
         $this->assertSame(4, DB::table('courier_status_events')->where('order_id', $id)->count()); // duplicates are not stored
@@ -122,7 +122,7 @@ class CourierSyncTest extends TestCase
         ];
         $r = $this->postJson('/functions/v1/sync-courier-status', ['order_ids' => [$delivered, $moving, $retry, 'nope']])->assertOk();
         $this->assertSame([3, 2, 1, []], [$r->json('checked'), $r->json('updated'), $r->json('ignored'), $r->json('errors')]);
-        $this->assertSame(['delivered', 'shipped', 'cancelled'], [$this->status($delivered), $this->status($moving), $this->status($retry)]);
+        $this->assertSame(['delivered', 'shipped', 'cancelled'], [$this->orderStatus($delivered), $this->orderStatus($moving), $this->orderStatus($retry)]);
         $this->assertSame(2, $tries); // one retry after 503
         $this->assertSame(0, DB::table('courier_sync_leases')->count());
         $this->assertSame(['order_delivered', 'order_cancelled'], DB::table('sms_logs')->orderBy('created_at')->pluck('type')->all());
@@ -141,7 +141,7 @@ class CourierSyncTest extends TestCase
             'status_by_trackingcode/SFX' => Http::response('nope', 401),
         ];
         $this->artisan('zabely:sync-courier-status')->assertSuccessful();
-        $this->assertSame(['delivered', 'shipped', 'shipped'], [$this->status($a), $this->status($b), $this->status($c)]);
+        $this->assertSame(['delivered', 'shipped', 'shipped'], [$this->orderStatus($a), $this->orderStatus($b), $this->orderStatus($c)]);
         $this->assertCount(1, Http::recorded(fn ($req) => str_contains($req->url(), 'issue-token')));
         Http::assertSent(fn ($req) => str_contains($req->url(), 'orders/PA1') && $req->hasHeader('Authorization', 'Bearer TOK'));
         $this->assertSame(0, DB::table('courier_sync_leases')->count());
@@ -189,7 +189,7 @@ class CourierSyncTest extends TestCase
         $ok = ['Authorization' => 'Bearer SF-SECRET'];
         $hook(['notification_type' => 'delivery_status', 'consignment_id' => 555, 'status' => 'delivered'], $ok)->assertOk()
             ->assertJson(['success' => true, 'order_id' => $id, 'previous_status' => 'shipped', 'new_status' => 'delivered', 'status_result' => 'applied']);
-        $this->assertSame('delivered', $this->status($id));
+        $this->assertSame('delivered', $this->orderStatus($id));
         $this->assertSame(['steadfast', 'success', 'delivered', 'delivered'],
             array_values((array) DB::table('webhook_logs')->orderByDesc('created_at')->first(['source', 'processing_result', 'status_received', 'status_mapped'])));
         $hook(['consignment_id' => 555, 'status' => 'delivered'], $ok)->assertOk()->assertJson(['status_result' => 'duplicate']);
@@ -217,6 +217,6 @@ class CourierSyncTest extends TestCase
             ['CONTENT_TYPE' => 'application/json', 'HTTP_X_PATHAO_SIGNATURE' => $sig], $body);
         $send('sha256='.hash_hmac('sha256', $body, 'wrong'))->assertStatus(401);
         $send('sha256='.hash_hmac('sha256', $body, 'P-SECRET'))->assertOk()->assertJson(['new_status' => 'delivered', 'status_result' => 'applied']);
-        $this->assertSame('delivered', $this->status($id));
+        $this->assertSame('delivered', $this->orderStatus($id));
     }
 }
