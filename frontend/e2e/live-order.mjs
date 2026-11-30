@@ -58,7 +58,7 @@ await form.locator('input[name="phone"]').fill(PHONE);
 await form.locator('input[name="address"]').fill('Test order from the server switch-over check - cancel this order');
 await tab.locator('#shipping-zone button').first().click();
 step('form filled');
-await form.locator('button[type="submit"]').click();
+await tab.locator('button[type="submit"][form="product-checkout-form"]').click();
 await tab.waitForURL(/\/order-success/, { timeout: 60_000 }).catch(() => {});
 const url = tab.url();
 const orderNo = new URL(url).searchParams.get('order');
