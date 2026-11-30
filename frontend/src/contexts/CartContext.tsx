@@ -92,6 +92,44 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     saveCartToStorage(items);
   }, [items]);
 
+  // A cart saved in this browser days ago keeps the price, name and image of that day. Refresh them
+  // from the store (and drop products no longer sold) so the cart and checkout always show today's
+  // price. The order total itself is always computed on the server from the product's current price.
+  const refreshedFor = useRef('');
+  const productKey = [...new Set(items.map((i) => i.productId))].sort().join(',');
+  useEffect(() => {
+    if (!productKey || refreshedFor.current === productKey) return;
+    refreshedFor.current = productKey;
+    void (async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id,name_en,price,is_active,product_images(image_url,sort_order)')
+        .in('id', productKey.split(','));
+      if (error || !Array.isArray(data)) return;
+      type Row = { id: string; name_en: string | null; price: number | string; is_active: boolean | null; product_images?: { image_url: string | null; sort_order: number | null }[] | null };
+      const byId = new Map((data as unknown as Row[]).map((p) => [p.id, p]));
+      setItems((current) => {
+        let changed = false;
+        const next = current.flatMap((item) => {
+          const p = byId.get(item.productId);
+          if (!p || p.is_active === false) { changed = true; return []; }
+          const price = Number(p.price);
+          const firstImage = [...(p.product_images || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[0]?.image_url || undefined;
+          const staleImage = !item.imageUrl || /\.supabase\.co\//.test(item.imageUrl);
+          const updated = {
+            ...item,
+            price: Number.isFinite(price) ? price : item.price,
+            productName: p.name_en || item.productName,
+            imageUrl: staleImage && firstImage ? firstImage : item.imageUrl,
+          };
+          if (updated.price !== item.price || updated.productName !== item.productName || updated.imageUrl !== item.imageUrl) changed = true;
+          return [updated];
+        });
+        return changed ? next : current;
+      });
+    })();
+  }, [productKey, setItems]);
+
   // Single-quantity flag now derives from the shared site_settings query —
   // no dedicated Supabase call. See ROOT_CAUSE_PERFORMANCE_REPORT.md §7.
   const { data: singleQuantityMode = false } = useSiteSetting<boolean>(
