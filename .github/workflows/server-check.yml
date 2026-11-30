@@ -28,7 +28,13 @@ jobs:
       - name: Prepare key
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+          # cPanel's key view is often copied without the BEGIN/END lines; add them back
+          if ! printf '%s\n' "$K" | grep -q -- '-----BEGIN'; then
+            K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
+            echo "added BEGIN/END lines"
+          fi
+          printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           if [ -n "$PASS" ]; then ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy && echo "passphrase ok"; fi
           ssh-keygen -y -f ~/.ssh/deploy >/dev/null && echo "key ok"
       - name: Reach the server
