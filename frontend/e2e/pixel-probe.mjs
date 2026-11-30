@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 
 const BASE = process.env.BASE || 'https://zabely.com';
 const origin = new URL(BASE).origin;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--disable-blink-features=AutomationControlled'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' });
 const hosts = new Map();
 const pixel = [];
@@ -33,7 +33,9 @@ await ctx.route('**/*', async (route) => {
   }
   return route.continue();
 });
+await ctx.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => undefined }));
 const tab = await ctx.newPage();
+tab.on('request', (r) => { if (/facebook\.(com|net)/.test(r.url())) console.log('FB REQ', r.method(), r.url().slice(0, 160)); });
 tab.on('console', (m) => { if (/meta|pixel|fbq/i.test(m.text())) console.log('CONSOLE', m.type(), m.text().slice(0, 200)); });
 const step = async (s, fn) => { await fn(); await tab.waitForTimeout(6000); console.log(`STEP ${s}: pixel=${pixel.length} capi=${capi.length}`); };
 
@@ -49,6 +51,7 @@ await step('fill form', async () => {
   await f.locator('input[name="address"]').fill('Mirpur 10, Dhaka');
   await tab.locator('#shipping-zone button').first().click();
 });
+console.log('FBQ STATE', await tab.evaluate(() => JSON.stringify({ fbq: typeof window.fbq, loaded: window.fbq?.loaded, version: window.fbq?.version, queue: window.fbq?.queue?.length, pixels: Object.keys(window.fbq?.instance?.pixelsByID || {}), early: window.__zbMetaEarly || null, pixelOff: localStorage.getItem('zb_meta_pixel_off'), consent: Object.keys(localStorage).filter((k) => /consent|meta|zb_/i.test(k)) })));
 for (const p of pixel) console.log(`PIXEL ${p.ev} id=${p.eid} matching=[${p.ud}]`);
 for (const c of capi) console.log(`CAPI  ${c.ev} id=${c.eid} user_data=[${c.user_data}] matching=[${c.matching}]`);
 for (const [h, n] of hosts) console.log(`OUTSIDE HOST ${h} (${n} requests)`);
