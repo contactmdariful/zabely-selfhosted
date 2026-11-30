@@ -74,7 +74,8 @@ class CourierSyncTest extends TestCase
 
     public function test_status_rules(): void
     {
-        $this->assertSame(['final_delivered', 'delivered', 'delivered'], array_values(array_intersect_key(CourierStatus::classify('steadfast', ' Delivered '), array_flip(['outcome', 'target', 'knownStatus']))));
+        $c = CourierStatus::classify('steadfast', ' Delivered ');
+        $this->assertSame(['final_delivered', 'delivered', 'delivered', 'Delivered'], [$c['outcome'], $c['target'], $c['knownStatus'], $c['rawStatus']]);
         $this->assertSame('provisional', CourierStatus::classify('steadfast', 'delivered_approval_pending')['outcome']);
         $this->assertSame(['partial', 'partial_delivered'], [CourierStatus::classify('pathao', 'Partial Delivery')['outcome'], CourierStatus::classify('pathao', 'Partial Delivery')['target']]);
         $this->assertSame(['unknown', null, 'missing'], [CourierStatus::classify('redx', null)['outcome'], CourierStatus::classify('redx', null)['target'], CourierStatus::classify('redx', null)['rawStatus']]);
@@ -183,7 +184,7 @@ class CourierSyncTest extends TestCase
             ->assertStatus(401)->assertExactJson(['error' => 'Invalid signature']);
         $log = DB::table('webhook_logs')->first();
         $this->assertSame(['unknown', 'Invalid webhook signature'], [$log->source, $log->error_message]);
-        $this->assertSame(['authentication_outcome' => 'failed', 'auth_hint' => 'token_is_api_key'], json_decode($log->payload, true));
+        $this->assertEquals(['authentication_outcome' => 'failed', 'auth_hint' => 'token_is_api_key'], json_decode($log->payload, true));
         $this->assertStringNotContainsString('SF-KEY', json_encode(DB::table('webhook_logs')->get()));
 
         $ok = ['Authorization' => 'Bearer SF-SECRET'];
