@@ -56,11 +56,11 @@ let slug = '';
   await tab.fill('#warranty_text', 'স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি');
   await tab.fill('#warranty_terms', 'ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানিতে বা বাইরে রাখলে প্রযোজ্য নয়');
   await tab.getByRole('button', { name: 'Add question' }).click();
-  await tab.getByLabel('Question 1').fill('কত জোড়া জুতা রাখা যায়?');
-  await tab.getByLabel('Answer 1').fill('প্রতিটি তাকে বড়দের ৩–৪ জোড়া, মোট প্রায় ১৬ জোড়া।');
+  await tab.getByLabel('Question 1', { exact: true }).fill('কত জোড়া জুতা রাখা যায়?');
+  await tab.getByLabel('Answer 1', { exact: true }).fill('প্রতিটি তাকে বড়দের ৩–৪ জোড়া, মোট প্রায় ১৬ জোড়া।');
   await tab.getByRole('button', { name: 'Add question' }).click();
-  await tab.getByLabel('Question 2').fill('জোড়া লাগাতে হয়?');
-  await tab.getByLabel('Answer 2').fill('না, সম্পূর্ণ তৈরি অবস্থায় পাঠানো হয়।');
+  await tab.getByLabel('Question 2', { exact: true }).fill('জোড়া লাগাতে হয়?');
+  await tab.getByLabel('Answer 2', { exact: true }).fill('না, সম্পূর্ণ তৈরি অবস্থায় পাঠানো হয়।');
   await tab.locator('button[type=submit]').first().click();
   await tab.waitForTimeout(4000);
   const saved = await tab.evaluate(async (id) => {
