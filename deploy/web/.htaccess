@@ -1,6 +1,11 @@
 # Zabely on cPanel: the React build is served as static files; the Supabase-compatible API
 # paths go to Laravel (index.php); every other path is a React page (index.html).
 DirectoryIndex index.html
+
+# PHP 8.3 for this domain (same rule cPanel's MultiPHP Manager writes); Laravel 13 needs 8.3+
+<IfModule mime_module>
+    AddHandler application/x-httpd-ea-php83 .php .php8 .phtml
+</IfModule>
 Options -MultiViews -Indexes +SymLinksIfOwnerMatch
 
 <IfModule mod_rewrite.c>
