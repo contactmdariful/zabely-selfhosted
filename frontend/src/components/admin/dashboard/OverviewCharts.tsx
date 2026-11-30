@@ -26,7 +26,7 @@ export function SalesRevenueChart({ data, loading, periodLabel }: Props) {
   const isRevenue = measure === 'revenue';
   const total = isRevenue ? data?.revenue.value ?? 0 : data?.orders.value ?? 0;
   return (
-    <Card className="lg:col-span-2">
+    <Card className="flex flex-col lg:col-span-2">
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 space-y-0 p-4 pb-2 sm:p-6 sm:pb-2">
         <div className="min-w-0">
           <CardTitle className="text-base">{isRevenue ? 'Sales Revenue' : 'Orders'}</CardTitle>
@@ -44,9 +44,9 @@ export function SalesRevenueChart({ data, loading, periodLabel }: Props) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="pl-1 pr-3 pb-4 sm:pl-2">
+      <CardContent className="flex-1 pl-1 pr-3 pb-4 sm:pl-2">
         {loading && !data ? <Skeleton className="h-[220px] w-full sm:h-[280px]" /> : (
-          <div className="h-[220px] sm:h-[280px]">
+          <div className="h-[220px] sm:h-[280px] lg:h-full lg:min-h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data?.daily || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>

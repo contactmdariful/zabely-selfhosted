@@ -389,12 +389,12 @@ const Dashboard = () => {
               <RefreshCw className={`h-4 w-4 ${summaryRefreshing ? 'animate-spin' : ''}`} />
             </Button>
             <Select value={timeRange} onValueChange={(v) => setTimeRange(v as DashboardRange)}>
-              <SelectTrigger className="h-9 w-[130px]" aria-label="Period"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-[112px]" aria-label="Period"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="1d">Today</SelectItem>
-                <SelectItem value="7d">Last 7 days</SelectItem>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="90d">Last 90 days</SelectItem>
+                <SelectItem value="7d">7 days</SelectItem>
+                <SelectItem value="30d">30 days</SelectItem>
+                <SelectItem value="90d">90 days</SelectItem>
               </SelectContent>
             </Select>
           </div>
