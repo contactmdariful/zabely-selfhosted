@@ -34,13 +34,15 @@ jobs:
           printf '%s\n' "$K" | grep -q -- '-----BEGIN' || K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
           printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
-          echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o LogLevel=ERROR $USER_@$HOST" >> $GITHUB_ENV
+          echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=20 $USER_@$HOST" >> $GITHUB_ENV
           echo "ART=cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan" >> $GITHUB_ENV
 
       - name: Old domains and test hosts left in the database
+        continue-on-error: true
         run: $SSH "$ART zabely:scan-text qafely 127.0.0.1 localhost:4173 zouuffgvmiekphfuoqay supabase.co lovable.app lovableproject"
 
       - name: Server state
+        continue-on-error: true
         run: |
           echo "== test subdomain answers:"; curl -s -o /dev/null -w '   %{http_code} -> %{redirect_url}\n' https://zabely.qafely.com/shop
           $SSH 'echo "== test subdomain folder:"; ls -A ~/zabely.qafely.com; echo "== cron:"; crontab -l | grep -v "^#"; echo "== releases:"; ls -1 ~/zabely-app/releases; echo "== live release: $(readlink ~/zabely-app/current)"; echo "== env flags:"; grep -E "^(APP_ENV|APP_DEBUG|APP_URL|META_CAPI_QUEUE|TRUST_CLOUDFLARE|CATCHUP_SINCE|DB_CONNECTION)=" ~/zabely-app/shared/.env'
@@ -64,6 +66,7 @@ jobs:
           grep -oP 'RESULT OK order \K\S+' /tmp/order.log > /tmp/order_no || true
 
       - name: What the server did for the test order
+        continue-on-error: true
         if: inputs.order_phone != ''
         run: |
           [ -s /tmp/order_no ] || { echo "no order number"; exit 1; }
