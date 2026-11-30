@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Functions\AbandonedCheckout;
+use App\Functions\CheckCourierHistory;
 use App\Functions\CheckDuplicateOrder;
 use App\Functions\Courier;
 use App\Functions\CourierWebhook;
@@ -33,6 +34,7 @@ class FunctionsController extends Controller
         'courier' => Courier::class,
         'courier-webhook' => CourierWebhook::class,
         'sync-courier-status' => SyncCourierStatus::class,
+        'check-courier-history' => CheckCourierHistory::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response
