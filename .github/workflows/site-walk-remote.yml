@@ -26,9 +26,9 @@ jobs:
         run: |
           npm i --no-save --no-audit --no-fund playwright@1.49.1
           npx playwright install --with-deps chromium
-          node e2e/site-walk.mjs
+          node e2e/${{ inputs.script }}
       - name: Details of every problem
-        if: always()
+        if: always() && inputs.script == 'site-walk.mjs'
         run: |
           python3 - <<'PY'
           import json, collections, os
