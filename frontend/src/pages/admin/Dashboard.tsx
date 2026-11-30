@@ -50,21 +50,24 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import AdminLayout from '@/components/admin/AdminLayout';
+import KpiCard from '@/components/admin/dashboard/KpiCard';
+import { BestSellers, OrderFunnel, OrderSources } from '@/components/admin/dashboard/DashboardPanels';
+import { useBestSellers, useDashboardAnalytics } from '@/hooks/useDashboardAnalytics';
+import { useAdminProfile } from '@/hooks/useAdminProfile';
 import StatCard from '@/components/admin/StatCard';
 import LazyMount from '@/components/common/LazyMount';
 import { Link } from 'react-router-dom';
-import { format, subDays, startOfDay, endOfDay } from '@/lib/bdDate';
-import {
-  SALE_STATUSES,
-  isSaleStatus,
-  isPendingStatus,
-} from '@/lib/salesLogic';
+import { format, startOfDay } from '@/lib/bdDate';
+import { SALE_STATUSES } from '@/lib/salesLogic';
 
 
 
 const LOW_STOCK_THRESHOLD = 5;
 
 const DashboardCharts = lazyWithRetry(() => import('@/components/admin/DashboardCharts'));
+const OverviewCharts = lazyWithRetry(() => import('@/components/admin/dashboard/OverviewCharts'));
+
+const PERIOD_LABELS = { '7d': '7 days', '30d': '30 days', '90d': '90 days' } as const;
 
 const STATUS_BADGE_CLASSES: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
@@ -102,6 +105,7 @@ const getBanglaDate = () => {
 const Dashboard = () => {
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
   const greeting = getGreeting();
+  const profile = useAdminProfile();
   const GreetingIcon = greeting.icon;
   const queryClient = useQueryClient();
 
@@ -111,20 +115,6 @@ const Dashboard = () => {
       .map(key => subscribeQueryPolling(queryClient, key));
     return () => stops.forEach(stop => stop());
   }, [queryClient]);
-
-  const getDateRange = () => {
-    const end = endOfDay(new Date());
-    const days = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
-    const start = startOfDay(subDays(new Date(), days - 1));
-    return { start, end, days };
-  };
-
-  const getPreviousDateRange = () => {
-    const days = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
-    const end = endOfDay(subDays(new Date(), days));
-    const start = startOfDay(subDays(new Date(), days * 2 - 1));
-    return { start, end };
-  };
 
   // Single aggregated summary: order KPIs + product + customer counts.
   // Replaces the previous three queries that each downloaded/counted rows
@@ -162,6 +152,12 @@ const Dashboard = () => {
   // requests for the same connection + database. Primary first, rest after.
   const primaryReady = !!summary;
 
+  // Period analytics for the top of the page (KPI cards, charts, funnel, sources, best sellers).
+  const { data: analytics, isPending: analyticsLoading } = useDashboardAnalytics(timeRange);
+  const { data: bestSellers, isPending: bestSellersLoading } = useBestSellers(timeRange, analytics?.placedOrderIds);
+  const periodLabel = PERIOD_LABELS[timeRange];
+  const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
+
   // Today's profit query
   const { data: todayProfit, isPending: todayProfitLoading } = useQuery({
     enabled: primaryReady,
@@ -198,50 +194,6 @@ const Dashboard = () => {
       );
 
       return { revenue, cost, profit: revenue - cost };
-    }),
-  });
-
-  // Trend comparison data
-  const { data: trendData } = useQuery({
-    enabled: primaryReady,
-    queryKey: ['admin-trend-comparison', timeRange],
-    queryFn: () => adminSecondaryGate(async () => {
-      const { start: currStart, end: currEnd } = getDateRange();
-      const { start: prevStart, end: prevEnd } = getPreviousDateRange();
-
-      const { data: allOrders, error } = await supabase
-        .from('orders')
-        .select('id, status, total, created_at')
-        .eq('is_deleted', false)
-        .gte('created_at', prevStart.toISOString())
-        .lte('created_at', currEnd.toISOString());
-
-      if (error) throw error;
-
-      const currentOrders = allOrders?.filter((o) => {
-        const d = new Date(o.created_at);
-        return d >= currStart && d <= currEnd;
-      }) || [];
-      const previousOrders = allOrders?.filter((o) => {
-        const d = new Date(o.created_at);
-        return d >= prevStart && d <= prevEnd;
-      }) || [];
-
-      const currTotal = currentOrders.length;
-      const prevTotal = previousOrders.length;
-      const currRevenue = currentOrders.filter((o) => isSaleStatus(o.status)).reduce((s, o) => s + Number(o.total), 0);
-      const prevRevenue = previousOrders.filter((o) => isSaleStatus(o.status)).reduce((s, o) => s + Number(o.total), 0);
-
-
-      const calcTrend = (curr: number, prev: number) => {
-        if (prev === 0) return curr > 0 ? 100 : 0;
-        return Math.round(((curr - prev) / prev) * 100);
-      };
-
-      return {
-        ordersTrend: calcTrend(currTotal, prevTotal),
-        revenueTrend: calcTrend(currRevenue, prevRevenue),
-      };
     }),
   });
 
@@ -402,7 +354,7 @@ const Dashboard = () => {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <GreetingIcon className="h-6 w-6 text-amber-500" />
-              <h1 className="text-2xl font-bold tracking-tight">{greeting.text}, Admin</h1>
+              <h1 className="text-2xl font-bold tracking-tight">{greeting.text}, {profile.name}</h1>
             </div>
             <p className="text-sm text-muted-foreground">{getBanglaDate()}</p>
           </div>
@@ -418,7 +370,7 @@ const Dashboard = () => {
                 New Order
               </Button>
             </Link>
-            <Link to="/admin/products">
+            <Link to="/admin/products/new">
               <Button size="sm" variant="outline" className="gap-1.5">
                 <Package className="h-3.5 w-3.5" />
                 Add Product
@@ -441,6 +393,89 @@ const Dashboard = () => {
               </SelectContent>
             </Select>
           </div>
+        </div>
+
+        {/* Period overview: KPIs, revenue, orders, funnel, sources, best sellers */}
+        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard title="Revenue" icon={Wallet} kpi={analytics?.revenue} format={taka} loading={analyticsLoading} periodLabel={periodLabel} />
+          <KpiCard title="Orders" icon={ShoppingCart} kpi={analytics?.orders} format={(n) => n.toLocaleString()} loading={analyticsLoading} periodLabel={periodLabel} />
+          <KpiCard title="New Customers" icon={Users} kpi={analytics?.customers} format={(n) => n.toLocaleString()} loading={analyticsLoading} periodLabel={periodLabel} />
+          <KpiCard title="Avg. Order Value" icon={BarChart3} kpi={analytics?.aov} format={taka} loading={analyticsLoading} periodLabel={periodLabel} />
+        </div>
+
+        <Suspense fallback={<div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-[360px] lg:col-span-2" /><Skeleton className="h-[360px]" /></div>}>
+          <OverviewCharts data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
+        </Suspense>
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <OrderFunnel data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
+          <OrderSources data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
+          <div className="md:col-span-2 xl:col-span-1">
+            <BestSellers rows={bestSellers} loading={bestSellersLoading} periodLabel={periodLabel} />
+          </div>
+        </div>
+
+        {/* Recent Orders Table */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <ShoppingCart className="h-5 w-5" />
+              Recent Orders
+            </h3>
+            <Link to="/admin/orders">
+              <Button size="sm" variant="outline" className="gap-1.5">
+                View All Orders
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+          <Card>
+            <CardContent className="p-0">
+              {recentOrdersLoading ? (
+                <div className="p-6"><Skeleton className="h-48 w-full" /></div>
+              ) : recentOrders && recentOrders.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order #</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right hidden sm:table-cell">Time</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <Link to={`/admin/orders?q=${encodeURIComponent(order.order_number)}`} className="font-mono text-sm font-medium hover:underline text-primary">
+                            {order.order_number}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-sm">{order.customer_name}</TableCell>
+                        <TableCell className="text-right font-medium">৳{Number(order.total).toLocaleString()}</TableCell>
+                        <TableCell>
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[order.status] || ''}`}>
+                            {STATUS_LABELS[order.status] || order.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-muted-foreground hidden sm:table-cell">
+                          {format(new Date(order.created_at), 'MMM dd, HH:mm')}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <div className="p-6 text-center text-muted-foreground">No orders yet</div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="flex items-center gap-3 pt-2">
+          <h2 className="text-lg font-semibold">Today &amp; Operations</h2>
+          <Separator className="flex-1" />
         </div>
 
         {/* Highlighted Quick Stats */}
@@ -513,7 +548,7 @@ const Dashboard = () => {
             icon={ShoppingCart}
             description={`${orderStats?.todayOrders || 0} orders today`}
             isLoading={ordersLoading}
-            trend={trendData ? { value: trendData.ordersTrend, label: 'vs prev' } : undefined}
+            trend={analytics?.orders.change != null ? { value: analytics.orders.change, label: `vs prev ${periodLabel}` } : undefined}
           />
           <StatCard
             title="Total Revenue"
@@ -521,7 +556,7 @@ const Dashboard = () => {
             icon={TrendingUp}
             description="From delivered orders"
             isLoading={ordersLoading}
-            trend={trendData ? { value: trendData.revenueTrend, label: 'vs prev' } : undefined}
+            trend={analytics?.revenue.change != null ? { value: analytics.revenue.change, label: `vs prev ${periodLabel}` } : undefined}
           />
           <StatCard
             title="Avg Order Value"
@@ -743,64 +778,6 @@ const Dashboard = () => {
             </Card>
           </div>
         )}
-
-        {/* Recent Orders Table */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Recent Orders
-            </h3>
-            <Link to="/admin/orders">
-              <Button size="sm" variant="outline" className="gap-1.5">
-                View All Orders
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-          </div>
-          <Card>
-            <CardContent className="p-0">
-              {recentOrdersLoading ? (
-                <div className="p-6"><Skeleton className="h-48 w-full" /></div>
-              ) : recentOrders && recentOrders.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right hidden sm:table-cell">Time</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recentOrders.map((order) => (
-                      <TableRow key={order.id}>
-                        <TableCell>
-                          <Link to={`/admin/orders`} className="font-mono text-sm font-medium hover:underline text-primary">
-                            {order.order_number}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-sm">{order.customer_name}</TableCell>
-                        <TableCell className="text-right font-medium">৳{Number(order.total).toLocaleString()}</TableCell>
-                        <TableCell>
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[order.status] || ''}`}>
-                            {STATUS_LABELS[order.status] || order.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground hidden sm:table-cell">
-                          {format(new Date(order.created_at), 'MMM dd, HH:mm')}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <div className="p-6 text-center text-muted-foreground">No orders yet</div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
 
         <Separator />
 

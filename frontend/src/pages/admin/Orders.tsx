@@ -141,7 +141,10 @@ const Orders = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [stageFilter, setStageFilter] = useState<string>('all');
+  const [stageFilter, setStageFilter] = useState<string>(() => {
+    const st = searchParams.get('stage');
+    return st && WORK_STAGES.some((w) => w.key === st) ? st : 'all';
+  });
   const [advancePaymentFilter, setAdvancePaymentFilter] = useState<string>('all');
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
@@ -154,7 +157,10 @@ const Orders = () => {
   const [deleteOrderId, setDeleteOrderId] = useState<string | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [resendingRetryLink, setResendingRetryLink] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('active');
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = searchParams.get('tab');
+    return t === 'abandoned' || t === 'trash' ? t : 'active';
+  });
   const [selectedDeletedOrderIds, setSelectedDeletedOrderIds] = useState<Set<string>>(new Set());
   const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
   const [resettingLimitPhone, setResettingLimitPhone] = useState<string | null>(null);
@@ -251,23 +257,46 @@ const Orders = () => {
     },
   });
 
-  // Auto-apply filters from URL query parameters
+  // Filters from the URL (dashboard cards, sidebar sub-menus, the top-bar search).
+  // status / advance_payment / q are one-off: applied, then removed from the address.
+  // stage / tab stay in the address and follow the page (below), so the sidebar shows the open queue.
   useEffect(() => {
     const advancePayment = searchParams.get('advance_payment');
     const status = searchParams.get('status');
-    
+    const stage = searchParams.get('stage');
+    const tab = searchParams.get('tab');
+    const q = searchParams.get('q');
+
     if (advancePayment && ADVANCE_PAYMENT_STATUSES.includes(advancePayment as AdvancePaymentStatus)) {
       setAdvancePaymentFilter(advancePayment);
     }
     if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
       setStatusFilter(status);
     }
-    
-    // Clear query params after applying
-    if (advancePayment || status) {
-      setSearchParams({}, { replace: true });
+    if (q !== null) setSearch(q);
+    const nextTab = tab && ['active', 'abandoned', 'trash'].includes(tab) ? tab : (stage || q !== null ? 'active' : null);
+    if (nextTab) setActiveTab(nextTab);
+    setStageFilter(stage && WORK_STAGES.some((s) => s.key === stage) ? stage : 'all');
+
+    if (advancePayment || status || q !== null) {
+      const keep = new URLSearchParams(searchParams);
+      ['advance_payment', 'status', 'q'].forEach((k) => keep.delete(k));
+      setSearchParams(keep, { replace: true });
     }
-  }, []);
+  }, [searchParams]);
+
+  // Keep ?stage / ?tab in step with the queue buttons and tabs on the page.
+  useEffect(() => {
+    const want = new URLSearchParams();
+    if (activeTab !== 'active') want.set('tab', activeTab);
+    else if (stageFilter !== 'all') want.set('stage', stageFilter);
+    const now = new URLSearchParams();
+    if (searchParams.get('tab')) now.set('tab', searchParams.get('tab')!);
+    else if (searchParams.get('stage')) now.set('stage', searchParams.get('stage')!);
+    if (want.toString() !== now.toString() && !searchParams.get('q') && !searchParams.get('status') && !searchParams.get('advance_payment')) {
+      setSearchParams(want, { replace: true });
+    }
+  }, [activeTab, stageFilter]);
 
   const { data: orderPages, error: ordersError, refetch: refetchOrders,
     hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = useInfiniteQuery({

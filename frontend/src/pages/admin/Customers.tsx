@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
@@ -44,7 +45,15 @@ const Customers = () => {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [deleteCustomerId, setDeleteCustomerId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('active');
+  // ?tab=trash opens the Trash tab (sidebar sub-menu) and follows the tab, so the sidebar shows it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') === 'trash' ? 'trash' : 'active';
+  const [activeTab, setActiveTab] = useState<string>(urlTab);
+  useEffect(() => { setActiveTab(urlTab); }, [urlTab]);
+  useEffect(() => {
+    if (activeTab !== urlTab) setSearchParams(activeTab === 'trash' ? { tab: 'trash' } : {}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
   const [selectedDeletedIds, setSelectedDeletedIds] = useState<Set<string>>(new Set());
   const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
