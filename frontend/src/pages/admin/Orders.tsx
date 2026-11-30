@@ -966,7 +966,7 @@ const Orders = () => {
             <p className="text-xs text-muted-foreground sm:text-sm">
               {activeTab === 'abandoned' ? `Checkouts the customer did not finish${orderCounts ? ` · ${orderCounts.incomplete}` : ''}`
                 : activeTab === 'trash' ? `Deleted orders — restore or delete permanently${trashFetched ? ` · ${deletedOrders.length}` : ''}`
-                : `${showSkeleton || !orderCounts ? '…' : orderCounts.active} active orders`}
+                : `${showSkeleton || !orderCounts ? '…' : orderCounts.stages.all ?? orderCounts.active} active orders`}
             </p>
           </div>
           {activeTab === 'active' && (
@@ -1026,7 +1026,7 @@ const Orders = () => {
               const on = stageFilter === s.key;
               return (
                 <button key={s.key} type="button" title={s.hint} aria-pressed={on} onClick={() => setStageFilter(s.key)}
-                  className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors',
+                  className={cn('flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[13px] transition-colors',
                     on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary/50',
                     !on && s.optional && 'border-red-300 text-red-700 dark:text-red-300')}>
                   {s.label}

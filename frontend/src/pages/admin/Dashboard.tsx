@@ -357,7 +357,7 @@ const Dashboard = () => {
     { key: 'new', label: 'New orders', icon: Bell, count: queues?.new, to: '/admin/orders?stage=new', tone: 'amber' },
     { key: 'incomplete', label: 'Incomplete', icon: Clock, count: alerts?.incompleteTotal, to: '/admin/orders?tab=abandoned', tone: 'cyan' },
     ...((alerts?.followUpDue || 0) > 0 ? [{ key: 'follow_up', label: 'Calls due', icon: PhoneCall, count: alerts?.followUpDue, to: '/admin/orders?stage=follow_up', tone: 'red' }] : []),
-    { key: 'to_book', label: 'Confirmed · to ship', icon: Package, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
+    { key: 'to_book', label: 'To ship', icon: Package, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
     { key: 'in_transit', label: 'In transit', icon: Truck, count: queueData?.courierLoading ? undefined : queues?.in_transit, to: '/admin/orders?stage=in_transit', tone: 'violet' },
     { key: 'delivered', label: 'Delivered today', icon: CheckCircle, count: today?.deliveredToday, to: '/admin/orders?stage=delivered', tone: 'green' },
     { key: 'courier', label: 'Courier alerts', icon: AlertTriangle, count: queueData?.courierLoading ? undefined : courierAlerts?.total,

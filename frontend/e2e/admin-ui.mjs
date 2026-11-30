@@ -127,7 +127,17 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
   if (queueRows !== 1) problems.push('[desktop] work queues are not on one line');
   await shot(tab, 'desktop-orders');
 
-  // Follow-up call on a pending order (this is a throwaway copy).
+  // Follow-up call on a pending order (this is a throwaway copy; the copy has no pending order, so add one).
+  const made = await tab.evaluate(async () => {
+    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
+    const token = key ? JSON.parse(localStorage.getItem(key)).access_token : '';
+    const h = { 'content-type': 'application/json', apikey: 'x', authorization: `Bearer ${token}`, Prefer: 'return=representation' };
+    const one = await (await fetch('/rest/v1/orders?select=customer_id&limit=1', { headers: h })).json();
+    const r = await fetch('/rest/v1/orders?select=id,order_number', { method: 'POST', headers: h, body: JSON.stringify({
+      customer_id: one[0].customer_id, customer_name: 'Audit Follow-up', customer_phone: '01700000099', customer_address: 'Dhaka', status: 'pending', subtotal: 100, total: 100 }) });
+    return `${r.status} ${(await r.text()).slice(0, 120)}`;
+  });
+  console.log('pending order for the follow-up check:', made);
   await tab.goto(BASE + '/admin/orders?stage=new', { waitUntil: 'networkidle' });
   await tab.waitForTimeout(2500);
   const actionBtn = tab.locator('button[aria-label^="Actions for order, current status Pending"]').first();
