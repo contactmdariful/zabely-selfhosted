@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => ({
     },
     // Local development: forward the Supabase-style API paths to Laravel (`php artisan serve`).
     proxy: Object.fromEntries(
-      ['/auth/v1', '/rest/v1', '/storage/v1', '/functions/v1'].map((p) => [
+      ['/auth/v1', '/rest/v1', '/storage/v1', '/functions/v1', '/favicon.ico', '/favicon.png', '/apple-touch-icon.png', '/pwa-512x512.png', '/icon-192.png'].map((p) => [
         p,
         { target: process.env.BACKEND_DEV_URL || 'http://127.0.0.1:8000', changeOrigin: true },
       ]),
@@ -59,7 +59,9 @@ export default defineConfig(({ mode }) => ({
       registerType: "autoUpdate",
       // Load the worker registration with `defer` so it never blocks first paint.
       injectRegister: "script-defer",
-      includeAssets: ["favicon.png", "pwa-512x512.png"],
+      // Icons are served by the backend from the Branding setting; nothing is precached (a
+      // cached icon would hide a new favicon).
+      includeAssets: [],
       manifest: {
         name: "Zabely.com – Online Shopping",
         short_name: "Zabely.com",
@@ -69,7 +71,7 @@ export default defineConfig(({ mode }) => ({
         display: "standalone",
         start_url: "/",
         icons: [
-          { src: "/pwa-512x512.png", sizes: "192x192", type: "image/png" },
+          { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
         ],
       },
@@ -77,7 +79,7 @@ export default defineConfig(({ mode }) => ({
         // Never precache HTML or every hashed JS chunk: an old worker can
         // reference removed deploy assets and abort installation with a 404.
         // Navigation stays network-only so admin and checkout use current HTML.
-        globPatterns: ["favicon.png", "pwa-512x512.png"],
+        globPatterns: [],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         // No runtime caching. Hashed JS/CSS are served with `immutable` (public/_headers),
