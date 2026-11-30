@@ -28,6 +28,8 @@ Options -MultiViews -Indexes +SymLinksIfOwnerMatch
     # API → Laravel
     RewriteRule ^(auth|rest|functions|storage)/v1(/|$) index.php [L]
     RewriteRule ^(sitemap\.xml|up)$ index.php [L]
+    # Site icons come from Admin → Settings → Branding (Laravel), never a static file
+    RewriteRule ^(favicon\.ico|favicon\.png|apple-touch-icon\.png|pwa-512x512\.png|icon-192\.png)$ index.php [L]
 
     # Existing files (JS, CSS, images, prerendered pages) as they are; everything else → React
     RewriteCond %{REQUEST_FILENAME} !-f

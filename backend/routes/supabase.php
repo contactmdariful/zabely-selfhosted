@@ -41,3 +41,8 @@ Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], 'functions/v1
 
 // robots.txt names https://zabely.com/sitemap.xml.
 Route::get('sitemap.xml', fn () => response(\App\Functions\GenerateSitemap::xml(), 200, ['Content-Type' => 'application/xml', 'Cache-Control' => 'public, max-age=3600']));
+
+// Site icons from Admin → Settings → Branding (see BrandIconController)
+foreach (['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'pwa-512x512.png', 'icon-192.png'] as $icon) {
+    Route::get($icon, \App\Http\Controllers\BrandIconController::class);
+}

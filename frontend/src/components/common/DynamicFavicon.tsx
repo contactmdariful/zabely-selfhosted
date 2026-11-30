@@ -16,19 +16,27 @@ const DynamicFavicon = () => {
   
   useEffect(() => {
     const extendedInfo = siteInfo as ExtendedSiteInfo | undefined;
-    const faviconUrl = extendedInfo?.favicon_url || '/favicon.png';
-    
-    let link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
-    
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'icon';
-      document.head.appendChild(link);
-    }
-    
-    link.href = faviconUrl;
+    if (!extendedInfo) return;
+    // The server serves the Branding favicon at /favicon.png and /apple-touch-icon.png (square, sized).
+    // A version from the chosen file makes the browser fetch the new icon as soon as it changes.
+    const chosen = extendedInfo.favicon_url || (extendedInfo as { square_logo_url?: string }).square_logo_url || '';
+    let h = 0;
+    for (let i = 0; i < chosen.length; i++) h = (h * 31 + chosen.charCodeAt(i)) | 0;
+    const v = chosen ? `?v=${(h >>> 0).toString(36)}` : '';
+
+    const set = (rel: string, href: string) => {
+      let link = document.querySelector<HTMLLinkElement>(`link[rel='${rel}']`);
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = rel;
+        document.head.appendChild(link);
+      }
+      link.href = href;
+    };
+    set('icon', `/favicon.png${v}`);
+    set('apple-touch-icon', `/apple-touch-icon.png${v}`);
   }, [siteInfo]);
-  
+
   return null; // This component doesn't render anything
 };
 
