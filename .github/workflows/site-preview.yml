@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       script:
-        description: 'site-walk.mjs (read-only walk) or admin-crud.mjs (add/edit/delete audit)'
+        description: 'site-walk.mjs (read-only walk), admin-crud.mjs (add/edit/delete audit) or admin-ui.mjs (admin layout, screenshots)'
         default: 'site-walk.mjs'
 
 permissions:
