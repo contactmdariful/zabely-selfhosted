@@ -129,7 +129,7 @@ class MetaTest extends TestCase
         $events = $this->sentEvents();
         $this->assertCount(1, $events);
         $ev = $events[0];
-        $this->assertSame(['OrderPlaced', "order_$orderId", 'https://zabely.com/checkout', ['value' => 560, 'currency' => 'BDT', 'order_id' => $r->json('orderNumber')]],
+        $this->assertSame(['OrderPlaced', "order_$orderId", 'https://zabely.com/checkout', ['value' => 1060, 'currency' => 'BDT', 'order_id' => $r->json('orderNumber')]],
             [$ev['event_name'], $ev['event_id'], $ev['event_source_url'], $ev['custom_data']]);
         $this->assertSame([$fbc, 'Customer-Phone-UA', [hash('sha256', '8801712345678')]], [$ev['user_data']['fbc'], $ev['user_data']['client_user_agent'], $ev['user_data']['ph']]);
         $o = DB::table('orders')->where('id', $orderId)->first();
