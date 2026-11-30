@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes]
 
 jobs:
   run:
@@ -82,6 +82,8 @@ jobs:
           echo "== uapi databases:"; uapi --output=json Mysql list_databases 2>/dev/null | grep -o '"database":"[^"]*"' | head
           SH
               ;;
+            deletes)
+              $S 'ls -la ~/access-logs/ 2>/dev/null | head; for f in ~/access-logs/zabely.com ~/access-logs/zabely.com-ssl_log ~/logs/zabely.com*; do [ -f "$f" ] || continue; echo "== $f"; grep -E "\"(DELETE|PATCH) /rest/v1/(orders|customers|order_items)" "$f" | awk "{print \$1, \$4, \$6, \$7, \$9}" | cut -c1-200 | tail -n 40; done; for f in ~/logs/*.gz; do [ -f "$f" ] && echo "gz $f"; done | head' ;;
             recent-errors)
               $S 'tail -n 30 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null; tail -n 20 ~/public_html/error_log 2>/dev/null; ls ~/logs 2>/dev/null | head' ;;
           esac
