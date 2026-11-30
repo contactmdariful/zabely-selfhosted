@@ -17,6 +17,7 @@ jobs:
       DB_DATABASE: ${{ secrets.DB_DATABASE }}
       DB_USERNAME: ${{ secrets.DB_USERNAME }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       - name: Which secrets are set
         run: |
@@ -62,6 +63,12 @@ jobs:
           echo "== crontab lines: $(crontab -l 2>/dev/null | grep -vc '^#')"
           echo "== mysql client: $(command -v mysql || echo none)"
           SH
+      - name: Can the server read Supabase (for catching up orders after the switch)
+        run: |
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o ConnectTimeout=15 -o BatchMode=yes $USER_@$HOST"
+          HP=$(python3 -c "import os,urllib.parse as u;p=u.urlparse(os.environ['SUPABASE_DB_URL']);print(p.hostname, p.port or 5432)")
+          echo "supabase db port: ${HP#* }"
+          $S "for b in /opt/cpanel/ea-php83/root/usr/bin/php /opt/alt/php83/usr/bin/php; do [ -x \$b ] && echo \"\$b pgsql: \$(\$b -m | grep -ci pgsql)\"; done; timeout 8 bash -c '</dev/tcp/${HP% *}/${HP#* }' && echo 'outbound to supabase db: open' || echo 'outbound to supabase db: BLOCKED'; timeout 8 bash -c '</dev/tcp/graph.facebook.com/443' && echo 'outbound 443: open'"
       - name: Database login
         run: |
           S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o ConnectTimeout=15 -o BatchMode=yes $USER_@$HOST"
