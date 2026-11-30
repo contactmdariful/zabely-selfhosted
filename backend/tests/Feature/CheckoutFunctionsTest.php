@@ -72,8 +72,9 @@ class CheckoutFunctionsTest extends TestCase
         $draft = DB::table('abandoned_checkouts')->where('id', $body['draft_id'])->first();
         $this->assertSame(['8801712345678', 'Rahim', 'pending', '1000.00', '1120.00', '50.00', 'new_customer'],
             [$draft->customer_phone, $draft->customer_name, $draft->status, $draft->subtotal, $draft->total, $draft->rating, $draft->rating_source]);
-        $this->assertSame([['productId' => $this->rack, 'productName' => 'Rack', 'price' => 500, 'quantity' => 2, 'size' => 'L', 'color' => null]],
-            json_decode($draft->cart_items, true)); // unknown keys dropped like zod
+        // Unknown keys dropped like zod. (JSON columns keep keys sorted, as Postgres jsonb did: compare by key.)
+        $this->assertEquals([['productId' => $this->rack, 'productName' => 'Rack', 'price' => 500, 'quantity' => 2, 'size' => 'L', 'color' => null]],
+            json_decode($draft->cart_items, true));
 
         $order = DB::table('orders')->where('id', $draft->converted_order_id)->first();
         $this->assertSame(['abandoned', '8801712345678', 'outside_dhaka', '120.00', '1120.00', 50, 'dev-1'],
@@ -164,7 +165,7 @@ class CheckoutFunctionsTest extends TestCase
         $this->assertNotNull($order->deleted_at);
         $log = DB::table('activity_logs')->first();
         $this->assertSame([$staff['user_id'], 'archive_incomplete_order', $order->id], [$log->user_id, $log->action, $log->entity_id]);
-        $this->assertSame(['order_number' => $order->order_number, 'source' => 'reset_limit'], json_decode($log->details, true));
+        $this->assertEquals(['order_number' => $order->order_number, 'source' => 'reset_limit'], json_decode($log->details, true));
     }
 
     public function test_expire_unknown_action_and_bad_json(): void
@@ -205,7 +206,7 @@ class CheckoutFunctionsTest extends TestCase
         $this->assertSame(['185', 'shipped', 1060, 'Rahim U*** A***', '***, Mirpur, Dhaka'],
             [$o['order_number'], $o['status'], $o['total'], $o['customer_name'], $o['customer_address']]);
         $this->assertMatchesRegularExpression('/T.*\+00:00$/', $o['created_at']);
-        $this->assertSame(['product_name' => 'Rack', 'quantity' => 2, 'size' => 'L', 'image_url' => 'https://zabely.com/storage/v1/object/public/p/a.webp'],
+        $this->assertEquals(['product_name' => 'Rack', 'quantity' => 2, 'size' => 'L', 'image_url' => 'https://zabely.com/storage/v1/object/public/p/a.webp'],
             array_intersect_key($o['items'][0], array_flip(['product_name', 'quantity', 'size', 'image_url'])));
         $text = $r->getContent();
         foreach (['8801712345678', '192.0.2.10', 'private note', 'House 12', 'Uddin', '333'] as $secret) {
