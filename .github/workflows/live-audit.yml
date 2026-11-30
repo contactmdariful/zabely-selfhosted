@@ -1,0 +1,71 @@
+name: Live site audit
+
+# Read-only checks of the live site, plus (only when a phone is given) one real test order.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        default: 'https://zabely.com'
+      order_phone:
+        description: 'Owner phone for ONE real test order (empty = no order)'
+        default: ''
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      BASE: ${{ inputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: SSH
+        env:
+          KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          PASS: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+          printf '%s\n' "$K" | grep -q -- '-----BEGIN' || K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
+          printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
+          echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o LogLevel=ERROR $USER_@$HOST" >> $GITHUB_ENV
+          echo "ART=cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan" >> $GITHUB_ENV
+
+      - name: Old domains and test hosts left in the database
+        run: $SSH "$ART zabely:scan-text qafely 127.0.0.1 localhost:4173 zouuffgvmiekphfuoqay supabase.co lovable.app lovableproject"
+
+      - name: Server state
+        run: |
+          echo "== test subdomain answers:"; curl -s -o /dev/null -w '   %{http_code} -> %{redirect_url}\n' https://zabely.qafely.com/shop
+          $SSH 'echo "== test subdomain folder:"; ls -A ~/zabely.qafely.com; echo "== cron:"; crontab -l | grep -v "^#"; echo "== releases:"; ls -1 ~/zabely-app/releases; echo "== live release: $(readlink ~/zabely-app/current)"; echo "== env flags:"; grep -E "^(APP_ENV|APP_DEBUG|APP_URL|META_CAPI_QUEUE|TRUST_CLOUDFLARE|CATCHUP_SINCE|DB_CONNECTION)=" ~/zabely-app/shared/.env'
+          echo "== https + headers:"; curl -sI "$BASE/" | grep -iE '^(HTTP|server|x-robots|cache-control|strict)' | sed 's/^/   /'
+          echo "== robots.txt:"; curl -s "$BASE/robots.txt" | head -5 | sed 's/^/   /'
+
+      - name: Every link on the site
+        working-directory: frontend
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          MAX=400 node e2e/link-check.mjs
+
+      - name: One real test order
+        if: inputs.order_phone != ''
+        working-directory: frontend
+        env:
+          PHONE: ${{ inputs.order_phone }}
+        run: |
+          node e2e/live-order.mjs | tee /tmp/order.log
+          grep -oP 'RESULT OK order \K\S+' /tmp/order.log > /tmp/order_no || true
+
+      - name: What the server did for the test order
+        if: inputs.order_phone != ''
+        run: |
+          [ -s /tmp/order_no ] || { echo "no order number"; exit 1; }
+          echo "waiting 100 s for the SMS and Meta schedulers"; sleep 100
+          $SSH "$ART zabely:audit-order $(cat /tmp/order_no)"
