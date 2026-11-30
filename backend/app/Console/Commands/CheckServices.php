@@ -24,7 +24,7 @@ class CheckServices extends Command
         {--sms-to= : Phone that receives one test SMS (the owner\'s)}
         {--phone= : Phone for the fraud check}
         {--meta-test-code= : Test event code from Events Manager → Test events}
-        {--local : Use this server's own settings (default: the old Supabase settings)}';
+        {--local : Use the settings stored on this server (default: the old Supabase settings)}';
 
     protected $description = 'Check SMS, Steadfast, fraud check and Meta CAPI against the real services (no customer or ad data)';
 
