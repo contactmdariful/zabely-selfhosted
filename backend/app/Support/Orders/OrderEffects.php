@@ -4,6 +4,9 @@ namespace App\Support\Orders;
 
 use App\Support\Background;
 use App\Support\Courier\CourierHistory;
+use App\Support\Db\Rows;
+use App\Support\Meta\MetaCapi;
+use Illuminate\Support\Facades\Log;
 use App\Support\Sms\OrderNotifier;
 
 /**
@@ -17,8 +20,8 @@ use App\Support\Sms\OrderNotifier;
  */
 final class OrderEffects
 {
-    /** Set to true by the PR that ports meta-capi: until then the page keeps its own server copy. */
-    public const META_SENDER_READY = false;
+    /** The server sends the one OrderPlaced copy itself (meta-capi is ported). */
+    public const META_SENDER_READY = true;
 
     /** @return bool metaServerOrderPlaced — the page skips its own server OrderPlaced when true. */
     public static function afterOrderPlaced(array $result, array $payload, string $phone, ?string $userAgent): bool
@@ -59,9 +62,39 @@ final class OrderEffects
         CourierHistory::handle(['phone' => $phone]);
     }
 
+    /**
+     * dispatchOrderPlaced(): after commit, save the checkout snapshot (page URL, browser, click time) on the
+     * order and send the single server OrderPlaced with the visitor's own identifiers.
+     */
     private static function dispatchOrderPlaced(array $result, array $payload, ?string $userAgent): void
     {
-        // Ported with meta-capi (phase 4).
+        $context = self::record($payload['meta_context'] ?? null);
+        $orderId = $result['orderId'];
+        $snapshot = self::checkoutSnapshot($payload, $userAgent);
+        // The page was already told the server owns this copy, so a failed snapshot never cancels the send.
+        try {
+            if ($snapshot !== []) {
+                Rows::update('orders', fn ($q) => $q->where('id', $orderId)->whereNull('meta_checkout_url'), $snapshot);
+            }
+        } catch (\Throwable) {
+            Log::error('META_SNAPSHOT_E01');
+        }
+        $visitor = [];
+        foreach (['fbp', 'fbc'] as $k) {
+            if ($v = self::browserId($context[$k] ?? null)) {
+                $visitor[$k] = $v;
+            }
+        }
+        // Same device identity as the page's Pixel/CFC and the later Purchase (hashed by meta-capi).
+        if (is_string($context['external_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{8,200}$/', $context['external_id'])) {
+            $visitor['external_id'] = $context['external_id'];
+        }
+        MetaCapi::send([
+            'event_name' => 'OrderPlaced', 'event_id' => 'order_'.$orderId, 'event_time' => time(),
+            'event_source_url' => $snapshot['meta_checkout_url'] ?? self::sourceUrl($context['event_source_url'] ?? null),
+            'user_data' => $visitor, 'matching_fields' => $context['matching_fields'] ?? null,
+            'custom_data' => ['value' => $result['total'], 'currency' => 'BDT', 'order_id' => $result['orderNumber']],
+        ], null, null, $orderId);
     }
 
     /** True when this checkout request owns the single server OrderPlaced copy (same for its retry). */
