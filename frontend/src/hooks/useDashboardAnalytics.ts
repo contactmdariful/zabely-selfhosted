@@ -4,9 +4,9 @@ import { eachDayOfInterval, endOfDay, format, startOfDay, subDays } from '@/lib/
 import { isSaleStatus } from '@/lib/salesLogic';
 import { adminSecondaryGate } from '@/lib/requestGate';
 
-export type DashboardRange = '7d' | '30d' | '90d';
+export type DashboardRange = '1d' | '7d' | '30d' | '90d';
 
-const RANGE_DAYS: Record<DashboardRange, number> = { '7d': 7, '30d': 30, '90d': 90 };
+const RANGE_DAYS: Record<DashboardRange, number> = { '1d': 1, '7d': 7, '30d': 30, '90d': 90 };
 const PAGE = 1000;
 
 /** Current period (ends today, Dhaka time) and the same-length period before it. */
@@ -55,6 +55,8 @@ export interface DashboardAnalytics {
   orders: Kpi;
   customers: Kpi;
   aov: Kpi;
+  /** Delivered ÷ (delivered + partial + returned) for orders placed in the period that the courier finished. */
+  deliverySuccess: Kpi;
   daily: { date: string; revenue: number; orders: number }[];
   statusSplit: { status: string; value: number }[];
   funnel: { key: string; label: string; value: number }[];
@@ -65,6 +67,7 @@ export interface DashboardAnalytics {
 
 const pct = (curr: number, prev: number): number | null => (prev === 0 ? (curr === 0 ? 0 : null) : Math.round(((curr - prev) / prev) * 1000) / 10);
 const dayKey = (iso: string | Date) => format(new Date(iso), 'yyyy-MM-dd');
+const hourKey = (iso: string | Date) => format(new Date(iso), 'yyyy-MM-dd HH');
 
 const SOURCE_LABELS: Record<string, string> = {
   facebook: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsApp', manual: 'Manual (admin)', organic: 'Direct / Organic',
@@ -126,17 +129,25 @@ export function useDashboardAnalytics(range: DashboardRange, enabled = true) {
       const sales = (rows: OrderRow[]) => rows.filter((o) => isSaleStatus(o.status));
       const sum = (rows: OrderRow[]) => rows.reduce((s, o) => s + Number(o.total || 0), 0);
 
-      const days = eachDayOfInterval({ start, end }).map((d) => dayKey(d));
-      const byDay = new Map(days.map((k) => [k, { revenue: 0, orders: 0, saleCount: 0, customers: 0 }]));
+      // Today: one bucket per hour; longer ranges: one per day.
+      const hourly = range === '1d';
+      const bucketOf = hourly ? hourKey : dayKey;
+      const days = hourly
+        ? Array.from({ length: 24 }, (_, h) => `${dayKey(start)} ${String(h).padStart(2, '0')}`)
+        : eachDayOfInterval({ start, end }).map((d) => dayKey(d));
+      const byDay = new Map(days.map((k) => [k, { revenue: 0, orders: 0, saleCount: 0, customers: 0, delivered: 0, finished: 0 }]));
+      const delivered = (st: string) => st === 'delivered';
+      const finished = (st: string) => st === 'delivered' || st === 'partial_delivered' || st === 'returned';
       for (const o of curr) {
-        const b = byDay.get(dayKey(o.created_at));
+        const b = byDay.get(bucketOf(o.created_at));
         if (!b) continue;
         if (o.status !== 'abandoned') b.orders += 1;
         if (isSaleStatus(o.status)) { b.revenue += Number(o.total || 0); b.saleCount += 1; }
+        if (finished(o.status)) { b.finished += 1; if (delivered(o.status)) b.delivered += 1; }
       }
       const currCustomers = customers.filter((c) => inCurr(c.created_at));
       for (const c of currCustomers) {
-        const b = byDay.get(dayKey(c.created_at));
+        const b = byDay.get(bucketOf(c.created_at));
         if (b) b.customers += 1;
       }
       const buckets = days.map((k) => ({ key: k, ...byDay.get(k)! }));
@@ -151,6 +162,13 @@ export function useDashboardAnalytics(range: DashboardRange, enabled = true) {
       const prevAov = prevSaleCount ? Math.round(prevRevenue / prevSaleCount) : 0;
       const newCustomers = currCustomers.length;
       const prevCustomers = customers.filter((c) => inPrev(c.created_at)).length;
+
+      const rate = (rows: OrderRow[]) => {
+        const f = rows.filter((o) => finished(o.status)).length;
+        return f ? Math.round((rows.filter((o) => delivered(o.status)).length / f) * 1000) / 10 : 0;
+      };
+      const success = rate(curr);
+      const prevSuccess = rate(prev);
 
       const statusCounts = new Map<string, number>();
       for (const o of curr) statusCounts.set(o.status, (statusCounts.get(o.status) || 0) + 1);
@@ -177,7 +195,15 @@ export function useDashboardAnalytics(range: DashboardRange, enabled = true) {
           value: aov, previous: prevAov, change: pct(aov, prevAov),
           series: buckets.map((b) => (b.saleCount ? Math.round(b.revenue / b.saleCount) : 0)),
         },
-        daily: buckets.map((b) => ({ date: format(new Date(`${b.key}T12:00:00+06:00`), 'MMM dd'), revenue: b.revenue, orders: b.orders })),
+        deliverySuccess: {
+          value: success, previous: prevSuccess,
+          change: prevSuccess ? Math.round((success - prevSuccess) * 10) / 10 : null,
+          series: buckets.map((b) => (b.finished ? Math.round((b.delivered / b.finished) * 100) : 0)),
+        },
+        daily: buckets.map((b) => ({
+          date: hourly ? `${b.key.slice(11)}:00` : format(new Date(`${b.key}T12:00:00+06:00`), 'MMM dd'),
+          revenue: b.revenue, orders: b.orders,
+        })),
         statusSplit: [...statusCounts].map(([status, value]) => ({ status, value })).sort((a, b) => b.value - a.value),
         funnel,
         sources: [...sourceCounts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),

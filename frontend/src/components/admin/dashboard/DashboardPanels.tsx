@@ -16,12 +16,12 @@ export function OrderFunnel({ data, loading, periodLabel }: { data?: DashboardAn
   const steps = data?.funnel || [];
   const top = steps[0]?.value || 0;
   return (
-    <Card>
-      <CardHeader className="pb-3">
+    <Card className="h-full">
+      <CardHeader className="p-4 pb-3 sm:p-6 sm:pb-3">
         <CardTitle className="text-base">Order Funnel</CardTitle>
         <p className="text-xs text-muted-foreground">{periodLabel}</p>
       </CardHeader>
-      <CardContent className="space-y-3.5">
+      <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
         {loading && !data ? <Skeleton className="h-40 w-full" /> : steps.map((s, i) => {
           const pct = top ? Math.round((s.value / top) * 100) : 0;
           const prev = i > 0 ? steps[i - 1].value : 0;
@@ -50,12 +50,12 @@ export function OrderSources({ data, loading, periodLabel }: { data?: DashboardA
   const other = rows.slice(6).reduce((s, r) => s + r.value, 0);
   if (other) shown.push({ label: 'Other', value: other });
   return (
-    <Card>
-      <CardHeader className="pb-3">
+    <Card className="h-full">
+      <CardHeader className="p-4 pb-3 sm:p-6 sm:pb-3">
         <CardTitle className="text-base">Order Sources</CardTitle>
         <p className="text-xs text-muted-foreground">Placed orders · {periodLabel}</p>
       </CardHeader>
-      <CardContent className="space-y-3.5">
+      <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
         {loading && !data ? <Skeleton className="h-40 w-full" /> : total === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">No orders in this period</p>
         ) : shown.map((r) => {
@@ -78,15 +78,15 @@ export function OrderSources({ data, loading, periodLabel }: { data?: DashboardA
 
 export function BestSellers({ rows, loading, periodLabel }: { rows?: BestSeller[]; loading: boolean; periodLabel: string }) {
   return (
-    <Card>
-      <CardHeader className="flex-row items-start justify-between space-y-0 pb-3">
+    <Card className="h-full">
+      <CardHeader className="flex-row items-start justify-between space-y-0 p-4 pb-3 sm:p-6 sm:pb-3">
         <div>
           <CardTitle className="text-base">Best Selling Products</CardTitle>
           <p className="text-xs text-muted-foreground">Units sold · {periodLabel}</p>
         </div>
         <Link to="/admin/products" className="text-xs font-medium text-primary hover:underline">View all</Link>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {loading && !rows ? <Skeleton className="h-48 w-full" /> : !rows?.length ? (
           <p className="py-10 text-center text-sm text-muted-foreground">No sales in this period</p>
         ) : (

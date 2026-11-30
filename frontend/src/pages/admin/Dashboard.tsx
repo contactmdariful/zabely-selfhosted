@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import {
   Select,
   SelectContent,
@@ -18,24 +17,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
   ShoppingCart,
   Package,
   Users,
-  TrendingUp,
   AlertTriangle,
   CheckCircle,
   Truck,
   Clock,
   PackageX,
-  BarChart3,
   CreditCard,
   Wallet,
   PhoneCall,
@@ -48,14 +37,22 @@ import {
   Moon,
   Sunset,
   RefreshCw,
+  Bell,
+  RotateCcw,
+  Flag,
+  PackagePlus,
+  Boxes,
+  ChevronDown,
 } from 'lucide-react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import KpiCard from '@/components/admin/dashboard/KpiCard';
 import { BestSellers, OrderFunnel, OrderSources } from '@/components/admin/dashboard/DashboardPanels';
-import { useBestSellers, useDashboardAnalytics } from '@/hooks/useDashboardAnalytics';
+import { useBestSellers, useDashboardAnalytics, type DashboardRange } from '@/hooks/useDashboardAnalytics';
+import { useOrderQueues, useStockSummary, useTodayStats } from '@/hooks/useDashboardToday';
+import { useAdminAlerts } from '@/hooks/useAdminAlerts';
+import { useAuth } from '@/contexts/AuthContext';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useAdminProfile } from '@/hooks/useAdminProfile';
-import StatCard from '@/components/admin/StatCard';
-import LazyMount from '@/components/common/LazyMount';
 import { Link } from 'react-router-dom';
 import { format, startOfDay } from '@/lib/bdDate';
 import { SALE_STATUSES } from '@/lib/salesLogic';
@@ -67,7 +64,7 @@ const LOW_STOCK_THRESHOLD = 5;
 const DashboardCharts = lazyWithRetry(() => import('@/components/admin/DashboardCharts'));
 const OverviewCharts = lazyWithRetry(() => import('@/components/admin/dashboard/OverviewCharts'));
 
-const PERIOD_LABELS = { '7d': '7 days', '30d': '30 days', '90d': '90 days' } as const;
+const PERIOD_LABELS: Record<DashboardRange, string> = { '1d': 'today', '7d': '7 days', '30d': '30 days', '90d': '90 days' };
 
 const STATUS_BADGE_CLASSES: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
@@ -103,7 +100,8 @@ const getBanglaDate = () => {
 };
 
 const Dashboard = () => {
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
+  const [timeRange, setTimeRange] = useState<DashboardRange>('30d');
+  const { user, hasPermission } = useAuth();
   const greeting = getGreeting();
   const profile = useAdminProfile();
   const GreetingIcon = greeting.icon;
@@ -111,7 +109,7 @@ const Dashboard = () => {
 
   // Light polling instead of Realtime postgres_changes (Realtime overloads the small DB).
   useEffect(() => {
-    const stops = ['admin-recent-orders']
+    const stops = ['admin-recent-orders', 'admin-dashboard-today']
       .map(key => subscribeQueryPolling(queryClient, key));
     return () => stops.forEach(stop => stop());
   }, [queryClient]);
@@ -119,12 +117,11 @@ const Dashboard = () => {
   // Single aggregated summary: order KPIs + product + customer counts.
   // Replaces the previous three queries that each downloaded/counted rows
   // client-side. Same numbers, one round-trip, computed server-side.
-  const { data: summary, isLoading: summaryLoading, isFetching: summaryRefreshing, refetch: refreshSummary } = useQuery({
+  const { data: summary, isFetching: summaryRefreshing, refetch: refreshSummary } = useQuery({
     ...dashboardSummaryQuery(),
     placeholderData: (prev) => prev,
   });
 
-  const ordersLoading = summaryLoading;
   const orderStats = summary
     ? {
         total: Number(summary.total || 0),
@@ -156,6 +153,13 @@ const Dashboard = () => {
   const { data: analytics, isPending: analyticsLoading } = useDashboardAnalytics(timeRange);
   const { data: bestSellers, isPending: bestSellersLoading } = useBestSellers(timeRange, analytics?.placedOrderIds);
   const periodLabel = PERIOD_LABELS[timeRange];
+  const compareText = timeRange === '1d' ? 'vs yesterday' : `vs prev. ${periodLabel}`;
+  const { data: queues } = useOrderQueues(user?.id);
+  const { data: alerts } = useAdminAlerts();
+  const { data: today, isPending: todayLoading } = useTodayStats(primaryReady);
+  const { data: stock, isPending: stockLoading } = useStockSummary(primaryReady);
+  const [moreOpen, setMoreOpen] = useState(() => { try { return localStorage.getItem('zb_dash_more') === '1'; } catch { return false; } });
+  const toggleMore = (v: boolean) => { setMoreOpen(v); try { localStorage.setItem('zb_dash_more', v ? '1' : '0'); } catch { /* private mode */ } };
   const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
 
   // Today's profit query
@@ -206,7 +210,7 @@ const Dashboard = () => {
         .select('id, order_number, customer_name, total, status, created_at')
         .eq('is_deleted', false)
         .order('created_at', { ascending: false })
-        .limit(10);
+        .limit(6);
 
       if (error) throw error;
       return data;
@@ -214,7 +218,6 @@ const Dashboard = () => {
   });
 
   // Product counts come from the aggregated summary (no extra requests).
-  const productsLoading = summaryLoading;
   const productStats = summary
     ? {
         total: Number(summary.products || 0),
@@ -244,7 +247,7 @@ const Dashboard = () => {
         .eq('products.is_active', true)
         .lte('stock', LOW_STOCK_THRESHOLD)
         .order('stock', { ascending: true })
-        .limit(10);
+        .limit(5);
 
       if (error) throw error;
       return data;
@@ -252,7 +255,6 @@ const Dashboard = () => {
   });
 
   // Customer counts come from the aggregated summary (no extra requests).
-  const customersLoading = summaryLoading;
   const customerStats = summary
     ? {
         total: Number(summary.customersTotal || 0),
@@ -346,521 +348,332 @@ const Dashboard = () => {
     }),
   });
 
+  const attention = [
+    { key: 'new', label: 'New orders', icon: Bell, count: queues?.new, to: '/admin/orders?stage=new', tone: 'amber' },
+    { key: 'follow_up', label: 'Follow-up calls', icon: PhoneCall, count: queues?.follow_up, to: '/admin/orders?stage=follow_up', tone: 'amber' },
+    { key: 'incomplete', label: 'Incomplete (24h)', icon: Clock, count: alerts?.incomplete24h, to: '/admin/orders?tab=abandoned', tone: 'cyan' },
+    { key: 'to_pack', label: 'To pack', icon: Package, count: queues?.to_pack, to: '/admin/orders?stage=to_pack', tone: 'blue' },
+    { key: 'to_book', label: 'To book courier', icon: Truck, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
+    { key: 'booking_issues', label: 'Booking issues', icon: AlertTriangle, count: queues?.booking_issues, to: '/admin/orders?stage=booking_issues', tone: 'red' },
+    { key: 'advance', label: 'Advance due', icon: CreditCard, count: advancePaymentStats?.pending, to: '/admin/orders?advance_payment=pending', tone: 'orange' },
+    { key: 'to_inspect', label: 'Returns to check', icon: RotateCcw, count: queues?.to_inspect, to: '/admin/orders?stage=to_inspect', tone: 'violet' },
+    ...((orderStats?.flagged || 0) > 0 ? [{ key: 'flagged', label: 'Flagged', icon: Flag, count: orderStats?.flagged, to: '/admin/orders', tone: 'red' }] : []),
+    ...((orderLimitStats?.pendingNotify || 0) > 0 ? [{ key: 'limit', label: 'Limit SMS pending', icon: PackageX, count: orderLimitStats?.pendingNotify, to: '/admin/settings?tab=order-limits', tone: 'orange' }] : []),
+  ].filter((t) => t.key !== 'follow_up' || queues?.follow_up !== undefined);
+  const attentionTotal = attention.reduce((n, t) => n + (t.count || 0), 0);
+
+  const shortcuts = [
+    { label: 'New Order', icon: Plus, to: '/admin/orders?create=1', primary: true },
+    { label: 'Add Product', icon: PackagePlus, to: '/admin/products/new' },
+    { label: 'Orders', icon: ShoppingCart, to: '/admin/orders' },
+    { label: 'Inventory', icon: Boxes, to: '/admin/inventory' },
+    { label: 'Customers', icon: Users, to: '/admin/customers' },
+    ...(hasPermission('accounting.view') ? [{ label: 'Reports', icon: FileText, to: '/admin/reports' }] : []),
+  ];
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* Welcome Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <GreetingIcon className="h-6 w-6 text-amber-500" />
-              <h1 className="text-2xl font-bold tracking-tight">{greeting.text}, {profile.name}</h1>
-            </div>
-            <p className="text-sm text-muted-foreground">{getBanglaDate()}</p>
+      <div className="space-y-4 sm:space-y-5">
+        {/* ① Greeting, range and shortcuts */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-2xl">
+              <GreetingIcon className="h-5 w-5 shrink-0 text-amber-500 sm:h-6 sm:w-6" />
+              <span className="truncate">{greeting.text}, {profile.name}</span>
+            </h1>
+            <p className="text-xs text-muted-foreground sm:text-sm">{getBanglaDate()}</p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button size="sm" variant="outline" className="gap-1.5" disabled={summaryRefreshing}
-              onClick={() => void refreshSummary({ cancelRefetch: false })}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
+          <div className="flex items-center gap-2">
+            <Button size="icon" variant="outline" className="h-9 w-9" disabled={summaryRefreshing} aria-label="Refresh" title="Refresh"
+              onClick={() => { void refreshSummary({ cancelRefetch: false }); void queryClient.invalidateQueries({ queryKey: ['admin-dashboard-analytics'] }); void queryClient.invalidateQueries({ queryKey: ['admin-dashboard-today'] }); void queryClient.invalidateQueries({ queryKey: ['admin-orders'] }); }}>
+              <RefreshCw className={`h-4 w-4 ${summaryRefreshing ? 'animate-spin' : ''}`} />
             </Button>
-            <Link to="/admin/orders">
-              <Button size="sm" variant="outline" className="gap-1.5">
-                <Plus className="h-3.5 w-3.5" />
-                New Order
-              </Button>
-            </Link>
-            <Link to="/admin/products/new">
-              <Button size="sm" variant="outline" className="gap-1.5">
-                <Package className="h-3.5 w-3.5" />
-                Add Product
-              </Button>
-            </Link>
-            <Link to="/admin/reports">
-              <Button size="sm" variant="outline" className="gap-1.5">
-                <FileText className="h-3.5 w-3.5" />
-                Reports
-              </Button>
-            </Link>
-            <Select value={timeRange} onValueChange={(v) => setTimeRange(v as typeof timeRange)}>
-              <SelectTrigger className="w-36 h-9">
-                <SelectValue />
-              </SelectTrigger>
+            <Select value={timeRange} onValueChange={(v) => setTimeRange(v as DashboardRange)}>
+              <SelectTrigger className="h-9 w-[112px]" aria-label="Period"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="7d">Last 7 days</SelectItem>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="90d">Last 90 days</SelectItem>
+                <SelectItem value="1d">Today</SelectItem>
+                <SelectItem value="7d">7 days</SelectItem>
+                <SelectItem value="30d">30 days</SelectItem>
+                <SelectItem value="90d">90 days</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
 
-        {/* Period overview: KPIs, revenue, orders, funnel, sources, best sellers */}
-        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard title="Revenue" icon={Wallet} kpi={analytics?.revenue} format={taka} loading={analyticsLoading} periodLabel={periodLabel} />
-          <KpiCard title="Orders" icon={ShoppingCart} kpi={analytics?.orders} format={(n) => n.toLocaleString()} loading={analyticsLoading} periodLabel={periodLabel} />
-          <KpiCard title="New Customers" icon={Users} kpi={analytics?.customers} format={(n) => n.toLocaleString()} loading={analyticsLoading} periodLabel={periodLabel} />
-          <KpiCard title="Avg. Order Value" icon={BarChart3} kpi={analytics?.aov} format={taka} loading={analyticsLoading} periodLabel={periodLabel} />
-        </div>
-
-        <Suspense fallback={<div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-[360px] lg:col-span-2" /><Skeleton className="h-[360px]" /></div>}>
-          <OverviewCharts data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
-        </Suspense>
-
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <OrderFunnel data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
-          <OrderSources data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
-          <div className="md:col-span-2 xl:col-span-1">
-            <BestSellers rows={bestSellers} loading={bestSellersLoading} periodLabel={periodLabel} />
-          </div>
-        </div>
-
-        {/* Recent Orders Table */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" />
-              Recent Orders
-            </h3>
-            <Link to="/admin/orders">
-              <Button size="sm" variant="outline" className="gap-1.5">
-                View All Orders
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
+        <nav aria-label="Shortcuts" className="grid grid-cols-3 gap-2 xl:grid-cols-6">
+          {shortcuts.map((a) => (
+            <Link key={a.to} to={a.to}
+              className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium transition-colors sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm ${a.primary ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-background hover:border-primary/50 hover:text-primary'}`}>
+              <a.icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{a.label}</span>
             </Link>
-          </div>
-          <Card>
-            <CardContent className="p-0">
-              {recentOrdersLoading ? (
-                <div className="p-6"><Skeleton className="h-48 w-full" /></div>
-              ) : recentOrders && recentOrders.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right hidden sm:table-cell">Time</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recentOrders.map((order) => (
-                      <TableRow key={order.id}>
-                        <TableCell>
-                          <Link to={`/admin/orders?q=${encodeURIComponent(order.order_number)}`} className="font-mono text-sm font-medium hover:underline text-primary">
-                            {order.order_number}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-sm">{order.customer_name}</TableCell>
-                        <TableCell className="text-right font-medium">৳{Number(order.total).toLocaleString()}</TableCell>
-                        <TableCell>
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[order.status] || ''}`}>
-                            {STATUS_LABELS[order.status] || order.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right text-xs text-muted-foreground hidden sm:table-cell">
-                          {format(new Date(order.created_at), 'MMM dd, HH:mm')}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <div className="p-6 text-center text-muted-foreground">No orders yet</div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+          ))}
+        </nav>
 
-        <div className="flex items-center gap-3 pt-2">
-          <h2 className="text-lg font-semibold">Today &amp; Operations</h2>
-          <Separator className="flex-1" />
-        </div>
-
-        {/* Highlighted Quick Stats */}
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-3">
-          <Link to="/admin/orders?status=pending" className="block">
-            <Card className="border-2 border-amber-400 bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:to-amber-900/20 hover:shadow-lg transition-all cursor-pointer group">
-              <CardContent className="pt-4 sm:pt-6 pb-4">
-                {ordersLoading ? (
-                  <Skeleton className="h-20 w-full" />
-                ) : (
-                  <div className="flex items-center gap-3 sm:gap-4">
-                    <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
-                      <p className="text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-400">Pending Orders</p>
-                      <p className="text-2xl sm:text-4xl font-bold text-amber-800 dark:text-amber-300">{orderStats?.pending || 0}</p>
-                      <p className="text-[10px] sm:text-xs text-amber-600 dark:text-amber-500 truncate">Orders waiting for confirmation</p>
-                    </div>
-                    <div className="shrink-0 p-2.5 sm:p-4 rounded-full bg-amber-200/50 dark:bg-amber-800/30 group-hover:scale-110 transition-transform">
-                      <Clock className="h-6 w-6 sm:h-10 sm:w-10 text-amber-600 dark:text-amber-400" />
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </Link>
-
-          <Card className="border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-950/40 dark:to-emerald-900/20">
-            <CardContent className="pt-4 sm:pt-6 pb-4">
-              {ordersLoading ? (
-                <Skeleton className="h-20 w-full" />
-              ) : (
-                <div className="flex items-center gap-3 sm:gap-4">
-                  <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
-                    <p className="text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-400">Today's Sales</p>
-                    <p className="text-2xl sm:text-4xl font-bold text-emerald-800 dark:text-emerald-300">৳{(orderStats?.todaySales || 0).toLocaleString()}</p>
-                    <p className="text-[10px] sm:text-xs text-emerald-600 dark:text-emerald-500">{orderStats?.todayOrders || 0} orders today</p>
-                  </div>
-                  <div className="shrink-0 p-2.5 sm:p-4 rounded-full bg-emerald-200/50 dark:bg-emerald-800/30">
-                    <Wallet className="h-6 w-6 sm:h-10 sm:w-10 text-emerald-600 dark:text-emerald-400" />
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="border-2 border-violet-400 bg-gradient-to-br from-violet-50 to-violet-100/50 dark:from-violet-950/40 dark:to-violet-900/20">
-            <CardContent className="pt-4 sm:pt-6 pb-4">
-              {todayProfitLoading ? (
-                <Skeleton className="h-20 w-full" />
-              ) : (
-                <div className="flex items-center gap-3 sm:gap-4">
-                  <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
-                    <p className="text-xs sm:text-sm font-medium text-violet-700 dark:text-violet-400">Today's Profit</p>
-                    <p className="text-2xl sm:text-4xl font-bold text-violet-800 dark:text-violet-300">৳{(todayProfit?.profit || 0).toLocaleString()}</p>
-                    <p className="text-[10px] sm:text-xs text-violet-600 dark:text-violet-500">Revenue ৳{(todayProfit?.revenue || 0).toLocaleString()} - Cost ৳{(todayProfit?.cost || 0).toLocaleString()}</p>
-                  </div>
-                  <div className="shrink-0 p-2.5 sm:p-4 rounded-full bg-violet-200/50 dark:bg-violet-800/30">
-                    <DollarSign className="h-6 w-6 sm:h-10 sm:w-10 text-violet-600 dark:text-violet-400" />
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Main Stats with Trends */}
-        <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title="Total Orders"
-            value={orderStats?.total || 0}
-            icon={ShoppingCart}
-            description={`${orderStats?.todayOrders || 0} orders today`}
-            isLoading={ordersLoading}
-            trend={analytics?.orders.change != null ? { value: analytics.orders.change, label: `vs prev ${periodLabel}` } : undefined}
-          />
-          <StatCard
-            title="Total Revenue"
-            value={`৳${orderStats?.totalRevenue?.toLocaleString() || 0}`}
-            icon={TrendingUp}
-            description="From delivered orders"
-            isLoading={ordersLoading}
-            trend={analytics?.revenue.change != null ? { value: analytics.revenue.change, label: `vs prev ${periodLabel}` } : undefined}
-          />
-          <StatCard
-            title="Avg Order Value"
-            value={`৳${orderStats?.aov?.toLocaleString() || 0}`}
-            icon={BarChart3}
-            description="Per order average"
-            isLoading={ordersLoading}
-          />
-          <StatCard
-            title="Conversion Rate"
-            value={`${orderStats?.conversionRate || 0}%`}
-            icon={Target}
-            description="Delivered / Total"
-            isLoading={ordersLoading}
-            variant={
-              (orderStats?.conversionRate || 0) >= 50 ? 'success' :
-              (orderStats?.conversionRate || 0) >= 25 ? 'warning' : 'danger'
-            }
-          />
-        </div>
-
-        <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title="Total Products"
-            value={productStats?.total || 0}
-            icon={Package}
-            description={`${productStats?.featured || 0} featured`}
-            isLoading={productsLoading}
-          />
-          <StatCard
-            title="Total Customers"
-            value={customerStats?.total || 0}
-            icon={Users}
-            description={`${customerStats?.blocked || 0} blocked`}
-            isLoading={customersLoading}
-          />
-          <Link to="/admin/orders" className="block col-span-2 sm:col-span-1">
-            <StatCard
-              title="Incomplete"
-              value={orderStats?.abandoned || 0}
-              icon={PhoneCall}
-              description="Potential recovery"
-              isLoading={ordersLoading}
-              variant="warning"
-            />
-          </Link>
-          <StatCard
-            title="Flagged Orders"
-            value={orderStats?.flagged || 0}
-            icon={AlertTriangle}
-            description="Requires attention"
-            isLoading={ordersLoading}
-            variant={(orderStats?.flagged || 0) > 0 ? 'danger' : 'default'}
-          />
-        </div>
-
-        {/* Order Limit Stats */}
-        <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            title="Order Limit Blocked"
-            value={orderLimitStats?.total || 0}
-            icon={PackageX}
-            description={`${orderLimitStats?.today || 0} today`}
-            isLoading={orderLimitLoading}
-            variant={(orderLimitStats?.total || 0) > 0 ? 'warning' : 'default'}
-          />
-          <StatCard
-            title="Pending Notifications"
-            value={orderLimitStats?.pendingNotify || 0}
-            icon={Clock}
-            description="SMS not yet sent"
-            isLoading={orderLimitLoading}
-            variant={(orderLimitStats?.pendingNotify || 0) > 0 ? 'warning' : 'default'}
-          />
-          <StatCard
-            title="Notified Customers"
-            value={(orderLimitStats?.total || 0) - (orderLimitStats?.pendingNotify || 0)}
-            icon={CheckCircle}
-            description="Cooldown SMS sent"
-            isLoading={orderLimitLoading}
-            variant="success"
-          />
-        </div>
-
-        {/* Advance Payment Stats */}
-        <Card className="border-l-4 border-l-orange-500">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <CreditCard className="h-5 w-5 text-orange-500" />
-                Advance Payment Overview
-              </CardTitle>
-              {(advancePaymentStats?.pending || 0) > 0 && (
-                <Link to="/admin/orders?advance_payment=pending">
-                  <Button size="sm" variant="outline" className="text-orange-600 border-orange-300 hover:bg-orange-50">
-                    View Pending ({advancePaymentStats?.pending})
-                  </Button>
-                </Link>
-              )}
-            </div>
+        {/* ② Needs attention */}
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 p-3 pb-2 sm:p-4 sm:pb-2">
+            <CardTitle className="text-sm font-semibold sm:text-base">Needs attention</CardTitle>
+            <span className="text-xs text-muted-foreground">{queues ? (attentionTotal ? `${attentionTotal} waiting` : 'All clear') : 'Loading…'}</span>
           </CardHeader>
-          <CardContent>
-            {advancePaymentLoading ? (
-              <Skeleton className="h-16 w-full" />
-            ) : (advancePaymentStats?.total || 0) > 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:gap-4 sm:grid-cols-4">
-                <div className="text-center p-3 rounded-lg bg-orange-50 dark:bg-orange-950/20">
-                  <div className="text-2xl font-bold text-orange-600">{advancePaymentStats?.pending || 0}</div>
-                  <div className="text-xs text-muted-foreground">Pending</div>
-                  <div className="text-xs text-orange-600 font-medium mt-1">৳{advancePaymentStats?.pendingAmount?.toLocaleString() || 0}</div>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-green-50 dark:bg-green-950/20">
-                  <div className="text-2xl font-bold text-green-600">{advancePaymentStats?.paid || 0}</div>
-                  <div className="text-xs text-muted-foreground">Paid</div>
-                  <div className="text-xs text-green-600 font-medium mt-1">৳{advancePaymentStats?.paidAmount?.toLocaleString() || 0}</div>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-red-50 dark:bg-red-950/20">
-                  <div className="text-2xl font-bold text-red-600">{advancePaymentStats?.failed || 0}</div>
-                  <div className="text-xs text-muted-foreground">Failed</div>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-muted">
-                  <div className="text-2xl font-bold">{advancePaymentStats?.total || 0}</div>
-                  <div className="text-xs text-muted-foreground">Total Required</div>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-4 text-muted-foreground text-sm">
-                No advance payments required yet
-              </div>
-            )}
+          <CardContent className="grid grid-cols-3 gap-2 p-3 pt-0 sm:grid-cols-4 sm:p-4 sm:pt-0 xl:grid-cols-8">
+            {attention.map((t) => <AttentionTile key={t.key} {...t} />)}
           </CardContent>
         </Card>
 
-        {/* Pending & Failed Advance Payment Orders */}
-        {((pendingAdvanceOrders?.length || 0) > 0 || (failedAdvanceOrders?.length || 0) > 0) && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="border-l-4 border-l-orange-500">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Clock className="h-5 w-5 text-orange-500" />
-                    Pending Payments
-                  </CardTitle>
-                  <Link to="/admin/orders?advance_payment=pending">
-                    <Button size="sm" variant="ghost">View All</Button>
-                  </Link>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {pendingAdvanceLoading ? (
-                  <Skeleton className="h-32 w-full" />
-                ) : (pendingAdvanceOrders?.length || 0) > 0 ? (
-                  <div className="space-y-3">
-                    {pendingAdvanceOrders?.map((order) => (
-                      <Link key={order.id} to={`/admin/orders?advance_payment=pending`} className="flex items-center justify-between p-3 rounded-lg bg-orange-50 dark:bg-orange-950/20 hover:bg-orange-100 dark:hover:bg-orange-950/40 transition-colors">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-sm font-medium">{order.order_number}</span>
-                            <Badge variant="outline" className="text-xs">{STATUS_LABELS[order.status] || order.status}</Badge>
-                          </div>
-                          <div className="text-sm text-muted-foreground truncate">{order.customer_name} • {order.customer_phone}</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-medium text-orange-600">৳{order.advance_payment_amount?.toLocaleString() || 0}</div>
-                          <div className="text-xs text-muted-foreground">{format(new Date(order.created_at), 'MMM dd, HH:mm')}</div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-muted-foreground text-sm">
-                    <CheckCircle className="h-8 w-8 mx-auto mb-2 text-green-500" />
-                    No pending payments
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="border-l-4 border-l-red-500">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <AlertTriangle className="h-5 w-5 text-red-500" />
-                    Failed Payments
-                  </CardTitle>
-                  <Link to="/admin/orders?advance_payment=failed">
-                    <Button size="sm" variant="ghost">View All</Button>
-                  </Link>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {failedAdvanceLoading ? (
-                  <Skeleton className="h-32 w-full" />
-                ) : (failedAdvanceOrders?.length || 0) > 0 ? (
-                  <div className="space-y-3">
-                    {failedAdvanceOrders?.map((order) => (
-                      <Link key={order.id} to={`/admin/orders?advance_payment=failed`} className="flex items-center justify-between p-3 rounded-lg bg-red-50 dark:bg-red-950/20 hover:bg-red-100 dark:hover:bg-red-950/40 transition-colors">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-sm font-medium">{order.order_number}</span>
-                            <Badge variant="destructive" className="text-xs">Failed</Badge>
-                          </div>
-                          <div className="text-sm text-muted-foreground truncate">{order.customer_name} • {order.customer_phone}</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-medium text-red-600">৳{order.advance_payment_amount?.toLocaleString() || 0}</div>
-                          <div className="text-xs text-muted-foreground">{format(new Date(order.created_at), 'MMM dd, HH:mm')}</div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-muted-foreground text-sm">
-                    <CheckCircle className="h-8 w-8 mx-auto mb-2 text-green-500" />
-                    No failed payments
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        <Separator />
-
-        {/* Charts are mounted only when this below-fold section approaches the viewport. */}
-        <LazyMount minHeight={1150} rootMargin="250px">
-          <Suspense fallback={<Skeleton className="h-[700px] w-full" />}>
-            <DashboardCharts timeRange={timeRange} />
-          </Suspense>
-        </LazyMount>
-        <Separator />
-
-        {/* Order Status Grid */}
-        <div>
-          <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <CheckCircle className="h-5 w-5" />
-            Order Status Overview
-          </h3>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-            <StatCard title="Pending" value={orderStats?.pending || 0} icon={Clock} isLoading={ordersLoading} />
-            <StatCard title="Confirmed" value={orderStats?.confirmed || 0} icon={CheckCircle} isLoading={ordersLoading} />
-            <StatCard title="Shipped" value={orderStats?.shipped || 0} icon={Truck} isLoading={ordersLoading} />
-            <StatCard title="Delivered" value={orderStats?.delivered || 0} icon={CheckCircle} isLoading={ordersLoading} variant="success" />
-            <StatCard title="Flagged" value={orderStats?.flagged || 0} icon={AlertTriangle} isLoading={ordersLoading} variant={(orderStats?.flagged || 0) > 0 ? 'danger' : 'default'} />
-          </div>
+        {/* ③ Today */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+          <TodayTile label="Orders today" icon={ShoppingCart} loading={todayLoading} value={today ? today.orders.toLocaleString() : '—'}
+            sub={alerts ? `${alerts.incomplete24h} incomplete in 24h` : undefined} to="/admin/orders" />
+          <TodayTile label="Today's order value" icon={Wallet} loading={todayLoading} value={today ? taka(today.placedValue) : '—'}
+            sub={today ? `Confirmed ${taka(today.confirmedValue)}` : undefined} />
+          <TodayTile label="Confirmed today" icon={CheckCircle} loading={todayLoading} value={today ? today.confirmedToday.toLocaleString() : '—'} sub="Orders confirmed today" />
+          <TodayTile label="Delivered today" icon={Truck} loading={todayLoading} value={today ? today.deliveredToday.toLocaleString() : '—'} sub="Marked delivered today" />
+          <TodayTile label="Today's profit" icon={DollarSign} loading={todayProfitLoading} value={taka(todayProfit?.profit || 0)}
+            sub={`Sales ${taka(todayProfit?.revenue || 0)} − cost ${taka(todayProfit?.cost || 0)}`} className="col-span-2 sm:col-span-1" />
         </div>
 
-        {/* Low Stock Alerts */}
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <PackageX className="h-5 w-5 text-destructive" />
-            <h3 className="text-lg font-semibold">Low Stock Alerts</h3>
-            {lowStockItems && lowStockItems.length > 0 && (
-              <Badge variant="destructive">{lowStockItems.length}</Badge>
-            )}
-          </div>
+        {/* ④ Period KPIs */}
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+          <KpiCard title="Revenue" icon={Wallet} kpi={analytics?.revenue} format={taka} loading={analyticsLoading} compareText={compareText}
+            hint={analytics ? `Avg. order ${taka(analytics.aov.value)}` : undefined} />
+          <KpiCard title="Orders" icon={ShoppingCart} kpi={analytics?.orders} format={(n) => n.toLocaleString()} loading={analyticsLoading} compareText={compareText} />
+          <KpiCard title="New Customers" icon={Users} kpi={analytics?.customers} format={(n) => n.toLocaleString()} loading={analyticsLoading} compareText={compareText} />
+          <KpiCard title="Delivery Success" icon={Target} kpi={analytics?.deliverySuccess} format={(n) => `${n}%`} loading={analyticsLoading} compareText={compareText}
+            changeUnit=" pts" hint="Delivered ÷ finished by courier" />
+        </div>
+
+        {/* ⑤ Revenue / orders chart and status donut */}
+        <Suspense fallback={<div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-[300px] lg:col-span-2" /><Skeleton className="h-[300px]" /></div>}>
+          <OverviewCharts data={analytics} loading={analyticsLoading} periodLabel={periodLabel} />
+        </Suspense>
+
+        {/* ⑥ Stock  +  ⑧ Recent orders */}
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
           <Card>
-            <CardContent className="p-0">
-              {lowStockLoading ? (
-                <div className="p-6"><Skeleton className="h-32 w-full" /></div>
-              ) : lowStockItems && lowStockItems.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Size</TableHead>
-                      <TableHead className="text-right">Stock</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {lowStockItems.map((item: any) => {
-                      const variantLabel = [item.size?.name, item.color?.name].filter(Boolean).join(' / ') || 'Default';
-                      return (
-                        <TableRow key={item.id}>
-                          <TableCell>
-                            <Link to="/admin/products" className="hover:underline text-primary">
-                              {(item.products as { name_en: string }).name_en}
-                            </Link>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant="outline">{variantLabel}</Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Badge variant={item.stock === 0 ? 'destructive' : 'secondary'}>
-                              {item.stock === 0 ? 'Out of Stock' : `${item.stock} left`}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+            <CardHeader className="flex-row items-center justify-between space-y-0 p-4 pb-2">
+              <CardTitle className="text-base">Stock</CardTitle>
+              <Link to="/admin/inventory" className="text-xs font-medium text-primary hover:underline">Inventory</Link>
+            </CardHeader>
+            <CardContent className="space-y-3 p-4 pt-0">
+              <div className="grid grid-cols-4 gap-1.5 text-center">
+                {[
+                  { label: 'Products', value: productStats ? `${productStats.total}` : '—', to: '/admin/products', cls: 'bg-muted' },
+                  { label: 'In stock', value: stock ? stock.inStock : '—', to: '/admin/inventory', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },
+                  { label: 'Low', value: stock ? stock.low : '—', to: '/admin/inventory?filter=low', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' },
+                  { label: 'Out', value: stock ? stock.out : '—', to: '/admin/inventory?filter=out', cls: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' },
+                ].map((c) => (
+                  <Link key={c.label} to={c.to} className={`rounded-lg px-1 py-2 hover:ring-1 hover:ring-primary/40 ${c.cls}`}>
+                    <div className="text-lg font-bold tabular-nums">{stockLoading && c.label !== 'Products' ? '…' : c.value}</div>
+                    <div className="text-[11px] text-muted-foreground">{c.label}</div>
+                  </Link>
+                ))}
+              </div>
+              <p className="text-[11px] text-muted-foreground">Counted per size/colour; low = 1–5 left. {productStats ? `${productStats.featured} featured products.` : ''}</p>
+              {lowStockLoading ? <Skeleton className="h-24 w-full" /> : lowStockItems && lowStockItems.length > 0 ? (
+                <ul className="divide-y rounded-lg border">
+                  {lowStockItems.map((item: any) => {
+                    const variantLabel = [item.size?.name, item.color?.name].filter(Boolean).join(' / ') || 'Default';
+                    return (
+                      <li key={item.id} className="flex items-center gap-2 px-2.5 py-2 text-sm">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{(item.products as { name_en: string }).name_en}</span>
+                          <span className="text-xs text-muted-foreground">{variantLabel}</span>
+                        </span>
+                        <Badge variant={item.stock === 0 ? 'destructive' : 'secondary'} className="shrink-0">{item.stock === 0 ? 'Out' : `${item.stock} left`}</Badge>
+                      </li>
+                    );
+                  })}
+                </ul>
               ) : (
-                <div className="p-6 text-center text-muted-foreground">
-                  <CheckCircle className="h-8 w-8 mx-auto mb-2 text-primary" />
-                  <p>All products are well stocked!</p>
-                </div>
+                <p className="flex items-center gap-2 rounded-lg border px-3 py-3 text-sm text-muted-foreground"><CheckCircle className="h-4 w-4 text-emerald-500" />All products are well stocked</p>
               )}
             </CardContent>
           </Card>
+
+          <Card className="lg:col-span-2">
+            <CardHeader className="flex-row items-center justify-between space-y-0 p-4 pb-2">
+              <CardTitle className="text-base">Recent Orders</CardTitle>
+              <Link to="/admin/orders" className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">View all <ArrowRight className="h-3 w-3" /></Link>
+            </CardHeader>
+            <CardContent className="p-0">
+              {recentOrdersLoading ? <div className="p-4"><Skeleton className="h-48 w-full" /></div> : recentOrders && recentOrders.length > 0 ? (
+                <ul className="divide-y">
+                  {recentOrders.map((order) => (
+                    <li key={order.id}>
+                      <Link to={`/admin/orders?q=${encodeURIComponent(order.order_number)}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
+                        <span className="w-12 shrink-0 font-mono text-sm font-medium text-primary">#{order.order_number}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm">{order.customer_name}</span>
+                          <span className="block text-[11px] text-muted-foreground">{format(new Date(order.created_at), 'MMM dd, HH:mm')}</span>
+                        </span>
+                        <span className={`hidden shrink-0 rounded-full px-2 py-0.5 text-xs font-medium min-[400px]:inline-flex ${STATUS_BADGE_CLASSES[order.status] || ''}`}>
+                          {STATUS_LABELS[order.status] || order.status}
+                        </span>
+                        <span className="w-16 shrink-0 text-right text-sm font-medium tabular-nums">৳{Number(order.total).toLocaleString()}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : <div className="p-6 text-center text-sm text-muted-foreground">No orders yet</div>}
+            </CardContent>
+          </Card>
         </div>
+
+        {/* ⑦ Funnel, sources, best sellers — swipe on phones */}
+        <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-3">
+          <div className="w-[85%] shrink-0 snap-start md:w-auto"><OrderFunnel data={analytics} loading={analyticsLoading} periodLabel={periodLabel} /></div>
+          <div className="w-[85%] shrink-0 snap-start md:w-auto"><OrderSources data={analytics} loading={analyticsLoading} periodLabel={periodLabel} /></div>
+          <div className="w-[85%] shrink-0 snap-start md:col-span-2 md:w-auto xl:col-span-1"><BestSellers rows={bestSellers} loading={bestSellersLoading} periodLabel={periodLabel} /></div>
+        </div>
+
+        {/* ⑨ More reports (folded) */}
+        <Collapsible open={moreOpen} onOpenChange={toggleMore}>
+          <CollapsibleTrigger asChild>
+            <button type="button" className="flex w-full items-center justify-between rounded-lg border bg-background px-4 py-3 text-left hover:bg-muted/50">
+              <span>
+                <span className="block text-sm font-semibold">More reports</span>
+                <span className="block text-xs text-muted-foreground">All-time totals, delivery zones, advance payments, order limits</span>
+              </span>
+              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-4 pt-4">
+            <Card>
+              <CardHeader className="p-4 pb-2"><CardTitle className="text-base">All time</CardTitle></CardHeader>
+              <CardContent className="space-y-3 p-4 pt-0">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <MiniStat label="Total orders" value={orderStats?.total ?? '—'} sub={`${orderStats?.todayOrders ?? 0} today`} />
+                  <MiniStat label="Total revenue" value={taka(orderStats?.totalRevenue || 0)} sub="From delivered orders" />
+                  <MiniStat label="Avg. order value" value={taka(orderStats?.aov || 0)} sub="Per order" />
+                  <MiniStat label="Conversion" value={`${orderStats?.conversionRate || 0}%`} sub="Delivered ÷ total" />
+                  <MiniStat label="Customers" value={customerStats?.total ?? '—'} sub={`${customerStats?.blocked ?? 0} blocked`} to="/admin/customers" />
+                  <MiniStat label="Incomplete" value={orderStats?.abandoned ?? '—'} sub="Potential recovery" to="/admin/orders?tab=abandoned" />
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  {[
+                    ['Pending', orderStats?.pending, 'pending'], ['Confirmed', orderStats?.confirmed, 'confirmed'], ['Shipped', orderStats?.shipped, 'shipped'],
+                    ['Delivered', orderStats?.delivered, 'delivered'],
+                  ].map(([label, n, st]) => (
+                    <Link key={String(st)} to={`/admin/orders?status=${st}`} className={`rounded-full px-2.5 py-1 font-medium ${STATUS_BADGE_CLASSES[String(st)]}`}>{label} {n ?? '—'}</Link>
+                  ))}
+                  <span className="rounded-full bg-muted px-2.5 py-1 font-medium">Flagged {orderStats?.flagged ?? '—'}</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader className="flex-row items-center justify-between space-y-0 p-4 pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base"><CreditCard className="h-4 w-4" />Advance payments</CardTitle>
+                  {(advancePaymentStats?.pending || 0) > 0 && <Link to="/admin/orders?advance_payment=pending" className="text-xs font-medium text-primary hover:underline">View pending</Link>}
+                </CardHeader>
+                <CardContent className="space-y-3 p-4 pt-0">
+                  {advancePaymentLoading ? <Skeleton className="h-16 w-full" /> : (advancePaymentStats?.total || 0) > 0 ? (
+                    <>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <MiniStat label="Pending" value={advancePaymentStats?.pending || 0} sub={taka(advancePaymentStats?.pendingAmount || 0)} />
+                        <MiniStat label="Paid" value={advancePaymentStats?.paid || 0} sub={taka(advancePaymentStats?.paidAmount || 0)} />
+                        <MiniStat label="Failed" value={advancePaymentStats?.failed || 0} />
+                        <MiniStat label="Required" value={advancePaymentStats?.total || 0} />
+                      </div>
+                      {[...(pendingAdvanceOrders || []).map((o) => ({ ...o, kind: 'pending' })), ...(failedAdvanceOrders || []).map((o) => ({ ...o, kind: 'failed' }))].length > 0 && (
+                        <ul className="divide-y rounded-lg border">
+                          {[...(pendingAdvanceOrders || []).map((o) => ({ ...o, kind: 'pending' })), ...(failedAdvanceOrders || []).map((o) => ({ ...o, kind: 'failed' }))].map((o) => (
+                            <li key={o.id}>
+                              <Link to={`/admin/orders?advance_payment=${o.kind}`} className="flex items-center gap-2 px-2.5 py-2 text-sm hover:bg-muted/50">
+                                <span className="font-mono">#{o.order_number}</span>
+                                <span className="min-w-0 flex-1 truncate text-muted-foreground">{o.customer_name}</span>
+                                <Badge variant={o.kind === 'failed' ? 'destructive' : 'outline'} className="text-xs">{o.kind === 'failed' ? 'Failed' : 'Pending'}</Badge>
+                                <span className="tabular-nums">৳{Number(o.advance_payment_amount || 0).toLocaleString()}</span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {(pendingAdvanceLoading || failedAdvanceLoading) && <Skeleton className="h-10 w-full" />}
+                    </>
+                  ) : <p className="py-2 text-sm text-muted-foreground">No advance payments required yet.</p>}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex-row items-center justify-between space-y-0 p-4 pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base"><PackageX className="h-4 w-4" />Order limits</CardTitle>
+                  <Link to="/admin/settings?tab=order-limits" className="text-xs font-medium text-primary hover:underline">Settings</Link>
+                </CardHeader>
+                <CardContent className="p-4 pt-0">
+                  {orderLimitLoading ? <Skeleton className="h-16 w-full" /> : (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <MiniStat label="Blocked" value={orderLimitStats?.total || 0} sub={`${orderLimitStats?.today || 0} today`} />
+                      <MiniStat label="SMS pending" value={orderLimitStats?.pendingNotify || 0} sub="Not yet sent" />
+                      <MiniStat label="Notified" value={(orderLimitStats?.total || 0) - (orderLimitStats?.pendingNotify || 0)} sub="Cooldown SMS sent" />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {moreOpen && (
+              <Suspense fallback={<Skeleton className="h-[240px] w-full" />}>
+                <DashboardCharts timeRange={timeRange === '1d' ? '7d' : timeRange} />
+              </Suspense>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </AdminLayout>
   );
 };
+
+const TONES: Record<string, string> = {
+  amber: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+  cyan: 'border-cyan-300 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200',
+  blue: 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
+  red: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200',
+  orange: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200',
+  violet: 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200',
+};
+
+/** One work queue: big count, short label; coloured only when something is waiting. */
+function AttentionTile({ label, icon: Icon, count, to, tone }: { label: string; icon: React.ElementType; count?: number; to: string; tone: string }) {
+  const active = (count || 0) > 0;
+  return (
+    <Link to={to} className={`flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 transition-shadow hover:shadow-sm sm:p-2.5 ${active ? TONES[tone] : 'bg-muted/30 text-muted-foreground'}`}>
+      <span className="flex items-center justify-between gap-1">
+        <span className="text-lg font-bold tabular-nums sm:text-xl">{count ?? '—'}</span>
+        <Icon className="h-4 w-4 shrink-0 opacity-70" />
+      </span>
+      <span className="truncate text-[11px] font-medium sm:text-xs">{label}</span>
+    </Link>
+  );
+}
+
+function TodayTile({ label, icon: Icon, value, sub, loading, to, className = '' }: { label: string; icon: React.ElementType; value: string; sub?: string; loading?: boolean; to?: string; className?: string }) {
+  const body = (
+    <Card className={`h-full transition-shadow hover:shadow-sm ${className}`}>
+      <CardContent className="p-3 sm:p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
+          <Icon className="h-4 w-4 shrink-0 text-primary" />
+        </div>
+        {loading ? <Skeleton className="mt-2 h-7 w-20" /> : <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">{value}</p>}
+        {sub && <p className="truncate text-[11px] text-muted-foreground">{sub}</p>}
+      </CardContent>
+    </Card>
+  );
+  return to ? <Link to={to} className={className}>{body}</Link> : body;
+}
+
+function MiniStat({ label, value, sub, to }: { label: string; value: React.ReactNode; sub?: string; to?: string }) {
+  const body = (
+    <div className="h-full rounded-lg border bg-muted/30 p-2">
+      <div className="truncate text-[11px] text-muted-foreground">{label}</div>
+      <div className="truncate text-base font-bold tabular-nums">{value}</div>
+      {sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}
+    </div>
+  );
+  return to ? <Link to={to} className="block hover:opacity-80">{body}</Link> : body;
+}
 
 export default Dashboard;

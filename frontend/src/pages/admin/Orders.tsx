@@ -266,6 +266,8 @@ const Orders = () => {
     const stage = searchParams.get('stage');
     const tab = searchParams.get('tab');
     const q = searchParams.get('q');
+    const create = searchParams.get('create') === '1';
+    if (create) setCreateOrderOpen(true);
 
     if (advancePayment && ADVANCE_PAYMENT_STATUSES.includes(advancePayment as AdvancePaymentStatus)) {
       setAdvancePaymentFilter(advancePayment);
@@ -278,9 +280,9 @@ const Orders = () => {
     if (nextTab) setActiveTab(nextTab);
     setStageFilter(stage && WORK_STAGES.some((s) => s.key === stage) ? stage : 'all');
 
-    if (advancePayment || status || q !== null) {
+    if (advancePayment || status || q !== null || create) {
       const keep = new URLSearchParams(searchParams);
-      ['advance_payment', 'status', 'q'].forEach((k) => keep.delete(k));
+      ['advance_payment', 'status', 'q', 'create'].forEach((k) => keep.delete(k));
       setSearchParams(keep, { replace: true });
     }
   }, [searchParams]);
@@ -293,7 +295,7 @@ const Orders = () => {
     const now = new URLSearchParams();
     if (searchParams.get('tab')) now.set('tab', searchParams.get('tab')!);
     else if (searchParams.get('stage')) now.set('stage', searchParams.get('stage')!);
-    if (want.toString() !== now.toString() && !searchParams.get('q') && !searchParams.get('status') && !searchParams.get('advance_payment')) {
+    if (want.toString() !== now.toString() && !searchParams.get('q') && !searchParams.get('status') && !searchParams.get('advance_payment') && !searchParams.get('create')) {
       setSearchParams(want, { replace: true });
     }
   }, [activeTab, stageFilter]);

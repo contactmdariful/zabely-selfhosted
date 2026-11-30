@@ -107,7 +107,11 @@ const ADJUSTMENT_REASONS = [
 
 const Inventory = () => {
   const [search, setSearch] = useState('');
-  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>('all');
+  // ?filter=low|out opens the list already filtered (dashboard Stock card).
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'out'>(() => {
+    const f = new URLSearchParams(window.location.search).get('filter');
+    return f === 'low' || f === 'out' ? f : 'all';
+  });
   const [adjustModalOpen, setAdjustModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
