@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        db: ['mysql:8.0', 'mariadb:10.6', 'mariadb:10.11']
+        db: ['mysql:8.0', 'mariadb:10.6', 'mariadb:10.11', 'mariadb:11.4']
     defaults:
       run:
         working-directory: backend
