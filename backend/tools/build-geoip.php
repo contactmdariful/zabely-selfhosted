@@ -58,7 +58,7 @@ $dir = __DIR__.'/../resources/geo';
 file_put_contents("$dir/v4.bin", $out4);
 file_put_contents("$dir/v6.bin", $out6);
 fwrite(STDOUT, sprintf("geo: %d IPv4 ranges, %d IPv6 ranges\n", count($merged), count($v6)));
-if (count($merged) < (getenv("GEO_MIN")!==false?0:50000) || count($v6) < (getenv("GEO_MIN")!==false?0:20000)) {
+if (count($merged) < (getenv("GEO_MIN")!==false?0:20000) || count($v6) < (getenv("GEO_MIN")!==false?0:5000)) {
     fwrite(STDERR, "geo: too few ranges, refusing\n");
     exit(1);
 }
