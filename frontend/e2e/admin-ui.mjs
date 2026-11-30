@@ -65,7 +65,7 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
   const tiles = await tab.locator('text=Needs attention').locator('xpath=ancestor::div[contains(@class,"rounded")][1]').locator('a').allInnerTexts();
   console.log('attention tiles:', tiles.map((t) => t.replace(/\s+/g, ' ')).join(' | '));
   // New Order shortcut opens the create-order form
-  await tab.getByRole('link', { name: 'New Order' }).click();
+  await tab.getByRole('link', { name: 'New Order', exact: true }).click();
   await tab.waitForTimeout(2500);
   const dialogs = await tab.locator('[role=dialog]').count();
   console.log('New Order shortcut -> ', await tab.evaluate(() => location.pathname + location.search), 'dialog open:', dialogs);
