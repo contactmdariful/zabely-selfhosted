@@ -12,7 +12,7 @@ class BrandIconTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function size($res): array
+    private function dims($res): array
     {
         $info = getimagesizefromstring((string) file_get_contents($res->baseResponse->getFile()->getPathname()));
 
@@ -25,7 +25,7 @@ class BrandIconTest extends TestCase
         Storage::fake('local');
         // no setting yet: the default icon, made square
         $r = $this->get('/favicon.ico')->assertOk();
-        $this->assertSame([48, 48, 'image/png'], $this->size($r));
+        $this->assertSame([48, 48, 'image/png'], $this->dims($r));
 
         // a wide image uploaded as favicon in Branding settings
         $im = imagecreatetruecolor(400, 100);
@@ -35,9 +35,9 @@ class BrandIconTest extends TestCase
         DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'site_info',
             'value' => json_encode(['name_en' => 'Zabely', 'favicon_url' => 'https://zabely.com/storage/v1/object/public/branding/favicon/favicon-1.png'])]);
 
-        $this->assertSame([192, 192, 'image/png'], $this->size($this->get('/favicon.png')->assertOk()));
-        $this->assertSame([180, 180, 'image/png'], $this->size($this->get('/apple-touch-icon.png')->assertOk()));
-        $this->assertSame([512, 512, 'image/png'], $this->size($this->get('/pwa-512x512.png')->assertOk()));
+        $this->assertSame([192, 192, 'image/png'], $this->dims($this->get('/favicon.png')->assertOk()));
+        $this->assertSame([180, 180, 'image/png'], $this->dims($this->get('/apple-touch-icon.png')->assertOk()));
+        $this->assertSame([512, 512, 'image/png'], $this->dims($this->get('/pwa-512x512.png')->assertOk()));
         $this->get('/favicon.png')->assertHeader('Cache-Control', 'max-age=3600, public');
 
         // an outside address is passed on as is
