@@ -25,30 +25,37 @@ jobs:
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=20 $USER_@$HOST" >> $GITHUB_ENV
 
       - name: On the server itself (no network in between)
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
         run: |
-          $SSH 'bash -s' <<'SH'
-          T() { curl -sk -o /dev/null --connect-to zabely.com:443:127.0.0.1:443 -w "%{http_code} total=%{time_total}s ttfb=%{time_starttransfer}s size=%{size_download}" "$@"; }
+          $SSH "IP=$HOST bash -s" <<'SH'
+          T() { curl -sk -o /dev/null --connect-to zabely.com:443:$IP:443 -w "%{http_code} total=%{time_total}s ttfb=%{time_starttransfer}s size=%{size_download}" "$@"; }
           echo "== load: $(cat /proc/loadavg)   cpus: $(nproc)"
           echo "== php processes now: $(ps -u $(whoami) -o comm= | grep -c php)"
           # OPcache of the web PHP (temporary probe, removed right after)
           f=~/public_html/opc-$RANDOM$RANDOM.php
           echo '<?php header("Content-Type: text/plain"); $s=function_exists("opcache_get_status")?@opcache_get_status(false):null; echo "sapi=".PHP_SAPI." php=".PHP_VERSION." opcache=".($s?($s["opcache_enabled"]?"on":"off"):"missing")." mem_used=".($s["memory_usage"]["used_memory"]??0)." hits=".($s["opcache_statistics"]["hits"]??0)." misses=".($s["opcache_statistics"]["misses"]??0)." memory_limit=".ini_get("memory_limit")." realpath_cache=".ini_get("realpath_cache_size");' > $f
-          echo "== web php: $(curl -sk --connect-to zabely.com:443:127.0.0.1:443 https://zabely.com/$(basename $f))"; rm -f $f
+          echo "== web php: $(curl -sk --connect-to zabely.com:443:$IP:443 https://zabely.com/$(basename $f))"; rm -f $f
           for p in /index.html /up "/rest/v1/site_settings?select=key,value" "/rest/v1/products?select=id,name_en,price&is_active=eq.true&limit=50" "/rest/v1/orders?select=id&limit=1"; do
             for i in 1 2 3; do echo "== $p #$i $(T -H 'apikey: x' "https://zabely.com$p")"; done
           done
           for i in 1 2 3; do echo "== rpc storefront_bootstrap #$i $(T -X POST -H 'apikey: x' -H 'content-type: application/json' -d '{}' https://zabely.com/rest/v1/rpc/storefront_bootstrap)"; done
           echo "== 20 at once (rpc):"; for i in $(seq 1 20); do T -X POST -H 'apikey: x' -H 'content-type: application/json' -d '{}' https://zabely.com/rest/v1/rpc/storefront_bootstrap > /tmp/p$i & done; wait; for i in $(seq 1 20); do cat /tmp/p$i; echo; done | sort -t= -k2 | sed -n '1p;10p;20p'
-          echo "== artisan boot: $( { /usr/bin/time -f %es /opt/cpanel/ea-php83/root/usr/bin/php ~/zabely-app/current/artisan --version >/dev/null; } 2>&1 )"
+          s=$(date +%s%N); /opt/cpanel/ea-php83/root/usr/bin/php ~/zabely-app/current/artisan --version >/dev/null; echo "== artisan boot (CLI): $(( ($(date +%s%N)-s)/1000000 )) ms"
           echo "== laravel errors today:"; grep -c "production.ERROR" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null; grep "production.ERROR" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | sed 's/^\[[^]]*\] //' | cut -c1-120 | sort | uniq -c | sort -rn | head -15
           echo "== stderr/error_log:"; tail -n 5 ~/public_html/error_log 2>/dev/null
           echo "== db size:"; du -sh ~/zabely-app/shared/storage 2>/dev/null
           SH
 
-      - name: From outside, through Cloudflare
+      - name: From outside, through Cloudflare vs straight to the server
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
         run: |
+          D() { curl -sk -o /dev/null --connect-to zabely.com:443:$HOST:443 -w "%{http_code} total=%{time_total}s ttfb=%{time_starttransfer}s connect=%{time_connect}s" "$@"; }
+          for p in / /up "/rest/v1/site_settings?select=key,value"; do echo "== DIRECT $p $(D -H 'apikey: x' "https://zabely.com$p")"; done
           T() { curl -s -o /dev/null -w "%{http_code} total=%{time_total}s ttfb=%{time_starttransfer}s size=%{size_download} cf=%header{cf-cache-status}" "$@"; }
           for p in / /up "/rest/v1/site_settings?select=key,value" ; do for i in 1 2; do echo "== $p #$i $(T -H 'apikey: x' "https://zabely.com$p")"; done; done
-          js=$(curl -s https://zabely.com/ | grep -oE '/assets/[^"]+\.js' | head -3)
+          js=$(curl -s https://zabely.com/ | grep -oE 'assets/[A-Za-z0-9._-]+\.js' | head -3 | sed 's#^#/#')
+          echo "== js entry files: $js"
           for a in $js; do echo "== $a $(T https://zabely.com$a)  enc=$(curl -s -o /dev/null -H 'Accept-Encoding: br, gzip' -w '%{size_download}' https://zabely.com$a) bytes-compressed"; done
           echo "== headers of a JS file:"; curl -sI -H 'Accept-Encoding: br, gzip' "https://zabely.com$(echo "$js" | head -1)" | grep -iE '^(content-encoding|cache-control|cf-cache-status|content-length)'
