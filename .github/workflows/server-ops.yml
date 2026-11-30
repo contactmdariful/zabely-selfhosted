@@ -45,6 +45,7 @@ jobs:
               for p in cdn-cgi/trace favicon.ico favicon.png; do
                 echo "== /$p"; curl -s -D - -o /tmp/b --connect-to "zabely.com:443:$HOST:443" "https://zabely.com/$p" | grep -iE '^(HTTP|content-type|cache-control|location|x-powered|server)'; head -c 120 /tmp/b | tr -c '[:print:]' '.'; echo
               done
+              $S 'cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan route:list --path=cdn 2>&1 | tail -3; readlink ~/zabely-app/current; grep -n "cdn-cgi" ~/public_html/.htaccess ~/zabely-app/current/routes/supabase.php; ls -la ~/zabely-app/current/resources/geo; curl -sk --connect-to zabely.com:443:127.0.0.1:443 -o /dev/null -w "local:%{http_code}\n" https://zabely.com/cdn-cgi/trace'
               $S 'ls -la ~/public_html | head -30; grep -n favicon ~/public_html/.htaccess; tail -n 15 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null' ;;
             meta-status)
               $S 'bash -s' <<'SH'
