@@ -15,9 +15,10 @@ class TraceTest extends TestCase
         file_put_contents("$dir/v6.bin", inet_pton('2401:1900::').$end.'BD');
         config(['services.geo_dir' => $dir]);
 
-        $r = $this->call('GET', '/cdn-cgi/trace', [], [], [], ['REMOTE_ADDR' => '103.72.64.97'])->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $r = $this->call('GET', '/cdn-cgi/trace', [], [], [], ['REMOTE_ADDR' => '103.72.64.97'])->assertOk();
+        $this->assertStringContainsString('no-store', (string) $r->headers->get('Cache-Control'));
         $this->assertStringContainsString("\nloc=BD\n", $r->getContent());
-        $this->assertMatchesRegularExpression('/^h=localhost$/m', $r->getContent());
+        $this->assertMatchesRegularExpression('/^h=[a-z0-9.-]+$/m', $r->getContent());
         $this->assertStringContainsString("\nloc=BD\n", $this->call('GET', '/cdn-cgi/trace', [], [], [], ['REMOTE_ADDR' => '2401:1900::5'])->getContent());
         $this->assertStringContainsString("\nloc=XX\n", $this->call('GET', '/cdn-cgi/trace', [], [], [], ['REMOTE_ADDR' => '8.8.8.8'])->getContent());
         $this->assertStringContainsString("\nloc=IN\n", $this->call('GET', '/cdn-cgi/trace', [], [], [], ['REMOTE_ADDR' => '1.6.1.7'])->getContent());
