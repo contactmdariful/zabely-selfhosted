@@ -97,6 +97,46 @@ class MetaTest extends TestCase
         $this->assertSame('TEST99', $bodies[1]['test_event_code']);
     }
 
+    public function test_queued_browser_events_go_out_in_one_batch_with_the_same_event_data(): void
+    {
+        config(['services.meta_capi_queue' => true]);
+        $this->configure();
+        $ev = ['event_name' => 'ViewContent', 'event_time' => time() - 10, 'event_source_url' => 'https://zabely.com/product/rack',
+            'client_user_agent' => 'Mozilla/5.0 Page', 'user_data' => ['ph' => '01712345678'], 'custom_data' => ['value' => 499, 'currency' => 'BDT']];
+        foreach ([1, 2, 3] as $i) {
+            $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => "vc_$i"])->assertStatus(202)->assertExactJson(['success' => true, 'queued' => true]);
+        }
+        $this->postJson('/functions/v1/meta-capi', ['event_name' => 'PageView'])->assertStatus(400);
+        Http::assertNothingSent();
+        $this->assertSame(3, DB::table('meta_event_queue')->count());
+
+        $this->artisan('zabely:send-meta-events')->assertSuccessful();
+        $calls = Http::recorded(fn ($r) => str_contains($r->url(), 'graph.facebook.com'));
+        $this->assertCount(1, $calls);
+        $data = json_decode($calls[0][0]->body(), true)['data'];
+        $this->assertSame(['vc_1', 'vc_2', 'vc_3'], array_column($data, 'event_id'));
+        $this->assertSame([hash('sha256', '8801712345678')], $data[0]['user_data']['ph']);
+        $this->assertSame('Mozilla/5.0 Page', $data[0]['user_data']['client_user_agent']);
+        $this->assertArrayHasKey('client_ip_address', $data[0]['user_data']);
+        $this->assertSame($ev['event_time'], $data[0]['event_time']);
+        $this->assertSame(0, DB::table('meta_event_queue')->count());
+
+        // Facebook down: kept and retried; after 5 failed tries dropped
+        $this->graphStatus = 503;
+        $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'vc_4'])->assertStatus(202);
+        foreach (range(1, 4) as $i) {
+            \App\Support\Meta\MetaCapi::flushQueue();
+        }
+        $this->assertSame(1, DB::table('meta_event_queue')->count());
+        \App\Support\Meta\MetaCapi::flushQueue();
+        $this->assertSame(0, DB::table('meta_event_queue')->count());
+
+        // Tracking switched off: nothing is queued, same answer as before
+        DB::table('site_settings')->where('key', 'meta_tracking_config')->update(['value' => json_encode(['pixel_id' => '111', 'server_capi_enabled' => false])]);
+        $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'vc_5'])->assertOk()->assertExactJson(['message' => 'Server CAPI is disabled']);
+        $this->assertSame(0, DB::table('meta_event_queue')->count());
+    }
+
     public function test_matching_off_keeps_only_visitor_identity_and_time_is_clamped(): void
     {
         $this->configure(['purchase_customer_matching' => false, 'dataset_id' => null]);

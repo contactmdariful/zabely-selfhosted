@@ -42,5 +42,6 @@ return [
 
     // Behind Cloudflare: take the visitor IP from CF-Connecting-IP (order IP blocking, fraud checks).
     'trust_cloudflare' => (bool) env('TRUST_CLOUDFLARE', false),
+    'meta_capi_queue' => (bool) env('META_CAPI_QUEUE', false),
 
 ];
