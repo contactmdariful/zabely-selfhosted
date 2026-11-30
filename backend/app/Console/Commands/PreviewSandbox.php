@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+/**
+ * For the throwaway CI preview of the live data only: cuts every outside connection so nothing real is
+ * sent (no SMS, Meta, courier, bdcourier or payment calls), and adds a temporary super admin to sign
+ * in with. Refuses to run unless PREVIEW_SANDBOX=1 and APP_ENV is not production.
+ */
+class PreviewSandbox extends Command
+{
+    protected $signature = 'zabely:preview-sandbox {email} {password}';
+
+    protected $description = 'CI preview only: disable outside services in this copy and add a temporary admin';
+
+    public function handle(): int
+    {
+        if (env('PREVIEW_SANDBOX') !== '1' || app()->environment('production')) {
+            $this->error('Refusing: only for the CI preview (PREVIEW_SANDBOX=1, not production).');
+
+            return self::FAILURE;
+        }
+        $patch = function (string $key, array $set) {
+            $row = DB::table('site_settings')->where('key', $key)->first();
+            if ($row) {
+                $v = json_decode((string) $row->value, true);
+                DB::table('site_settings')->where('key', $key)->update(['value' => json_encode(array_merge(is_array($v) ? $v : [], $set))]);
+            }
+        };
+        $patch('sms_config', ['is_enabled' => false, 'api_key' => '', 'sender_id' => '']);
+        $patch('admin_notification_config', ['is_enabled' => false]);
+        $patch('inventory_alerts', ['is_enabled' => false, 'scheduled_enabled' => false]);
+        $patch('meta_tracking_config', ['server_capi_enabled' => false, 'pixel_id' => '', 'dataset_id' => '']);
+        $patch('fraud_check_config', ['bdcourier_api_key' => '', 'bdcourier_enabled' => false]);
+        $patch('payment_gateway', ['is_enabled' => false, 'uddoktapay_api_key' => '']);
+        DB::table('site_settings')->whereIn('key', ['meta_tracking_secrets', 'payment_gateway_secrets'])->delete();
+        DB::table('couriers')->update(['api_key' => null, 'api_secret' => null]);
+
+        $u = User::whereRaw('lower(email) = ?', [strtolower($this->argument('email'))])->first() ?? new User;
+        $u->forceFill(['email' => strtolower($this->argument('email')), 'password' => Hash::make($this->argument('password')), 'email_verified_at' => now()])->save();
+        DB::table('user_roles')->where('user_id', $u->id)->delete();
+        DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'role' => 'super_admin']);
+        $this->info('Preview sandbox ready: outside services disabled, temporary super admin added.');
+
+        return self::SUCCESS;
+    }
+}

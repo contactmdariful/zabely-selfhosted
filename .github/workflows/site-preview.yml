@@ -1,0 +1,93 @@
+name: Site preview on a copy of the live data
+
+# Copies the live Supabase data and images into a throwaway MySQL inside GitHub Actions, cuts every
+# outside connection in that copy (no SMS, Meta, courier, bdcourier or payment calls; the browser can
+# only reach the preview itself), runs the site, and opens every storefront and admin page in Chromium.
+# Read-only on Supabase. The report (storefront screenshots + error list) is kept for 1 day.
+on:
+  workflow_dispatch:
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: zabely
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: zabely
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      PREVIEW_SANDBOX: '1'
+      SITE: http://127.0.0.1:4173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_pgsql, bcmath, mbstring, intl, zip, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Copy the live data and images
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env && php artisan key:generate
+          sed -i "s|^APP_URL=.*|APP_URL=$SITE|" .env
+          php artisan migrate --force
+          php artisan zabely:import-supabase --force --site-url=$SITE
+          php artisan zabely:import-storage
+          php artisan storage:link
+      - name: Cut outside services and add a temporary admin
+        working-directory: backend
+        run: |
+          echo "ADMIN_PASSWORD=$(openssl rand -hex 16)" >> $GITHUB_ENV
+          echo "ADMIN_EMAIL=preview-$(openssl rand -hex 4)@zabely.test" >> $GITHUB_ENV
+      - working-directory: backend
+        run: php artisan zabely:preview-sandbox "$ADMIN_EMAIL" "$ADMIN_PASSWORD"
+      - name: Start Laravel
+        working-directory: backend
+        run: |
+          PHP_CLI_SERVER_WORKERS=6 nohup php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8000/up && break; sleep 1; done
+      - name: Build and serve the site
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+          nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:4173/ && break; sleep 1; done
+          curl -s -o /dev/null -w "storefront_bootstrap via preview: %{http_code}\n" -X POST http://127.0.0.1:4173/rest/v1/rpc/storefront_bootstrap -H 'apikey: x' -H 'content-type: application/json' -d '{}'
+      - name: Open every page
+        working-directory: frontend
+        env:
+          BASE: http://127.0.0.1:4173
+          OUT: ${{ runner.temp }}/site-walk
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node e2e/site-walk.mjs
+      - name: Laravel errors
+        if: always()
+        run: grep -E "ERROR|Exception" backend/storage/logs/laravel.log | cut -c1-300 | sort | uniq -c | sort -rn | head -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-walk
+          path: ${{ runner.temp }}/site-walk
+          retention-days: 1
