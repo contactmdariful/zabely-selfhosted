@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // cPanel → Cron Jobs: `* * * * * cd ~/zabely/backend && php artisan schedule:run >> /dev/null 2>&1`
 Schedule::command('zabely:process-order-sms')->everyMinute()->withoutOverlapping(5);
+Schedule::command('zabely:sync-courier-status')->everyThirtyMinutes()->withoutOverlapping(10);

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Functions\AbandonedCheckout;
 use App\Functions\CheckDuplicateOrder;
 use App\Functions\Courier;
+use App\Functions\CourierWebhook;
 use App\Functions\EdgeFunction;
 use App\Functions\OrderStatusNotification;
 use App\Functions\PlaceOrder;
 use App\Functions\SendSms;
+use App\Functions\SyncCourierStatus;
 use App\Functions\TrackOrder;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -29,6 +31,8 @@ class FunctionsController extends Controller
         'track-order' => TrackOrder::class,
         'check-duplicate-order' => CheckDuplicateOrder::class,
         'courier' => Courier::class,
+        'courier-webhook' => CourierWebhook::class,
+        'sync-courier-status' => SyncCourierStatus::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response

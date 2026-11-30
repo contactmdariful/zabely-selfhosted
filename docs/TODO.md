@@ -15,3 +15,5 @@
 | 11 | place-order after-order effects in `app/Support/Orders/OrderEffects.php`: ~~`notifyCreated`~~ done (4b); still stubs: `warmCourierRating` (check-courier-history), `dispatchOrderPlaced` + `META_SENDER_READY` (meta-capi) | 4 |
 | 12 | `.env` on the host: `TRUST_CLOUDFLARE=true` only if the domain is proxied by Cloudflare | 6 |
 | 13 | cPanel Cron Jobs: one line `* * * * * cd ~/zabely/backend && php artisan schedule:run >> /dev/null 2>&1` (runs process-order-sms and later jobs) | 6 |
+| 14 | Apache/LiteSpeed must pass the `Authorization` header to PHP (Laravel's `public/.htaccess` rule `RewriteCond %{HTTP:Authorization} .` / `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`): admin sign-in and the Steadfast webhook token depend on it. Check after deploy | 6 |
+| 15 | After switch-over: set the Steadfast webhook URL to `https://zabely.com/functions/v1/courier-webhook` (same Auth Token = Steadfast API Secret) | 6 |
