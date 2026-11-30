@@ -37,23 +37,44 @@ final class Rows
     }
 
     /**
-     * UPDATE every row matching $where (column => value). Rows are locked first; hooks run per row.
-     * Returns the number of rows changed.
+     * UPDATE every row matching $where (column => value, or a callback that adds conditions to the query).
+     * Rows are locked first; hooks run per row. Returns the rows matched — like PostgREST's
+     * return=representation, not MySQL's "changed rows", which leaves out rows already holding the values.
+     *
+     * @return list<array> the matched rows after the update
      */
-    public static function update(string $table, array $where, array $input): int
+    public static function update(string $table, array|callable $where, array $input): array
     {
         $changes = self::convert($table, $input);
         $q = DB::table($table);
-        foreach ($where as $c => $v) {
-            $v === null ? $q->whereNull($c) : $q->where($c, $v);
+        if (is_callable($where)) {
+            $where($q);
+        } else {
+            foreach ($where as $c => $v) {
+                $v === null ? $q->whereNull($c) : $q->where($c, $v);
+            }
         }
         $rows = $q->lockForUpdate()->get()->map(fn ($r) => (array) $r)->all();
+        $after = [];
         foreach ($rows as $old) {
-            self::updateOne($table, $old, $changes);
+            $c = $changes;
+            self::updateOne($table, $old, $c);
+            $after[] = array_merge($old, $c);
         }
         WriteHooks::afterWrite($table);
 
-        return count($rows);
+        return $after;
+    }
+
+    /** A stored row as /rest/v1 would return it (JSON numbers, booleans, ISO timestamps, decoded JSON). */
+    public static function json(string $table, array|object $row): array
+    {
+        $out = [];
+        foreach ((array) $row as $col => $v) {
+            $out[$col] = Values::out($table, $col, $v);
+        }
+
+        return $out;
     }
 
     /** One row: updated_at like the Postgres trigger, then hooks around the UPDATE. */

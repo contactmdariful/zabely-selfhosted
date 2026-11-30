@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Functions\AbandonedCheckout;
+use App\Functions\CheckDuplicateOrder;
 use App\Functions\EdgeFunction;
 use App\Functions\OrderStatusNotification;
 use App\Functions\PlaceOrder;
 use App\Functions\SendSms;
+use App\Functions\TrackOrder;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +24,9 @@ class FunctionsController extends Controller
         'place-order' => PlaceOrder::class,
         'order-status-notification' => OrderStatusNotification::class,
         'send-sms' => SendSms::class,
+        'abandoned-checkout' => AbandonedCheckout::class,
+        'track-order' => TrackOrder::class,
+        'check-duplicate-order' => CheckDuplicateOrder::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response
