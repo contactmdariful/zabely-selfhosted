@@ -8,6 +8,8 @@ use App\Functions\CheckDuplicateOrder;
 use App\Functions\Courier;
 use App\Functions\CourierWebhook;
 use App\Functions\EdgeFunction;
+use App\Functions\FbPurchaseEvent;
+use App\Functions\MetaCapiFunction;
 use App\Functions\OrderStatusNotification;
 use App\Functions\PlaceOrder;
 use App\Functions\SendSms;
@@ -35,6 +37,8 @@ class FunctionsController extends Controller
         'courier-webhook' => CourierWebhook::class,
         'sync-courier-status' => SyncCourierStatus::class,
         'check-courier-history' => CheckCourierHistory::class,
+        'meta-capi' => MetaCapiFunction::class,
+        'fb-purchase-event' => FbPurchaseEvent::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response
