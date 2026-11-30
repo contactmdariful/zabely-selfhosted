@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Functions\AbandonedCheckout;
 use App\Functions\CheckDuplicateOrder;
+use App\Functions\Courier;
 use App\Functions\EdgeFunction;
 use App\Functions\OrderStatusNotification;
 use App\Functions\PlaceOrder;
@@ -27,6 +28,7 @@ class FunctionsController extends Controller
         'abandoned-checkout' => AbandonedCheckout::class,
         'track-order' => TrackOrder::class,
         'check-duplicate-order' => CheckDuplicateOrder::class,
+        'courier' => Courier::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response
