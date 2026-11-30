@@ -17,15 +17,15 @@ export const logActivity = async ({ action, entityType, entityId, details }: Log
       .from('team_profiles')
       .select('display_name')
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
     await supabase.from('activity_logs' as any).insert({
       user_id: user.id,
-      user_name: profile?.display_name || user.email || 'Unknown',
       action,
       entity_type: entityType,
       entity_id: entityId || null,
-      details: details || {},
+      // activity_logs has no user_name column: the name travels in details (shown by the Activity Log page)
+      details: { ...(details || {}), user_name: profile?.display_name || user.email || 'Unknown' },
     });
   } catch (error) {
     console.error('Failed to log activity:', error);

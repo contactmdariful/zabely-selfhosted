@@ -86,7 +86,7 @@ const ActivityLog = () => {
                       {format(new Date(log.created_at), 'dd MMM yyyy, hh:mm a')}
                     </TableCell>
                     <TableCell className="font-medium text-sm">
-                      {log.user_name || 'Unknown'}
+                      {log.user_name || (log.details as { user_name?: string } | null)?.user_name || 'Unknown'}
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary" className={ACTION_COLORS[log.action] || ''}>
