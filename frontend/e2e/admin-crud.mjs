@@ -54,7 +54,7 @@ const row = (name) => tab.locator('tr, [data-row], li, .card, div.border').filte
 const confirmDialog = async () => {
   const d = tab.locator('[role="alertdialog"], [role="dialog"]').last();
   await d.waitFor({ timeout: 8000 });
-  await d.locator('button').filter({ hasText: /delete|confirm|yes|remove|continue|apply|update|move/i }).last().click();
+  await d.locator('button').filter({ hasText: /delete|confirm|yes|remove|continue|apply|update|move|ডিলিট|মুছুন|নিশ্চিত|হ্যাঁ|আপডেট|পরিবর্তন|সরান/i }).last().click();
 };
 
 // sign in
@@ -126,9 +126,8 @@ await step('product listed + edit price', async () => {
   const search = tab.getByPlaceholder(/search/i).first();
   if (await search.count()) { await search.fill(prod); await tab.waitForTimeout(1500); }
   if (!(await text()).includes(prod)) throw new Error('new product not in the list');
-  await tab.getByText(prod).first().click();
-  await tab.waitForTimeout(2500);
-  if (!(await tab.locator('#price').count())) await tab.goto(tab.url(), { waitUntil: 'networkidle' });
+  await tab.getByLabel(`Edit ${prod}`).first().click();
+  await tab.locator('#price').waitFor({ timeout: 15000 });
   await tab.fill('#price', '1099');
   await tab.locator('button[type="submit"]').first().click();
   await tab.waitForTimeout(3000);
@@ -139,7 +138,7 @@ await step('product delete', async () => {
   if (await search.count()) { await search.fill(prod); await tab.waitForTimeout(1500); }
   await row(prod).locator('button').last().click();
   await tab.waitForTimeout(500);
-  const del = tab.getByRole('menuitem', { name: /delete/i });
+  const del = tab.getByRole('menuitem', { name: /delete|ডিলিট|মুছুন/i });
   if (await del.count()) await del.first().click();
   await confirmDialog();
   await tab.waitForTimeout(2000);
@@ -160,7 +159,7 @@ const selectFirstOrder = async () => {
 let orderNo = '';
 await step('order status change (Change Status)', async () => {
   orderNo = await selectFirstOrder();
-  await tab.getByRole('button', { name: /Change Status/ }).click();
+  await tab.getByRole('button', { name: /Change Status|স্ট্যাটাস/ }).first().click();
   const d = tab.locator('[role="dialog"], [role="alertdialog"]').last();
   await d.waitFor({ timeout: 8000 });
   await d.locator('button[role="combobox"]').first().click();
@@ -171,7 +170,7 @@ await step('order status change (Change Status)', async () => {
 });
 await step('order → trash', async () => {
   orderNo = await selectFirstOrder();
-  await tab.getByRole('button', { name: /^Delete$/ }).first().click();
+  await tab.getByRole('button', { name: /^(Delete|ডিলিট)$/ }).first().click();
   await confirmDialog();
   await tab.waitForTimeout(3000);
   console.log(`   order #${orderNo}`);
