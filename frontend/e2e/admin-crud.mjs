@@ -67,7 +67,9 @@ await step('category add', async () => {
   if (!(await text()).includes(cat)) throw new Error('new category not in the list');
 });
 await step('category edit', async () => {
+  await go('/admin/categories');
   await row(cat).locator('button').first().click();
+  await tab.locator('#nameEn').waitFor({ timeout: 8000 });
   await tab.fill('#nameEn', cat + ' edited');
   await tab.locator('[role="dialog"] button[type="submit"]').click();
   await tab.waitForTimeout(2000);
@@ -137,51 +139,49 @@ await step('product delete', async () => {
   if ((await text()).includes(prod)) throw new Error('still listed after delete');
 });
 
-// ---- orders: open one, change status, then trash and delete permanently
+// ---- orders: change status, move to trash, delete permanently
+const selectFirstOrder = async () => {
+  await go('/admin/orders');
+  const box = tab.locator('[aria-label^="Select order "]').first();
+  await box.waitFor({ timeout: 15000 });
+  const label = await box.getAttribute('aria-label');
+  await box.click();
+  return label.replace('Select order ', '');
+};
 let orderNo = '';
-await step('order open', async () => {
-  await go('/admin/orders');
-  const first = tab.locator('[aria-label="Select order"]').first();
-  await first.waitFor({ timeout: 10000 });
-  const r = tab.locator('tr').filter({ has: first });
-  orderNo = ((await r.innerText()).match(/#?\b(\d{2,6})\b/) || [])[1] || '';
-  await r.locator('td').nth(2).click();
-  await tab.waitForTimeout(2500);
-});
-await step('order status → confirmed (bulk)', async () => {
-  await go('/admin/orders');
-  await tab.locator('[aria-label="Select order"]').first().check();
-  await tab.getByRole('button', { name: /status/i }).first().click();
+await step('order status change (Change Status)', async () => {
+  orderNo = await selectFirstOrder();
+  await tab.getByRole('button', { name: /Change Status/ }).click();
   const d = tab.locator('[role="dialog"], [role="alertdialog"]').last();
   await d.waitFor({ timeout: 8000 });
-  await d.locator('button[role="combobox"], select').first().click();
-  await tab.getByRole('option', { name: /confirm/i }).first().click();
-  await d.locator('button').filter({ hasText: /update|apply|save|confirm/i }).last().click();
+  await d.locator('button[role="combobox"]').first().click();
+  await tab.getByRole('option').filter({ hasText: /cancel/i }).first().click();
+  await d.locator('button').filter({ hasText: /update|apply|save|confirm|change/i }).last().click();
   await tab.waitForTimeout(3000);
+  console.log(`   order #${orderNo}`);
 });
-await step('order → trash (bulk delete)', async () => {
-  await go('/admin/orders');
-  await tab.locator('[aria-label="Select order"]').first().check();
-  await tab.getByRole('button', { name: /^delete$/i }).first().click();
+await step('order → trash', async () => {
+  orderNo = await selectFirstOrder();
+  await tab.getByRole('button', { name: /^Delete$/ }).first().click();
   await confirmDialog();
-  await tab.waitForTimeout(2500);
+  await tab.waitForTimeout(3000);
+  console.log(`   order #${orderNo}`);
 });
 await step('trash → delete permanently', async () => {
   await go('/admin/orders');
-  await tab.getByText(/^Trash$/).first().click().catch(async () => tab.locator('button,[role=tab]').filter({ hasText: /\(\d+\)/ }).nth(2).click());
-  await tab.waitForTimeout(2000);
-  await tab.locator('[aria-label="Select all"], [aria-label="Select order"]').first().check();
-  await tab.getByRole('button', { name: /delete/i }).last().click();
+  await tab.getByRole('tab', { name: /Trash/ }).click();
+  await tab.waitForTimeout(2500);
+  await tab.locator('[aria-label="Select order"]').first().click();
+  await tab.getByRole('button', { name: /স্থায়ীভাবে মুছুন/ }).click();
   await confirmDialog();
   await tab.waitForTimeout(3000);
 });
 
-// ---- customers
+// ---- customers: move one to trash
 await step('customer delete', async () => {
   await go('/admin/customers');
-  const cb = tab.locator('input[type=checkbox], [role=checkbox]').nth(1);
-  await cb.click();
-  await tab.getByRole('button', { name: /delete/i }).first().click();
+  await tab.locator('tbody tr').first().waitFor({ timeout: 15000 });
+  await tab.locator('tbody tr').first().locator('button').last().click();
   await confirmDialog();
   await tab.waitForTimeout(2500);
 });
