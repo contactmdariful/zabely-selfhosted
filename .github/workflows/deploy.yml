@@ -27,6 +27,10 @@ on:
         description: 'Hide from search engines (test sites)'
         type: boolean
         default: true
+      cloudflare:
+        description: 'The domain is proxied by Cloudflare (orange cloud): take the visitor IP from Cloudflare'
+        type: boolean
+        default: false
       catchup:
         description: 'Switch-over: after the data copy, keep copying orders the old site still takes (3 days)'
         type: boolean
@@ -56,6 +60,7 @@ jobs:
       SANDBOX: ${{ inputs.sandbox && '1' || '0' }}
       NOINDEX: ${{ inputs.noindex && '1' || '0' }}
       CATCHUP: ${{ inputs.catchup && '1' || '0' }}
+      CLOUDFLARE: ${{ inputs.cloudflare && 'true' || 'false' }}
     steps:
       - name: Check inputs
         env:
@@ -193,14 +198,14 @@ jobs:
           rm -f $RUNNER_TEMP/out/env.partial
 
       - name: Install on the server
-        run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT bash ~/zabely-incoming/remote-deploy.sh"
+        run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT CLOUDFLARE=$CLOUDFLARE bash ~/zabely-incoming/remote-deploy.sh"
 
       - name: Smoke test
         env:
           HOST: ${{ secrets.CPANEL_HOST }}
         run: |
           # Ask this server directly, even while the domain's DNS still points elsewhere
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" "$@"; }
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) "$@"; }
           sleep 3
           for p in / /up /sitemap.xml /favicon.ico; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"

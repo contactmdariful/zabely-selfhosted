@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\CloudflareClientIp::class);
         $middleware->alias([
             'staff' => \App\Http\Middleware\EnsureStaff::class,
             'permission' => \App\Http\Middleware\EnsurePermission::class,
