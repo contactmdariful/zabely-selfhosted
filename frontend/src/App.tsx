@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { prefetchPopularStorefrontData } from "@/lib/prefetch";
 import IdleMount from "@/components/common/IdleMount";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { CartProvider } from "@/contexts/CartContext";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -12,7 +12,16 @@ import DynamicFavicon from "@/components/common/DynamicFavicon";
 import ScrollToTop from "@/components/common/ScrollToTop";
 import AppErrorBoundary from "@/components/common/AppErrorBoundary";
 import { useMetaTracking } from "@/hooks/useMetaTracking";
+import { syncClarity } from "@/lib/clarity";
+import { useClarityConfig } from "@/lib/storeSettings";
 const MetaTrackingRoot = () => { useMetaTracking(); return null; };
+const ClarityRoot = () => {
+  const { pathname } = useLocation();
+  const { data: clarity } = useClarityConfig();
+  const id = clarity?.enabled ? clarity.project_id : '';
+  useEffect(() => { void syncClarity(pathname, id); }, [pathname, id]);
+  return null;
+};
 
 // Index is eager-imported for the most common landing route. Browser-captured
 // SEO snapshots are replaced on the first React commit, never hydrated.
@@ -232,6 +241,7 @@ const App = () => (
               <BrowserRouter>
                 <ScrollToTop />
                 <MetaTrackingRoot />
+                <ClarityRoot />
                 <IdlePrefetch />
                 <AppErrorBoundary>
                 <Suspense fallback={<RouteFallback />}>

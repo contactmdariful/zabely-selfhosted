@@ -46,6 +46,8 @@ final class SupabaseImportPlan
         return [
             'team_profiles' => ['designation', 'address', 'emergency_contact', 'notes'],
             'orders' => ['call_status', 'follow_up_at', 'follow_up_note'],
+            'products' => ['offer_ends_at', 'warranty_text', 'warranty_terms', 'faqs'],
+            'product_reviews' => ['is_verified'],
         ];
     }
 

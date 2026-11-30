@@ -34,6 +34,8 @@ const routeLabels: Record<string, { en: string; bn: string }> = {
 const settingsTabLabels: Record<string, { en: string; bn: string }> = {
   'site-info': { en: 'Site Info', bn: 'সাইট তথ্য' },
   'branding': { en: 'Branding', bn: 'ব্র্যান্ডিং' },
+  'clarity': { en: 'Microsoft Clarity', bn: 'মাইক্রোসফট ক্ল্যারিটি' },
+  'purchase-info': { en: 'Delivery & Guarantee', bn: 'ডেলিভারি ও গ্যারান্টি' },
   'theme': { en: 'Theme', bn: 'থিম' },
   'shipping': { en: 'Shipping', bn: 'শিপিং' },
   'sms': { en: 'SMS', bn: 'এসএমএস' },

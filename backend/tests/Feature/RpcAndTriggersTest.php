@@ -187,6 +187,19 @@ class RpcAndTriggersTest extends TestCase
         $this->rpc('confirm_incomplete_order', ['_order_id' => $id], $h)->assertExactJson(['success' => true, 'idempotent' => true]);
     }
 
+    public function test_review_is_verified_only_for_a_delivered_buyer(): void
+    {
+        $delivered = $this->order(['status' => 'delivered', 'customer_phone' => '8801722442364']);
+        DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $delivered, 'product_id' => $this->prod, 'product_name' => 'Rack',
+            'product_price' => 2999, 'quantity' => 1, 'total' => 2999]);
+        $post = fn (array $r) => $this->postJson('/rest/v1/product_reviews', $r + ['product_id' => $this->prod, 'rating' => 5, 'customer_name' => 'A'], $this->anon())->assertStatus(201);
+        $post(['customer_phone' => '01722-442364', 'is_verified' => false]);
+        $post(['customer_phone' => '01999999999', 'is_verified' => true]);
+        $post([]);
+        $v = fn ($phone) => (int) DB::table('product_reviews')->where('customer_phone', $phone)->value('is_verified');
+        $this->assertSame([1, 0, 0], [$v('01722-442364'), $v('01999999999'), (int) DB::table('product_reviews')->whereNull('customer_phone')->value('is_verified')]);
+    }
+
     public function test_follow_up_call_keeps_the_order_pending(): void
     {
         $id = $this->order();

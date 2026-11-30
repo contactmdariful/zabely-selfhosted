@@ -546,6 +546,10 @@ h1, h2, h3, h4, h5, h6 {
 .product-sticky-bar {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* Chat and back-to-top sit above the product page's order bar instead of on it (phones). */
+@media (max-width: 767px) {
+  body:has(.product-sticky-bar) [data-floating] { bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px)); }
+}
 body:has([role="dialog"][data-state="open"]) .product-sticky-bar,
 body:has([data-cart-panel][data-state="open"]) .product-sticky-bar {
   display: none;

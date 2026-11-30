@@ -72,6 +72,16 @@ const ProductTabs = ({ description, descriptionHtml, sku, specifications = [] }:
     },
   ].filter(item => item.show);
 
+  // Only the description: no tab or fold to click through, just the content.
+  if (items.length === 1) {
+    return (
+      <section aria-labelledby="product-description-title">
+        <h2 id="product-description-title" className="mb-3 border-b pb-2 font-bangla text-xl font-bold text-foreground md:text-2xl">পণ্যের বিবরণ</h2>
+        <div className="text-muted-foreground">{items[0].content}</div>
+      </section>
+    );
+  }
+
   if (isMobile) {
     return (
       <Accordion type="single" collapsible defaultValue="description" className="w-full">

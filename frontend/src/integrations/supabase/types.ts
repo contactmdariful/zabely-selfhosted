@@ -1818,6 +1818,7 @@ export type Database = {
       }
       product_reviews: {
         Row: {
+          is_verified: boolean
           comment: string | null
           created_at: string
           customer_name: string
@@ -1830,6 +1831,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          is_verified?: boolean
           comment?: string | null
           created_at?: string
           customer_name: string
@@ -1842,6 +1844,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          is_verified?: boolean
           comment?: string | null
           created_at?: string
           customer_name?: string
@@ -1955,6 +1958,10 @@ export type Database = {
       }
       products: {
         Row: {
+          faqs: Json | null
+          offer_ends_at: string | null
+          warranty_terms: string | null
+          warranty_text: string | null
           brand_id: string | null
           compare_price: number | null
           cost_price: number | null
@@ -1974,6 +1981,10 @@ export type Database = {
           video_url: string | null
         }
         Insert: {
+          faqs?: Json | null
+          offer_ends_at?: string | null
+          warranty_terms?: string | null
+          warranty_text?: string | null
           brand_id?: string | null
           compare_price?: number | null
           cost_price?: number | null
@@ -1993,6 +2004,10 @@ export type Database = {
           video_url?: string | null
         }
         Update: {
+          faqs?: Json | null
+          offer_ends_at?: string | null
+          warranty_terms?: string | null
+          warranty_text?: string | null
           brand_id?: string | null
           compare_price?: number | null
           cost_price?: number | null

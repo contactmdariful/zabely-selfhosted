@@ -75,6 +75,16 @@ final class OrderTriggers
             DB::table('site_settings')->upsert([['id' => (string) Str::uuid(), 'key' => 'payment_gateway_public', 'value' => $public,
                 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')]], ['key'], ['value', 'updated_at']);
         };
+        // A review is from a verified buyer when its phone has a delivered order containing the product.
+        WriteHooks::on('product_reviews', 'beforeInsert', function (array &$row) {
+            $row['is_verified'] = self::isVerifiedBuyer((string) ($row['customer_phone'] ?? ''), (string) ($row['product_id'] ?? ''));
+        });
+        WriteHooks::on('product_reviews', 'beforeUpdate', function (array &$old, array &$changes) {
+            if (array_key_exists('customer_phone', $changes) || array_key_exists('product_id', $changes) || array_key_exists('is_verified', $changes)) {
+                $changes['is_verified'] = self::isVerifiedBuyer((string) ($changes['customer_phone'] ?? $old['customer_phone'] ?? ''),
+                    (string) ($changes['product_id'] ?? $old['product_id'] ?? ''));
+            }
+        });
         WriteHooks::on('site_settings', 'afterInsert', $syncGateway);
         WriteHooks::on('site_settings', 'afterUpdate', function (array &$old, array &$changes) use ($syncGateway) {
             $row = array_merge($old, $changes);
@@ -150,5 +160,20 @@ final class OrderTriggers
             'source' => $source, 'actor_id' => $actor, 'details' => $details === null ? null : json_encode($details),
             'created_at' => now('UTC')->format('Y-m-d H:i:s.u'),
         ]);
+    }
+
+    /** Same 11-digit local number (01XXXXXXXXX) on a delivered / partly delivered order of this product. */
+    public static function isVerifiedBuyer(string $phone, string $productId): bool
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $local = strlen($digits) >= 10 ? '0'.substr($digits, -10) : '';
+        if ($local === '' || $productId === '') {
+            return false;
+        }
+
+        return DB::table('orders as o')->join('order_items as oi', 'oi.order_id', '=', 'o.id')
+            ->where('oi.product_id', $productId)->whereIn('o.status', ['delivered', 'partial_delivered'])->where('o.is_deleted', false)
+            ->where(fn ($q) => $q->where('o.customer_phone', 'like', '%'.substr($local, 1)))
+            ->exists();
     }
 }

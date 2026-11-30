@@ -15,7 +15,7 @@ import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
 import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
-import FreeDeliveryBenefit from '@/components/product/FreeDeliveryBenefit';
+import { AssuranceList, OfferBlock, PurchaseDetailsSection, splitProductName } from '@/components/product/PurchasePanel';
 import SEOHead from '@/components/common/SEOHead';
 import BreadcrumbSchema, { BreadcrumbItem } from '@/components/common/BreadcrumbSchema';
 import { getPublicOrigin } from '@/lib/utils';
@@ -23,7 +23,6 @@ import TrustSignals from '@/components/common/TrustSignals';
 import DeliveryChargeNote from '@/components/common/DeliveryChargeNote';
 import LazyMount from '@/components/common/LazyMount';
 import { productOffers } from '@/lib/productOffers';
-import { hasPublishedReviews } from '@/lib/productDescription';
 
 import { toast } from 'sonner';
 import { trackMetaEvent } from '@/lib/metaPixel';
@@ -63,12 +62,13 @@ const ProductDetail = () => {
   const [duplicatePrompt, setDuplicatePrompt] = useState<{ existingQty: number; mode: 'cart' | 'buy' } | null>(null);
 
   const name = product?.name_en || '';
+  const titleParts = splitProductName(name);
   const description = product?.description_en || '';
   const productImages = product?.images || [];
   const productCategories = product?.categories || [];
   const categoryIds = productCategories.map(c => c.id);
   
-  const offers = productOffers(product?.price ?? 0, product?.compare_price, product?.free_shipping);
+  const offers = productOffers(product?.price ?? 0, product?.compare_price, product?.free_shipping, product?.offer_ends_at);
   const hasDiscount = offers.savings > 0;
   const discountPercent = offers.discountPercent;
 
@@ -295,44 +295,27 @@ const ProductDetail = () => {
 
           <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:space-y-6">
             <div className="space-y-3 lg:space-y-6">
-            {/* Title & Rating */}
+            {/* One name: Bangla title, the English part as a small subtitle */}
             <div>
-              <h1 className="text-xl md:text-3xl font-bold tracking-normal leading-snug text-foreground break-words">{name}</h1>
-              
-              <div className="flex items-center gap-3 mt-2 flex-wrap">
-                {ratingData && ratingData.reviewCount > 0 && (
-                  <div className="flex items-center gap-1.5">
+              <h1 className="font-bangla text-xl font-bold leading-snug tracking-normal text-foreground break-words md:text-3xl">{titleParts.main}</h1>
+              {titleParts.sub && <p className="mt-1 text-sm text-muted-foreground md:text-base">{titleParts.sub}</p>}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {ratingData && ratingData.reviewCount > 0 ? (
+                  <a href="#reviews" className="flex items-center gap-1.5">
                     <StarRating rating={ratingData.averageRating} size="sm" />
                     <span className="text-sm text-muted-foreground">({ratingData.reviewCount})</span>
-                  </div>
-                )}
-                {product.sku && (
-                  <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">SKU: {product.sku}</span>
-                )}
+                  </a>
+                ) : null}
                 {totalStock > 0 ? (
-                  <span className="text-xs font-semibold text-foreground bg-primary/10 px-2.5 py-1 rounded-full">In Stock</span>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bangla text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">স্টকে আছে</span>
                 ) : (
-                  <span className="text-xs font-semibold text-destructive bg-destructive/10 px-2.5 py-1 rounded-full">Out of Stock</span>
+                  <span className="rounded-full bg-destructive/10 px-2.5 py-1 font-bangla text-xs font-semibold text-destructive">স্টকে নেই</span>
                 )}
               </div>
             </div>
 
-            {/* Price Block */}
-            <div className="flex items-baseline gap-x-3 gap-y-1 flex-wrap border-b border-border pb-4">
-              <span className="text-3xl font-extrabold text-primary">
-                {t('common.taka')}{product.price}
-              </span>
-              {hasDiscount && (
-                <>
-                  <span className="text-lg text-muted-foreground line-through">
-                    {t('common.taka')}{product.compare_price}
-                  </span>
-                  <span className="font-bangla text-sm font-semibold text-delivery">
-                    সাশ্রয় ৳{offers.savings.toLocaleString('en-BD')}
-                  </span>
-                </>
-              )}
-            </div>
+            <OfferBlock price={product.price} comparePrice={product.compare_price} discountPercent={offers.discountPercent}
+              savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null} />
 
             {product.short_description && (
               <p className="font-bangla whitespace-pre-line text-base leading-[1.8] text-foreground md:text-[17px]">
@@ -413,28 +396,28 @@ const ProductDetail = () => {
               </div>
             )}
 
-            {offers.freeShipping && <FreeDeliveryBenefit />}
+            <AssuranceList freeShipping={offers.freeShipping} warrantyText={product.warranty_text} />
 
-            {/* Primary purchase action and secondary cart action */}
-            <div className="hidden md:grid grid-cols-2 gap-3">
+            {/* One clear action; the cart is secondary */}
+            <div className="hidden md:grid grid-cols-[1fr_auto] gap-3">
               <Button
                 size="lg"
-                variant="outline"
-                className="h-12 text-sm font-bold rounded-lg"
-                disabled={!canBuy || isAdding}
-                onClick={handleAddToCart}
-              >
-                {isAdding ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <ShoppingCart className="h-4 w-4 mr-2" />}
-                ADD TO CART
-              </Button>
-              <Button
-                size="lg"
-                className="h-12 text-sm font-bold rounded-lg"
+                className="h-14 rounded-lg font-bangla text-lg font-bold"
                 disabled={!canBuy || isAdding}
                 onClick={handleBuyNow}
               >
-                {isAdding ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-                BUY NOW
+                {isAdding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
+                এখনই অর্ডার করুন
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-14 rounded-lg font-bangla text-sm font-semibold"
+                disabled={!canBuy || isAdding}
+                onClick={handleAddToCart}
+              >
+                <ShoppingCart className="mr-2 h-4 w-4" />
+                কার্টে রাখুন
               </Button>
               {footerSettings?.contact_phone && (
                 <p className="col-span-2 flex items-center justify-center gap-1.5 font-bangla text-sm text-muted-foreground">
@@ -463,11 +446,14 @@ const ProductDetail = () => {
           </div>
         </Suspense>
 
-        {hasPublishedReviews(ratingData?.reviewCount) && <LazyMount minHeight={200} rootMargin="600px">
+        <PurchaseDetailsSection freeShipping={offers.freeShipping} warrantyText={product.warranty_text}
+          warrantyTerms={product.warranty_terms} faqs={product.faqs} />
+
+        <LazyMount minHeight={200} rootMargin="600px">
           <Suspense fallback={<Skeleton className="h-32 w-full mt-6" />}>
             <ProductReviews productId={product.id} />
           </Suspense>
-        </LazyMount>}
+        </LazyMount>
 
         {primaryCategory && (
           <LazyMount minHeight={280} rootMargin="600px">
@@ -481,6 +467,7 @@ const ProductDetail = () => {
       <MobileCTA
         price={product.price}
         comparePrice={product.compare_price}
+        savings={offers.savings}
         freeShipping={!!product.free_shipping}
         onBuyNow={handleBuyNow}
         onAddToCart={handleAddToCart}

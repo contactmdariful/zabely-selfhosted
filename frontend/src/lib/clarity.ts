@@ -1,0 +1,53 @@
+import { canTrack, onConsentChange } from './consent';
+import { productionUrl } from './metaPolicy';
+
+/**
+ * Microsoft Clarity (visitor recordings, heatmaps, live traffic) for the storefront only.
+ * - Never on /admin (customer data is shown there): stopped the moment an admin page opens.
+ * - Follows the site's "Analytics" permission (and Global Privacy Control), like the other trackers.
+ * - Form fields are masked by Clarity's default masking.
+ * - The project id and on/off switch come from Admin → Marketing → Microsoft Clarity (site setting clarity_config).
+ */
+
+type ClarityFn = ((...args: unknown[]) => void) & { q?: unknown[][] };
+declare global { interface Window { clarity?: ClarityFn } }
+
+let loaded = false;
+let watching = false;
+const isAdmin = (path: string) => /^\/admin(?:\/|$)/.test(path);
+
+function load(id: string) {
+  const c = ((...args: unknown[]) => { (c.q = c.q || []).push(args); }) as ClarityFn;
+  window.clarity = window.clarity || c;
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = `https://www.clarity.ms/tag/${encodeURIComponent(id)}`;
+  document.head.appendChild(s);
+  loaded = true;
+}
+
+let currentId = '';
+
+/** Call on every route change and whenever the saved setting changes. An empty id turns it off. */
+export async function syncClarity(pathname: string, projectId: string) {
+  currentId = /^[a-z0-9]{6,20}$/i.test(projectId.trim()) ? projectId.trim() : '';
+  if (!currentId) {
+    if (loaded) window.clarity?.('stop');
+    return;
+  }
+  if (isAdmin(pathname)) {
+    if (loaded) window.clarity?.('stop');
+    return;
+  }
+  if (!productionUrl(window.location.href) || !(await canTrack('analytics'))) {
+    if (loaded) window.clarity?.('consent', false);
+    return;
+  }
+  if (!loaded) load(currentId);
+  else window.clarity?.('start');
+  window.clarity?.('consent');
+  if (!watching) {
+    watching = true;
+    onConsentChange(() => { void syncClarity(window.location.pathname, currentId); });
+  }
+}
