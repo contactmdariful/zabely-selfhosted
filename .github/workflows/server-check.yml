@@ -35,7 +35,8 @@ jobs:
             echo "added BEGIN/END lines"
           fi
           printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          if [ -n "$PASS" ]; then ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy && echo "passphrase ok"; fi
+          if ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1; then echo "key has no passphrase"
+          elif [ -n "$PASS" ]; then ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy && echo "passphrase ok"; fi
           ssh-keygen -y -f ~/.ssh/deploy >/dev/null && echo "key ok"
       - name: Reach the server
         run: |
