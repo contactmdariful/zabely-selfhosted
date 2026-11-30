@@ -1,0 +1,57 @@
+name: Server check (read-only)
+
+# Connects to the cPanel server over SSH and reports what the deploy needs. Changes nothing on the server.
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ secrets.CPANEL_HOST }}
+      USER_: ${{ secrets.CPANEL_USER }}
+      PORT: ${{ secrets.CPANEL_SSH_PORT }}
+      KEY: ${{ secrets.CPANEL_SSH_KEY }}
+      PASS: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+      DB_DATABASE: ${{ secrets.DB_DATABASE }}
+      DB_USERNAME: ${{ secrets.DB_USERNAME }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    steps:
+      - name: Which secrets are set
+        run: |
+          for n in HOST USER_ PORT KEY PASS DB_DATABASE DB_USERNAME DB_PASSWORD; do
+            if [ -n "${!n}" ]; then echo "SET     $n"; else echo "MISSING $n"; fi
+          done
+          echo "key first line: $(printf '%s\n' "$KEY" | head -1 | cut -c1-40)"
+          echo "key lines: $(printf '%s\n' "$KEY" | wc -l)"
+      - name: Prepare key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          if [ -n "$PASS" ]; then ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy && echo "passphrase ok"; fi
+          ssh-keygen -y -f ~/.ssh/deploy >/dev/null && echo "key ok"
+      - name: Reach the server
+        run: |
+          P=${PORT:-22}
+          echo "TCP check on port $P:"; timeout 10 bash -c "</dev/tcp/$HOST/$P" && echo open || echo "CLOSED or filtered"
+          for p in 22 2222 21098 2200; do timeout 5 bash -c "</dev/tcp/$HOST/$p" 2>/dev/null && echo "port $p open"; done; true
+      - name: Server facts
+        run: |
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o BatchMode=yes $USER_@$HOST"
+          $S 'bash -s' <<'SH'
+          echo "== whoami: $(whoami)  home: $HOME"
+          echo "== php on PATH: $(command -v php) $(php -r 'echo PHP_VERSION;' 2>/dev/null)"
+          for b in /opt/cpanel/ea-php8*/root/usr/bin/php /usr/local/bin/ea-php8* /opt/alt/php8*/usr/bin/php; do [ -x "$b" ] && echo "   $b -> $($b -r 'echo PHP_VERSION;' 2>/dev/null)"; done
+          echo "== php extensions (PATH php):"; php -m 2>/dev/null | tr '\n' ' '; echo
+          echo "== composer: $(command -v composer || echo none)  git: $(command -v git || echo none)  unzip: $(command -v unzip || echo none)  node: $(command -v node || echo none)"
+          echo "== disk:"; quota -s 2>/dev/null | tail -2; du -sh "$HOME" 2>/dev/null
+          echo "== domains:"; uapi --output=jsonpretty DomainInfo domains_data 2>/dev/null | grep -E '"(domain|documentroot|type)"' | sed 's/^ *//' | paste - - - 2>/dev/null | head -30
+          echo "== crontab lines: $(crontab -l 2>/dev/null | grep -vc '^#')"
+          echo "== mysql client: $(command -v mysql || echo none)"
+          SH
+      - name: Database login
+        run: |
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o ConnectTimeout=15 -o BatchMode=yes $USER_@$HOST"
+          printf '[client]\nuser=%s\npassword="%s"\ndatabase=%s\n' "$DB_USERNAME" "$DB_PASSWORD" "$DB_DATABASE" \
+            | $S 'umask 077; f=$(mktemp); cat > "$f"; mysql --defaults-extra-file="$f" -N -e "select concat(\"db ok, server \", version(), \", tables: \", (select count(*) from information_schema.tables where table_schema=database()))"; r=$?; rm -f "$f"; exit $r'
