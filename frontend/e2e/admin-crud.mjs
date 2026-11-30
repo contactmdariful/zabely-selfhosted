@@ -34,7 +34,16 @@ async function step(name, fn) {
   writes = [];
   const before = problems.length;
   let result = 'ok';
-  try { await fn(); } catch (e) { result = 'FAIL ' + String(e.message).split('\n')[0].slice(0, 160); }
+  try { await fn(); } catch (e) {
+    result = 'FAIL ' + String(e.message).split('\n')[0].slice(0, 160);
+    const seen = await tab.evaluate(() => ({
+      url: location.pathname + location.search,
+      labels: [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).filter((x, i, a) => a.indexOf(x) === i).slice(0, 40),
+      buttons: [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).filter((t) => t && t.length < 40).filter((x, i, a) => a.indexOf(x) === i).slice(0, 50),
+      dialogs: document.querySelectorAll('[role=dialog],[role=alertdialog]').length,
+    })).catch(() => null);
+    console.log('   SEEN ' + JSON.stringify(seen));
+  }
   await tab.waitForTimeout(1500);
   for (const t of await toasts()) problems.push(`TOAST [${name}] ${t.slice(0, 200)}`);
   console.log(`STEP ${++n} ${name}: ${result} | writes: ${writes.join(', ') || '-'}${problems.length > before ? ' | NEW PROBLEMS: ' + problems.slice(before).join(' || ') : ''}`);

@@ -28,11 +28,20 @@ class SmsTest extends TestCase
         $this->setting('sms_config', ['api_key' => 'KEY', 'sender_id' => 'SID', 'is_enabled' => true, 'language' => 'bn',
             'notify_on' => ['pending', 'confirmed', 'shipped']]);
         $this->setting('admin_notification_config', ['is_enabled' => true, 'phones' => ['01811111111', '8801811111111', ' ', '01922222222']]);
-        Http::fake(['bulksmsbd.net/*' => fn () => Http::response($this->smsReply)]);
+        Http::fake(['bulksmsbd.net/*' => function () {
+            if ($this->failConnects > 0) {
+                $this->failConnects--;
+                throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: Connection timed out after 8001 milliseconds');
+            }
+
+            return Http::response($this->smsReply);
+        }]);
     }
 
     /** What the fake BulkSMSBD answers (a second Http::fake() would not replace the first stub). */
     private array $smsReply = ['response_code' => 202, 'success_message' => 'ok'];
+
+    private int $failConnects = 0;
 
     private function setting(string $key, array $value): void
     {
@@ -212,5 +221,19 @@ class SmsTest extends TestCase
         $this->setting('sms_config', ['is_enabled' => false]);
         $this->postJson('/functions/v1/send-sms', ['phone' => '01712345678', 'message' => 'Hi'], $h)
             ->assertStatus(400)->assertJson(['error' => 'SMS notifications are disabled']);
+    }
+
+    public function test_sms_retries_only_when_the_provider_did_not_accept_the_connection(): void
+    {
+        $this->failConnects = 2; // two refused connections, then it goes through
+        $r = \App\Support\Sms\BulkSmsBd::send('8801811111111', 'hi', 'KEY', 'SID');
+        $this->assertTrue($r['success']);
+        Http::assertSentCount(1);
+
+        $this->failConnects = 5; // never connects: gives up after 3 tries, reports the failure
+        $r = \App\Support\Sms\BulkSmsBd::send('8801811111111', 'hi', 'KEY', 'SID');
+        $this->assertFalse($r['success']);
+        $this->assertStringContainsString('Connection timed out', $r['error']);
+        $this->assertSame(2, $this->failConnects);
     }
 }

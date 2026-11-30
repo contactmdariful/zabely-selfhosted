@@ -42,6 +42,8 @@ jobs:
           php-version: '8.3'
           extensions: pdo_mysql, pdo_pgsql, bcmath, mbstring, intl, zip, gd
           coverage: none
+      - name: Syntax check of every PHP file
+        run: find app routes config database tools tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Prepare app
