@@ -34,3 +34,6 @@ Route::prefix('storage/v1')->group(function () {
 
 Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], 'functions/v1/{name}/{subpath?}', [FunctionsController::class, 'handle'])
     ->where('name', '[a-z0-9-]+')->where('subpath', '.*');
+
+// robots.txt names https://zabely.com/sitemap.xml.
+Route::get('sitemap.xml', fn () => response(\App\Functions\GenerateSitemap::xml(), 200, ['Content-Type' => 'application/xml', 'Cache-Control' => 'public, max-age=3600']));
