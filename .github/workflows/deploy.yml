@@ -27,6 +27,10 @@ on:
         description: 'Hide from search engines (test sites)'
         type: boolean
         default: true
+      catchup:
+        description: 'Switch-over: after the data copy, keep copying orders the old site still takes (3 days)'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-${{ inputs.domain }}
@@ -51,6 +55,7 @@ jobs:
       IMPORT: ${{ inputs.import_data && '1' || '0' }}
       SANDBOX: ${{ inputs.sandbox && '1' || '0' }}
       NOINDEX: ${{ inputs.noindex && '1' || '0' }}
+      CATCHUP: ${{ inputs.catchup && '1' || '0' }}
     steps:
       - name: Check inputs
         env:
@@ -63,7 +68,12 @@ jobs:
           if [ "$IMPORT" = 1 ] && [ "$SANDBOX" = 0 ] && [ "$DOMAIN" != "zabely.com" ]; then
             echo "A copy without sandbox would send real SMS/courier/Meta events from $DOMAIN. Refusing."; exit 1
           fi
+          if [ "$CATCHUP" = 1 ] && [ "$IMPORT" = 0 ]; then echo "catchup needs import_data (it starts from the copy time)"; exit 1; fi
+          if [ "$DOMAIN" = "zabely.com" ] && { [ "$SANDBOX" = 1 ] || [ "$NOINDEX" = 1 ]; }; then
+            echo "zabely.com is the real shop: run with sandbox and noindex turned off"; exit 1
+          fi
           echo "RELEASE=$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}" >> $GITHUB_ENV
+          echo "COPY_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
 
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -110,7 +120,9 @@ jobs:
         run: |
           cp .env.example .env && php artisan key:generate
           php artisan migrate --force
-          php artisan zabely:import-supabase --force --site-url=$SITE_URL
+          # Switch-over: leave room so this site's new order numbers never meet the old site's
+          GAP=0; [ "$CATCHUP" = 1 ] && GAP=50
+          php artisan zabely:import-supabase --force --site-url=$SITE_URL --order-number-gap=$GAP
           php artisan zabely:verify-import --site-url=$SITE_URL
           php artisan zabely:import-storage
           if [ "$SANDBOX" = 1 ]; then php artisan zabely:preview-sandbox; fi
@@ -156,6 +168,8 @@ jobs:
           DB_DATABASE: ${{ secrets.DB_DATABASE }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
@@ -164,7 +178,8 @@ jobs:
           ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
           # single quotes = literal in Laravel's .env (no ${} expansion); the rare value with a ' gets double quotes
           q() { case "$1" in *"'"*) printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g')";; *) printf "'%s'" "$1";; esac; }
-          { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; } > $RUNNER_TEMP/out/env.partial
+          { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; echo "SUPABASE_DB_URL=$(q "$SUPABASE_DB_URL")"; echo "SUPABASE_URL=$(q "$SUPABASE_URL")"
+            [ "$CATCHUP" = 1 ] && echo "CATCHUP_SINCE=$COPY_AT"; true; } > $RUNNER_TEMP/out/env.partial
           cp deploy/remote-deploy.sh deploy/web/index.php $RUNNER_TEMP/out/
           cp deploy/web/.htaccess $RUNNER_TEMP/out/htaccess
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST" >> $GITHUB_ENV

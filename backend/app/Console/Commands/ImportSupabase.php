@@ -24,7 +24,8 @@ class ImportSupabase extends Command
         {--supabase-url= : Supabase project URL whose file links are rewritten (default SUPABASE_URL)}
         {--only=* : Import only these tables (users = auth users)}
         {--chunk=500 : Rows per insert}
-        {--force : Do not ask before emptying MySQL tables}';
+        {--force : Do not ask before emptying MySQL tables}
+        {--order-number-gap=0 : Start new order numbers this many after the highest copied one (switch-over: the old site may still take a few)}';
 
     protected $description = 'Copy all data (users, catalog, orders, customers, settings…) from Supabase into MySQL';
 
@@ -165,7 +166,8 @@ class ImportSupabase extends Command
     {
         $max = (int) $target->table('orders')->whereRaw("order_number REGEXP '^[0-9]+$'")
             ->max(DB::raw('CAST(order_number AS UNSIGNED)'));
-        $target->table('sequences')->upsert([['name' => 'order_number', 'value' => $max]], ['name'], ['value']);
-        $this->line("  order_number sequence      continues after $max");
+        $gap = max(0, (int) $this->option('order-number-gap'));
+        $target->table('sequences')->upsert([['name' => 'order_number', 'value' => $max + $gap]], ['name'], ['value']);
+        $this->line('  order_number sequence      continues after '.($max + $gap).($gap ? " (highest copied $max + gap $gap)" : ''));
     }
 }

@@ -8,7 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// cPanel → Cron Jobs: `* * * * * cd ~/zabely/backend && php artisan schedule:run >> /dev/null 2>&1`
+// cPanel cron (installed by deploy/remote-deploy.sh): `* * * * * cd ~/zabely-app/current && php artisan schedule:run`
 Schedule::command('zabely:process-order-sms')->everyMinute()->withoutOverlapping(5);
 Schedule::command('zabely:sync-courier-status')->everyThirtyMinutes()->withoutOverlapping(10);
 Schedule::command('zabely:low-stock-alert')->everyMinute()->withoutOverlapping(5);
+Schedule::command('zabely:send-meta-events')->everyMinute()->withoutOverlapping(3);
+Schedule::command('zabely:catch-up-orders')->everyFiveMinutes()->withoutOverlapping(10)
+    ->when(fn () => ($s = config('services.catchup_since')) && now()->lt(\Illuminate\Support\Carbon::parse($s)->addDays(3)));

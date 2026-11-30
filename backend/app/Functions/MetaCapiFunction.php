@@ -22,7 +22,10 @@ final class MetaCapiFunction extends EdgeFunction
         if (($body['event_name'] ?? null) === 'OrderPlaced' && ! empty($body['order_dispatch_signature'])) {
             return $this->json(['error' => 'Invalid internal dispatch'], 403);
         }
-        [$status, $out] = MetaCapi::send($body, $this->clientIp($request), $request->userAgent());
+        // On the shared host browser events are queued (no PHP worker waits on Facebook); see MetaCapi::queue
+        [$status, $out] = config('services.meta_capi_queue')
+            ? MetaCapi::queue($body, $this->clientIp($request), $request->userAgent())
+            : MetaCapi::send($body, $this->clientIp($request), $request->userAgent());
 
         return $this->json($out, $status);
     }

@@ -1,0 +1,46 @@
+name: Check outside services from the server
+
+# Runs `php artisan zabely:check-services` on the cPanel server: SMS balance (+ one test SMS to the
+# owner's phone), Steadfast balance + one parcel status, fraud check, and a Meta CAPI event that
+# only appears under Events Manager → Test events. Uses the live settings, changes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      sms_to:
+        description: 'Owner phone for one test SMS (empty = no SMS)'
+        default: ''
+      phone:
+        description: 'Phone for the fraud check (empty = skip)'
+        default: ''
+      meta_test_code:
+        description: 'Meta test event code (empty = skip)'
+        default: ''
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run on the server
+        env:
+          KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          PASS: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          SMS_TO: ${{ inputs.sms_to }}
+          PHONE: ${{ inputs.phone }}
+          CODE: ${{ inputs.meta_test_code }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+          printf '%s\n' "$K" | grep -q -- '-----BEGIN' || K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
+          printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
+          clean() { printf '%s' "$1" | tr -cd 'A-Za-z0-9+'; }
+          ARGS=""
+          [ -n "$SMS_TO" ] && ARGS="$ARGS --sms-to=$(clean "$SMS_TO")"
+          [ -n "$PHONE" ] && ARGS="$ARGS --phone=$(clean "$PHONE")"
+          [ -n "$CODE" ] && ARGS="$ARGS --meta-test-code=$(clean "$CODE")"
+          ssh -i ~/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes $USER_@$HOST \
+            "cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:check-services $ARGS"
