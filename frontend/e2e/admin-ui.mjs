@@ -58,27 +58,34 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
 
   // every group and every sub-menu link
   const nav = tab.locator('nav[aria-label="Admin menu"]').first();
-  const groups = await nav.locator(':scope > div > button').allInnerTexts();
-  console.log('groups:', groups.map((g) => g.replace(/\s+/g, ' ').trim()).join(' | '));
-  for (const g of groups) {
-    const label = g.split('\n')[0].trim();
-    const btn = nav.locator(':scope > div > button', { hasText: label }).first();
-    if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
-    const links = nav.locator(':scope > div', { has: btn }).locator('ul a');
-    const items = await links.evaluateAll((as) => as.map((a) => ({ text: a.innerText.trim(), href: a.getAttribute('href'), ext: a.target === '_blank' })));
+  const blocks = nav.locator(':scope > div');
+  const count = await blocks.count();
+  let checked = 0;
+  for (let gi = 0; gi < count; gi++) {
+    const block = blocks.nth(gi);
+    const btn = block.locator(':scope > button');
+    if (!(await btn.count())) continue; // Dashboard is a plain link
+    const label = (await btn.innerText()).split('\n')[0].trim();
+    if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await tab.waitForTimeout(200); }
+    const items = await block.locator('ul a').evaluateAll((as) => as.map((a) => ({ text: a.innerText.trim(), href: a.getAttribute('href'), ext: a.target === '_blank' })));
     for (const it of items) {
       if (it.ext) continue;
-      await nav.locator(`ul a[href="${it.href}"]`).first().click();
+      const b2 = nav.locator(':scope > div').nth(gi);
+      if ((await b2.locator(':scope > button').getAttribute('aria-expanded')) !== 'true') await b2.locator(':scope > button').click();
+      await b2.locator(`ul a[href="${it.href}"]`).first().click();
       await settle(tab);
+      checked++;
       const now = await tab.evaluate(() => location.pathname);
       const wantPath = it.href.split('?')[0];
       const active = await nav.locator('ul a[aria-current="page"]').allInnerTexts();
-      const ok = now === wantPath;
-      console.log(`${ok ? 'OK ' : 'BAD'} ${label} › ${it.text} -> ${now} | active: ${active.join(',') || '-'} | overflow ${await overflow(tab)}`);
-      if (!ok) problems.push(`[desktop] ${label} › ${it.text} landed on ${now}, wanted ${wantPath}`);
-      if (/Couriers|SMS Logs|Incomplete|Follow-up|Trash|Inventory Alerts/.test(it.text)) await shot(tab, `desktop-${label}-${it.text}`.replace(/[^a-z0-9-]+/gi, '_'));
+      const ok = now === wantPath && active.length === 1;
+      console.log(`${ok ? 'OK ' : 'BAD'} ${label} > ${it.text} -> ${now} | active: ${active.join(',') || '-'} | overflow ${await overflow(tab)}`);
+      if (!ok) problems.push(`[desktop] ${label} > ${it.text} landed on ${now} (active: ${active.join(',') || 'none'}), wanted ${wantPath}`);
+      if (/Couriers|SMS Logs|Incomplete|Follow-up|Inventory Alerts|All Orders|All Products/.test(it.text)) await shot(tab, `desktop-${label}-${it.text}`.replace(/[^a-z0-9-]+/gi, '_'));
     }
   }
+  console.log('sub-menu links checked:', checked);
+  if (checked < 40) problems.push(`[desktop] only ${checked} sub-menu links checked`);
   // orders queue applied from the sidebar
   await tab.goto(BASE + '/admin/orders?stage=to_pack', { waitUntil: 'networkidle' });
   await tab.waitForTimeout(1500);

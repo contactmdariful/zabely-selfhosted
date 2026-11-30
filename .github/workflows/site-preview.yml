@@ -110,6 +110,14 @@ jobs:
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add -A && git commit -q -m "Storefront screenshots from site preview run ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-shots
+      - name: Admin screenshots to the admin-shots branch (private repo; delete the branch after review)
+        if: always() && inputs.script == 'admin-ui.mjs'
+        run: |
+          cd "$RUNNER_TEMP/site-walk/shots"
+          git init -q && git checkout -q -b admin-shots
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "Admin screenshots from site preview run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" admin-shots
       - name: Laravel errors
         if: always()
         run: grep -E "ERROR|Exception" backend/storage/logs/laravel.log | cut -c1-300 | sort | uniq -c | sort -rn | head -40 || true
