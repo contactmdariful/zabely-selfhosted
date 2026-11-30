@@ -64,7 +64,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     key: 'customers', title: 'Customers', icon: Users,
     items: [
       { title: 'All Customers', url: '/admin/customers' },
-      { title: 'Blocked List', url: '/admin/settings?tab=blocked-entries', perm: 'settings.view' },
       { title: 'Trash', url: '/admin/customers?tab=trash' },
     ],
   },

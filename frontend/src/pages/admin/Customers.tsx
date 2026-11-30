@@ -45,15 +45,15 @@ const Customers = () => {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [deleteCustomerId, setDeleteCustomerId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('active');
-  // Sidebar sub-menus open a tab with ?tab=trash (or active); the param is cleared once applied.
+  // ?tab=trash opens the Trash tab (sidebar sub-menu) and follows the tab, so the sidebar shows it.
   const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab') === 'trash' ? 'trash' : 'active';
+  const [activeTab, setActiveTab] = useState<string>(urlTab);
+  useEffect(() => { setActiveTab(urlTab); }, [urlTab]);
   useEffect(() => {
-    const tab = searchParams.get('tab');
-    if (!tab) return;
-    if (tab === 'active' || tab === 'trash') setActiveTab(tab);
-    setSearchParams({}, { replace: true });
-  }, [searchParams, setSearchParams]);
+    if (activeTab !== urlTab) setSearchParams(activeTab === 'trash' ? { tab: 'trash' } : {}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
   const [selectedDeletedIds, setSelectedDeletedIds] = useState<Set<string>>(new Set());
   const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
   const queryClient = useQueryClient();

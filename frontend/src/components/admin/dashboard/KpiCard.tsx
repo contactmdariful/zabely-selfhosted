@@ -16,7 +16,7 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - ((v - min) / span) * (h - 4)] as const);
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-9 w-28 shrink-0 overflow-visible" role="img" aria-label={`${label} trend`} preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-8 w-24 shrink-0 overflow-visible" role="img" aria-label={`${label} trend`} preserveAspectRatio="none">
       <path d={`${line} L${w},${h} L0,${h} Z`} fill="hsl(var(--primary) / 0.10)" />
       <path d={line} fill="none" stroke="hsl(var(--primary))" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -48,10 +48,10 @@ export default function KpiCard({ title, icon: Icon, kpi, format, loading, perio
         {loading || !kpi ? (
           <div className="mt-3 space-y-2"><Skeleton className="h-8 w-28" /><Skeleton className="h-4 w-36" /></div>
         ) : (
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="truncate text-2xl font-bold tracking-tight sm:text-[28px]">{format(kpi.value)}</p>
-              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+          <div className="mt-2">
+            <p className="text-2xl font-bold tracking-tight tabular-nums sm:text-[26px]">{format(kpi.value)}</p>
+            <div className="mt-1.5 flex items-end justify-between gap-3">
+              <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                 <span className={cn('inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-semibold',
                   up && 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
                   down && 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
@@ -59,10 +59,10 @@ export default function KpiCard({ title, icon: Icon, kpi, format, loading, perio
                   <TrendIcon className="h-3 w-3" aria-hidden />
                   {change == null ? 'new' : `${Math.abs(change)}%`}
                 </span>
-                <span>vs previous {periodLabel}</span>
+                <span className="whitespace-nowrap">vs prev. {periodLabel}</span>
               </p>
+              <Sparkline values={kpi.series} label={title} />
             </div>
-            <Sparkline values={kpi.series} label={title} />
           </div>
         )}
       </CardContent>

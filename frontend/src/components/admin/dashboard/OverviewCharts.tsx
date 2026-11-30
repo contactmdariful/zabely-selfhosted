@@ -70,7 +70,7 @@ export function OrdersOverviewDonut({ data, loading, periodLabel }: Props) {
         {loading && !data ? <Skeleton className="h-[280px] w-full" /> : total === 0 ? (
           <div className="grid h-[280px] place-items-center text-sm text-muted-foreground">No orders in this period</div>
         ) : (
-          <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col xl:flex-row">
+          <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col">
             <div className="relative h-[170px] w-[170px] shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -92,9 +92,9 @@ export function OrdersOverviewDonut({ data, loading, periodLabel }: Props) {
                   <Link to={r.status === 'abandoned' ? '/admin/orders?tab=abandoned' : `/admin/orders?status=${r.status}`}
                     className="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-muted">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLORS[r.status] || '#6b7280' }} />
-                    <span className="flex-1 truncate">{STATUS_NAMES[r.status] || r.status}</span>
-                    <span className="font-medium tabular-nums">{r.value}</span>
-                    <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{Math.round((r.value / total) * 100)}%</span>
+                    <span className="min-w-0 flex-1 truncate">{STATUS_NAMES[r.status] || r.status}</span>
+                    <span className="shrink-0 font-medium tabular-nums">{r.value}</span>
+                    <span className="w-9 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{Math.round((r.value / total) * 100)}%</span>
                   </Link>
                 </li>
               ))}
