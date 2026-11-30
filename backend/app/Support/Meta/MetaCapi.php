@@ -18,7 +18,7 @@ final class MetaCapi
     public const GRAPH = 'https://graph.facebook.com/v21.0';
 
     /** @param ?string $orderPlacedFor server-owned OrderPlaced: use the visitor saved on this order */
-    public static function send(array $body, ?string $ip, ?string $userAgent, ?string $orderPlacedFor = null): array
+    public static function send(array $body, ?string $ip, ?string $userAgent, ?string $orderPlacedFor = null, ?string $testEventCode = null): array
     {
         try {
             $name = $body['event_name'] ?? null;
@@ -78,7 +78,7 @@ final class MetaCapi
                 $event['custom_data'] = $custom;
             }
             $endpoint = $dataset ?: $pixel;
-            $res = Http::timeout(8)->withBody(json_encode(['data' => [$event]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json')
+            $res = Http::timeout(8)->withBody(json_encode(['data' => [$event]] + ($testEventCode ? ['test_event_code' => $testEventCode] : []), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json')
                 ->post(self::GRAPH.'/'.$endpoint.'/events?access_token='.$token);
             $meta = json_decode($res->body(), true);
 

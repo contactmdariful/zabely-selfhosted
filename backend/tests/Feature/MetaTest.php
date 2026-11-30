@@ -82,6 +82,21 @@ class MetaTest extends TestCase
         $this->assertArrayHasKey('client_ip_address', $ev['user_data']);
     }
 
+    public function test_test_event_code_only_from_server_code_never_from_the_request(): void
+    {
+        $this->configure();
+        $this->postJson('/functions/v1/meta-capi', ['event_name' => 'PageView', 'event_id' => 'pv_1', 'test_event_code' => 'TEST1'])->assertOk();
+        \App\Support\Meta\MetaCapi::send(['event_name' => 'PageView', 'event_id' => 'pv_2'], '203.0.113.10', 'UA', null, 'TEST99');
+        $bodies = [];
+        Http::assertSent(function (HttpRequest $q) use (&$bodies) {
+            $bodies[] = json_decode($q->body(), true);
+
+            return true;
+        });
+        $this->assertArrayNotHasKey('test_event_code', $bodies[0]);
+        $this->assertSame('TEST99', $bodies[1]['test_event_code']);
+    }
+
     public function test_matching_off_keeps_only_visitor_identity_and_time_is_clamped(): void
     {
         $this->configure(['purchase_customer_matching' => false, 'dataset_id' => null]);

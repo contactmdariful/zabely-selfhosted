@@ -156,6 +156,7 @@ jobs:
           DB_DATABASE: ${{ secrets.DB_DATABASE }}
           DB_USERNAME: ${{ secrets.DB_USERNAME }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
@@ -164,7 +165,7 @@ jobs:
           ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
           # single quotes = literal in Laravel's .env (no ${} expansion); the rare value with a ' gets double quotes
           q() { case "$1" in *"'"*) printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g')";; *) printf "'%s'" "$1";; esac; }
-          { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; } > $RUNNER_TEMP/out/env.partial
+          { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; echo "SUPABASE_DB_URL=$(q "$SUPABASE_DB_URL")"; } > $RUNNER_TEMP/out/env.partial
           cp deploy/remote-deploy.sh deploy/web/index.php $RUNNER_TEMP/out/
           cp deploy/web/.htaccess $RUNNER_TEMP/out/htaccess
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST" >> $GITHUB_ENV
