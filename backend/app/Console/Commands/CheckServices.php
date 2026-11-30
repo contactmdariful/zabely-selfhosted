@@ -23,7 +23,8 @@ class CheckServices extends Command
     protected $signature = 'zabely:check-services
         {--sms-to= : Phone that receives one test SMS (the owner\'s)}
         {--phone= : Phone for the fraud check}
-        {--meta-test-code= : Test event code from Events Manager → Test events}';
+        {--meta-test-code= : Test event code from Events Manager → Test events}
+        {--local : Use this server's own settings (default: the old Supabase settings)}';
 
     protected $description = 'Check SMS, Steadfast, fraud check and Meta CAPI against the real services (no customer or ad data)';
 
@@ -31,6 +32,23 @@ class CheckServices extends Command
 
     public function handle(): int
     {
+        if ($this->option('local')) {
+            $settings = DB::table('site_settings')->whereIn('key', ['sms_config', 'meta_tracking_config', 'meta_tracking_secrets', 'fraud_check_config'])
+                ->pluck('value', 'key')->map(fn ($v) => (string) $v)->all();
+            $this->line('this server\'s settings: '.implode(', ', array_keys($settings)));
+            DB::beginTransaction(); // fraud check caches a row; nothing is kept
+            try {
+                $this->sms(json_decode($settings['sms_config'] ?? '{}', true) ?: []);
+                $this->steadfast(DB::table('couriers')->whereRaw('lower(code) = ?', ['steadfast'])->first(), DB::connection());
+                $this->fraud();
+                $this->meta();
+            } finally {
+                DB::rollBack();
+            }
+            $this->line($this->failed ? "RESULT: {$this->failed} check(s) failed" : 'RESULT: all checks passed');
+
+            return $this->failed ? self::FAILURE : self::SUCCESS;
+        }
         $src = DB::connection('supabase');
         $keys = ['sms_config', 'meta_tracking_config', 'meta_tracking_secrets', 'fraud_check_config'];
         $settings = $src->table('site_settings')->whereIn('key', $keys)->get(['key', 'value'])
