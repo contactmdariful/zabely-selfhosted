@@ -104,6 +104,7 @@ const AdminReports = lazyRetry(() => import("./pages/admin/Reports"));
 const AdminTeamManagement = lazyRetry(() => import("./pages/admin/TeamManagement"));
 const AdminRolesPermissions = lazyRetry(() => import("./pages/admin/RolesPermissions"));
 const AdminActivityLog = lazyRetry(() => import("./pages/admin/ActivityLog"));
+const AdminMyProfile = lazyRetry(() => import("./pages/admin/MyProfile"));
 const ProtectedRoute = lazyRetry(() => import("./components/admin/ProtectedRoute"));
 
 // React Query defaults tuned for a "second visit feels instant" experience:
@@ -441,6 +442,14 @@ const App = () => (
                       element={
                         <ProtectedRoute requiredPermission="activity_log.view">
                           <AdminActivityLog />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/profile"
+                      element={
+                        <ProtectedRoute>
+                          <AdminMyProfile />
                         </ProtectedRoute>
                       }
                     />

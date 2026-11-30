@@ -84,7 +84,8 @@ class ImportSupabase extends Command
 
     private function importTable(string $table, $source, $target, ValueConverter $converter): int
     {
-        $columns = $this->targetColumns($table);
+        $columns = array_diff_key($this->targetColumns($table),
+            array_flip(\App\Support\Import\SupabaseImportPlan::localOnlyColumns()[$table] ?? []));
         $sourceCols = array_column($source->select(
             "select column_name from information_schema.columns where table_schema = 'public' and table_name = ?", [$table]
         ), 'column_name');

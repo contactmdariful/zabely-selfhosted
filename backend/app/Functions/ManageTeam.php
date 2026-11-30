@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Port of supabase/functions/manage-team (Settings → Team). Super admins and admins only.
+ * Port of supabase/functions/manage-team (Settings → Team). Super admins and admins only, except the
+ * own-profile actions (get_own_profile, update_own_profile, change_own_password) open to every team member.
  * Fixed against the live code: "update" let an admin give anyone (themselves included) the super_admin
  * role — like "invite", only a super admin may hand it out now; and new profiles get the required
  * full_name (the live inserts left it out, so team members had no profile row).
@@ -19,8 +20,13 @@ final class ManageTeam extends EdgeFunction
 {
     public const ROLES = ['super_admin', 'admin', 'manager', 'staff', 'support', 'technical'];
 
-    /** Columns team_profiles really has (the live code also sent address/designation/…, which fail). */
-    private const PROFILE_COLUMNS = ['display_name', 'phone', 'avatar_url', 'full_name', 'is_active', 'updated_at'];
+    /** Profile fields a form may send, with their longest allowed length (null = TEXT). */
+    private const PROFILE_FIELDS = [
+        'display_name' => 120, 'phone' => 50, 'avatar_url' => 2000, 'designation' => 120,
+        'address' => 1000, 'emergency_contact' => 50, 'notes' => 2000,
+    ];
+
+    private const PROFILE_SELECT = ['display_name', 'full_name', 'phone', 'avatar_url', 'designation', 'address', 'emergency_contact', 'notes', 'is_active'];
 
     public function cors(): array
     {
@@ -39,12 +45,22 @@ final class ManageTeam extends EdgeFunction
                 return $this->json(['error' => 'Unauthorized'], 401);
             }
             $roles = DB::table('user_roles')->where('user_id', $caller->id)->pluck('role')->all();
+            $b = json_decode($request->getContent() ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+            $b = is_array($b) ? $b : [];
+
+            // My Profile: every team member may read and change their own profile and password.
+            if (in_array($b['action'] ?? null, ['get_own_profile', 'update_own_profile', 'change_own_password'], true)) {
+                if ($roles === []) {
+                    return $this->json(['error' => 'Only team members have a profile here'], 403);
+                }
+
+                return $this->ownProfile($b, $caller, $roles);
+            }
+
             $isSuper = in_array('super_admin', $roles, true);
             if (! $isSuper && ! in_array('admin', $roles, true)) {
                 return $this->json(['error' => 'Only Super Admin or Admin can manage team'], 403);
             }
-            $b = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
-            $b = is_array($b) ? $b : [];
             $targetIsSuper = fn ($id) => DB::table('user_roles')->where('user_id', $id)->where('role', 'super_admin')->exists();
 
             switch ($b['action'] ?? null) {
@@ -105,10 +121,17 @@ final class ManageTeam extends EdgeFunction
                     }
                     $updates = [];
                     if (array_key_exists('is_active', $b)) {
-                        $updates['is_active'] = $b['is_active'];
+                        if ($uid === $caller->id && ! $b['is_active']) {
+                            return $this->json(['error' => 'You cannot deactivate your own account'], 400);
+                        }
+                        $updates['is_active'] = (bool) $b['is_active'];
                     }
                     if (array_key_exists('display_name', $b)) {
-                        $updates['display_name'] = $b['display_name'];
+                        [$named, $error] = $this->profileUpdates(['display_name' => $b['display_name']]);
+                        if ($error) {
+                            return $this->json(['error' => $error], 400);
+                        }
+                        $updates += $named;
                     }
                     if ($updates !== []) {
                         $this->saveProfile($uid, $updates);
@@ -118,23 +141,24 @@ final class ManageTeam extends EdgeFunction
 
                 case 'update_profile':
                     $uid = $b['user_id'] ?? null;
-                    if (! $uid) {
+                    if (! is_string($uid) || $uid === '') {
                         return $this->json(['error' => 'user_id is required'], 400);
                     }
-                    $updates = [];
-                    foreach (['display_name', 'phone', 'address', 'designation', 'emergency_contact', 'notes', 'avatar_url'] as $k) {
-                        if (array_key_exists($k, $b)) {
-                            $updates[$k] = $b[$k];
-                        }
+                    if ($targetIsSuper($uid) && ! $isSuper && $uid !== $caller->id) {
+                        return $this->json(['error' => 'Only Super Admin can edit a Super Admin profile'], 403);
                     }
-                    foreach (array_keys($updates) as $k) {
-                        if (! in_array($k, self::PROFILE_COLUMNS, true)) {
-                            return $this->json(['error' => "Could not find the '$k' column of 'team_profiles' in the schema cache"], 400);
-                        }
+                    if (! User::whereKey($uid)->exists()) {
+                        return $this->json(['error' => 'User not found'], 400);
                     }
-                    $this->saveProfile($uid, $updates);
+                    [$updates, $error] = $this->profileUpdates($b);
+                    if ($error) {
+                        return $this->json(['error' => $error], 400);
+                    }
+                    if ($updates !== []) {
+                        $this->saveProfile($uid, $updates);
+                    }
 
-                    return $this->json(['success' => true]);
+                    return $this->json(['success' => true, 'profile' => $this->profileOf($uid)]);
 
                 case 'reset_password':
                     $uid = $b['user_id'] ?? null;
@@ -214,6 +238,92 @@ final class ManageTeam extends EdgeFunction
             : $this->json(['error' => 'invalid input value for enum app_role: "'.(is_scalar($role) ? $role : '').'"'], 400);
     }
 
+    /**
+     * Validated profile fields from a request body: trimmed strings, empty → null, length-checked.
+     * display_name also fills full_name (the required name column the rest of the admin shows).
+     *
+     * @return array{0: array<string, mixed>, 1: ?string}
+     */
+    private function profileUpdates(array $b): array
+    {
+        $updates = [];
+        foreach (self::PROFILE_FIELDS as $field => $max) {
+            if (! array_key_exists($field, $b)) {
+                continue;
+            }
+            $v = $b[$field];
+            if ($v !== null && ! is_string($v) && ! is_int($v)) {
+                return [[], "Invalid value for $field"];
+            }
+            $v = $v === null ? null : trim((string) $v);
+            $v = $v === '' ? null : $v;
+            if ($v !== null && mb_strlen($v) > $max) {
+                return [[], str_replace('_', ' ', ucfirst($field))." is too long (max $max characters)"];
+            }
+            if ($field === 'avatar_url' && $v !== null && ! preg_match('#^(https?://|/)#i', $v)) {
+                return [[], 'Invalid avatar address'];
+            }
+            $updates[$field] = $v;
+        }
+        if (array_key_exists('display_name', $updates)) {
+            if ($updates['display_name'] === null) {
+                return [[], 'Name cannot be empty'];
+            }
+            $updates['full_name'] = $updates['display_name'];
+        }
+
+        return [$updates, null];
+    }
+
+    /** The profile row the forms show (email from users). */
+    private function profileOf(string $uid): array
+    {
+        $row = (array) (DB::table('team_profiles')->where('user_id', $uid)->first(self::PROFILE_SELECT) ?? []);
+        $email = (string) (User::find($uid)?->email ?? '');
+
+        return ['user_id' => $uid, 'email' => $email] + array_merge(array_fill_keys(self::PROFILE_SELECT, null), $row);
+    }
+
+    private function ownProfile(array $b, User $caller, array $roles): Response
+    {
+        $uid = (string) $caller->id;
+        switch ($b['action']) {
+            case 'get_own_profile':
+                $p = $this->profileOf($uid);
+                $p['display_name'] ??= $p['full_name'] ?: explode('@', $p['email'])[0];
+                $p['roles'] = $roles;
+
+                return $this->json(['profile' => $p]);
+
+            case 'update_own_profile':
+                $fields = array_intersect_key($b, self::PROFILE_FIELDS);
+                [$updates, $error] = $this->profileUpdates($fields);
+                if ($error) {
+                    return $this->json(['error' => $error], 400);
+                }
+                if ($updates !== []) {
+                    $this->saveProfile($uid, $updates);
+                }
+
+                return $this->json(['success' => true, 'profile' => $this->profileOf($uid)]);
+
+            case 'change_own_password':
+                $current = (string) ($b['current_password'] ?? '');
+                $new = (string) ($b['new_password'] ?? '');
+                if (! Hash::check($current, (string) $caller->getAuthPassword())) {
+                    return $this->json(['error' => 'Current password is wrong'], 400);
+                }
+                if (mb_strlen($new) < 6) {
+                    return $this->json(['error' => 'Password must be at least 6 characters'], 400);
+                }
+                $caller->forceFill(['password' => Hash::make($new)])->save();
+
+                return $this->json(['success' => true]);
+        }
+
+        return $this->json(['error' => 'Invalid action'], 400);
+    }
+
     private function saveProfile(string $uid, array $updates): void
     {
         $updates['updated_at'] ??= now('UTC')->format('Y-m-d H:i:s.u');
@@ -221,7 +331,7 @@ final class ManageTeam extends EdgeFunction
             Rows::update('team_profiles', ['user_id' => $uid], $updates);
         } else {
             $fallback = ($updates['display_name'] ?? null) ?: (string) (User::find($uid)?->email ?? '');
-            Rows::insert('team_profiles', ['user_id' => $uid, 'full_name' => explode('@', $fallback)[0]] + $updates);
+            Rows::insert('team_profiles', ['user_id' => $uid, 'full_name' => explode('@', $fallback)[0], 'is_active' => true] + $updates);
         }
     }
 }

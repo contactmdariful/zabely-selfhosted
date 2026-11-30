@@ -64,6 +64,19 @@ class StorageTest extends TestCase
         $this->get('/storage/v1/object/public/product-images/2026/rack.png')->assertNotFound();
     }
 
+    public function test_team_avatars_bucket_own_folder_for_non_admins(): void
+    {
+        Storage::fake('public');
+        $h = $this->staff();
+        $me = DB::table('users')->where('email', 's@zabely.com')->value('id');
+        $img = fn () => UploadedFile::fake()->createWithContent('a.png', $this->png(40, 40));
+        $this->post("/storage/v1/object/team-avatars/$me/avatar-1.webp", ['' => $img()], $h)->assertOk();
+        $this->post('/storage/v1/object/team-avatars/someone-else/avatar-1.webp', ['' => $img()], $h)->assertStatus(403);
+        $this->deleteJson('/storage/v1/object/team-avatars', ['prefixes' => ['someone-else/x.webp']], $h)->assertExactJson([]);
+        $this->get("/storage/v1/object/public/team-avatars/$me/avatar-1.webp")->assertOk();
+        $this->post("/storage/v1/object/team-avatars/$me/notes.txt", ['' => UploadedFile::fake()->createWithContent('n.txt', 'hi')], $h)->assertStatus(415);
+    }
+
     public function test_list_bucket_for_media_library(): void
     {
         Storage::fake('public');

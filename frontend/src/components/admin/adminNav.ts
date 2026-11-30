@@ -127,6 +127,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     key: 'team', title: 'Team', icon: UsersRound,
     items: [
+      { title: 'My Profile', url: '/admin/profile' },
       { title: 'Members', url: '/admin/team', perm: 'team.manage' },
       { title: 'Roles & Permissions', url: '/admin/roles', perm: 'team.manage' },
     ],

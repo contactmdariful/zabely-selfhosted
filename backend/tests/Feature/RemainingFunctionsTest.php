@@ -169,7 +169,16 @@ class RemainingFunctionsTest extends TestCase
         $this->assertSame(['Nadia', 0], array_values((array) DB::table('team_profiles')->where('user_id', $uid)->first(['display_name', 'is_active'])));
 
         $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'phone' => '01700000000'], $admin['h'])->assertOk();
-        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'designation' => 'x'], $admin['h'])->assertStatus(400);
+        // The full Edit-profile form (the live table lacked these columns, so this save always failed).
+        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'display_name' => ' Nadia K ', 'phone' => '01799924600',
+            'designation' => 'Admin', 'address' => '', 'emergency_contact' => '01799924600', 'notes' => 'night shift'], $admin['h'])
+            ->assertOk()->assertJsonPath('profile.designation', 'Admin')->assertJsonPath('profile.display_name', 'Nadia K');
+        $row = DB::table('team_profiles')->where('user_id', $uid)->first();
+        $this->assertSame(['Nadia K', 'Nadia K', null, '01799924600', 'night shift'], [$row->display_name, $row->full_name, $row->address, $row->emergency_contact, $row->notes]);
+        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'phone' => str_repeat('1', 51)], $admin['h'])->assertStatus(400);
+        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'display_name' => '  '], $admin['h'])->assertStatus(400);
+        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $uid, 'avatar_url' => 'javascript:alert(1)'], $admin['h'])->assertStatus(400);
+        $this->fn('manage-team', ['action' => 'update', 'user_id' => $admin['id'], 'is_active' => false], $admin['h'])->assertStatus(400);
         $this->fn('manage-team', ['action' => 'reset_password', 'user_id' => $uid, 'new_password' => 'Fresh123'], $admin['h'])->assertOk();
         $this->assertNotNull($this->signIn('new@zabely.com', 'Fresh123'));
         $this->fn('manage-team', ['action' => 'get_emails', 'user_ids' => [$uid]], $admin['h'])->assertOk()->assertJson(['emails' => [$uid => 'new@zabely.com']]);
@@ -180,6 +189,28 @@ class RemainingFunctionsTest extends TestCase
         $this->fn('manage-team', ['action' => 'update', 'user_id' => $uid, 'role' => 'super_admin'], $super['h'])->assertOk();
         $this->fn('manage-team', ['action' => 'remove', 'user_id' => $uid], $admin['h'])->assertStatus(403); // now a super admin
         $this->fn('manage-team', ['action' => 'invite', 'email' => 'x@y.com', 'password' => 'Team1234', 'role' => 'wizard'], $admin['h'])->assertStatus(400);
+    }
+
+    public function test_every_team_member_can_edit_their_own_profile_and_password(): void
+    {
+        $staff = $this->user('support');
+        $this->fn('manage-team', ['action' => 'get_own_profile'], $staff['h'])->assertOk()
+            ->assertJsonPath('profile.email', $staff['email'])->assertJsonPath('profile.roles', ['support']);
+        $this->fn('manage-team', ['action' => 'update_own_profile', 'display_name' => 'Rafi', 'phone' => '01700000001', 'designation' => 'Support lead',
+            'avatar_url' => '/storage/v1/object/public/team-avatars/'.$staff['id'].'/a.webp', 'is_active' => false, 'user_id' => 'someone-else'], $staff['h'])
+            ->assertOk()->assertJsonPath('profile.display_name', 'Rafi');
+        $row = DB::table('team_profiles')->where('user_id', $staff['id'])->first();
+        $this->assertSame(['Rafi', 'Rafi', 'Support lead', 1], [$row->display_name, $row->full_name, $row->designation, (int) $row->is_active]);
+        // Still no access to anyone else's profile or the team actions.
+        $this->fn('manage-team', ['action' => 'update_profile', 'user_id' => $staff['id'], 'phone' => '1'], $staff['h'])->assertStatus(403);
+
+        $this->fn('manage-team', ['action' => 'change_own_password', 'current_password' => 'wrong', 'new_password' => 'Newpass1'], $staff['h'])->assertStatus(400);
+        $this->fn('manage-team', ['action' => 'change_own_password', 'current_password' => 'Secret123', 'new_password' => '123'], $staff['h'])->assertStatus(400);
+        $this->fn('manage-team', ['action' => 'change_own_password', 'current_password' => 'Secret123', 'new_password' => 'Newpass1'], $staff['h'])->assertOk();
+        $this->assertNotNull($this->signIn($staff['email'], 'Newpass1'));
+
+        // Customers (no team role) have no team profile.
+        $this->fn('manage-team', ['action' => 'get_own_profile'], $this->user(null)['h'])->assertStatus(403);
     }
 
     // --- uddoktapay -----------------------------------------------------------------------------------

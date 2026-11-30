@@ -14,7 +14,7 @@ const MobileAdminSidebar = ({ onNavigate }: MobileAdminSidebarProps) => (
       <AdminNavTree onNavigate={onNavigate} />
     </div>
     <div className="shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <AdminProfileCard onSignOut={onNavigate} />
+      <AdminProfileCard onSignOut={onNavigate} onNavigateProfile={onNavigate} />
     </div>
   </div>
 );

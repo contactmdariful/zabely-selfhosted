@@ -37,6 +37,16 @@ final class SupabaseImportPlan
     }
 
     /**
+     * Columns added after the move that Supabase never had; the copy leaves them empty (NULL).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function localOnlyColumns(): array
+    {
+        return ['team_profiles' => ['designation', 'address', 'emergency_contact', 'notes']];
+    }
+
+    /**
      * Totals compared between Supabase and MySQL after the import (besides row counts).
      *
      * @return array<string, list<string>> table => numeric columns to SUM
