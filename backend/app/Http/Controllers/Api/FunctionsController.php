@@ -3,6 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Functions\AbandonedCheckout;
+use App\Functions\BackfillStorageCache;
+use App\Functions\CustomerAuth;
+use App\Functions\GenerateProductFeed;
+use App\Functions\GenerateSitemap;
+use App\Functions\LowStockNotification;
+use App\Functions\ManageTeam;
+use App\Functions\Uddoktapay;
 use App\Functions\CheckCourierHistory;
 use App\Functions\CheckDuplicateOrder;
 use App\Functions\Courier;
@@ -39,6 +46,13 @@ class FunctionsController extends Controller
         'check-courier-history' => CheckCourierHistory::class,
         'meta-capi' => MetaCapiFunction::class,
         'fb-purchase-event' => FbPurchaseEvent::class,
+        'customer-auth' => CustomerAuth::class,
+        'manage-team' => ManageTeam::class,
+        'uddoktapay' => Uddoktapay::class,
+        'low-stock-notification' => LowStockNotification::class,
+        'generate-sitemap' => GenerateSitemap::class,
+        'generate-product-feed' => GenerateProductFeed::class,
+        'backfill-storage-cache' => BackfillStorageCache::class,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response

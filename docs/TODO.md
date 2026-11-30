@@ -19,3 +19,6 @@
 | 15 | After switch-over: set the Steadfast webhook URL to `https://zabely.com/functions/v1/courier-webhook` (same Auth Token = Steadfast API Secret) | 6 |
 | 16 | Not ported (no caller anywhere): `risk-order-alert` (it also sent the alert to the SMS sender ID instead of an admin phone) and abandoned-checkout `save` | — |
 | 17 | Watch PHP worker use after go-live: every storefront Meta event (meta-capi) waits on Facebook (≤ 8 s) inside a PHP worker. If the host's entry-process limit is hit, queue browser events (database queue drained by the scheduler) instead of sending inline | 6 |
+| 18 | Not ported: `cooldown-notify` (read columns that do not exist; never ran on the live site). The order-limit reminder rows are still stored by place-order | — |
+| 19 | After switch-over: Google Merchant / any feed URL → `https://zabely.com/functions/v1/generate-product-feed`; Search Console sitemap → `https://zabely.com/sitemap.xml` (the host must send /sitemap.xml and /functions/v1/* to Laravel, not the React index.html) | 6 |
+| 20 | Low-stock daily alert time (Settings): the button still only shows the time like before; a real daily run would be a scheduler entry reading `inventory_alerts` (decide in phase 5) | 5 |
