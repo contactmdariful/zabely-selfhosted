@@ -63,4 +63,27 @@ class StorageTest extends TestCase
         $this->deleteJson('/storage/v1/object/product-images', ['prefixes' => ['2026/rack.png']], $h)->assertJsonPath('0.name', '2026/rack.png');
         $this->get('/storage/v1/object/public/product-images/2026/rack.png')->assertNotFound();
     }
+
+    public function test_list_bucket_for_media_library(): void
+    {
+        Storage::fake('public');
+        $d = Storage::disk('public');
+        $d->put('product-images/old.jpg', 'aaaa');
+        touch($d->path('product-images/old.jpg'), time() - 3600);
+        $d->put('product-images/new.png', 'bbbbbb');
+        $d->put('product-images/.emptyFolderPlaceholder', '');
+        $d->put('product-images/2026/inner.jpg', 'c');
+        $body = ['prefix' => '', 'limit' => 200, 'offset' => 0, 'sortBy' => ['column' => 'created_at', 'order' => 'desc']];
+
+        $this->postJson('/storage/v1/object/list/product-images', $body)->assertOk()->assertExactJson([]);
+        $h = $this->staff();
+        $r = $this->postJson('/storage/v1/object/list/product-images', $body, $h)->assertOk()->json();
+        $this->assertSame(['new.png', 'old.jpg', '2026'], array_column($r, 'name'));
+        $this->assertSame(6, $r[0]['metadata']['size']);
+        $this->assertNull($r[2]['id']);
+        $r = $this->postJson('/storage/v1/object/list/product-images', ['prefix' => '2026', 'search' => 'inn'], $h)->assertOk()->json();
+        $this->assertSame(['inner.jpg'], array_column($r, 'name'));
+        $this->postJson('/storage/v1/object/list/product-images', ['prefix' => '../..'], $h)->assertOk()->assertExactJson([]);
+        $this->postJson('/storage/v1/object/list/nope', [], $h)->assertStatus(404);
+    }
 }

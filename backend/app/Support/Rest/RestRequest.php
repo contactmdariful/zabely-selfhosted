@@ -230,7 +230,16 @@ final class RestRequest
             }
             $col = explode('::', $item)[0]; // casts are ignored
             if (str_contains($col, '->')) {
-                throw RestError::badRequest('JSON path selects are not supported', 'PGRST100');
+                // JSON path: col->a->b (JSON value) or col->a->>b (text). Named after the last key, like PostgREST.
+                preg_match_all('/(->>?)([^-]+(?:-(?!>)[^-]*)*)/', $col, $m, PREG_SET_ORDER);
+                $base = substr($col, 0, strpos($col, '->'));
+                $path = array_map(fn ($x) => [$x[1], self::unquote($x[2])], $m);
+                if ($base === '' || $path === [] || implode('', array_map(fn ($x) => $x[0], $m)) !== substr($col, strlen($base))) {
+                    throw RestError::badRequest('Invalid JSON path in select: '.$col, 'PGRST100');
+                }
+                $node['columns'][] = [$alias ?? end($path)[1], $base, $path];
+
+                continue;
             }
             $node['columns'][] = [$alias ?? $col, $col];
         }
