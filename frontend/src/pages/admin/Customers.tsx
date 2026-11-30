@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import AdminLayout from '@/components/admin/AdminLayout';
@@ -45,6 +46,14 @@ const Customers = () => {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [deleteCustomerId, setDeleteCustomerId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('active');
+  // Sidebar sub-menus open a tab with ?tab=trash (or active); the param is cleared once applied.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (!tab) return;
+    if (tab === 'active' || tab === 'trash') setActiveTab(tab);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [selectedDeletedIds, setSelectedDeletedIds] = useState<Set<string>>(new Set());
   const [bulkPermanentDeleteOpen, setBulkPermanentDeleteOpen] = useState(false);
   const queryClient = useQueryClient();

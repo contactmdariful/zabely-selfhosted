@@ -251,23 +251,37 @@ const Orders = () => {
     },
   });
 
-  // Auto-apply filters from URL query parameters
+  // Apply filters from the URL (dashboard cards, sidebar sub-menus, the top-bar search).
+  // Runs whenever the query string changes, so a sidebar click while already on Orders works too.
   useEffect(() => {
     const advancePayment = searchParams.get('advance_payment');
     const status = searchParams.get('status');
-    
+    const stage = searchParams.get('stage');
+    const tab = searchParams.get('tab');
+    const q = searchParams.get('q');
+    if (!advancePayment && !status && !stage && !tab && q === null) return;
+
     if (advancePayment && ADVANCE_PAYMENT_STATUSES.includes(advancePayment as AdvancePaymentStatus)) {
       setAdvancePaymentFilter(advancePayment);
     }
     if (status && ORDER_STATUSES.includes(status as OrderStatus)) {
       setStatusFilter(status);
     }
-    
-    // Clear query params after applying
-    if (advancePayment || status) {
-      setSearchParams({}, { replace: true });
+    if (stage && WORK_STAGES.some((s) => s.key === stage)) {
+      setStageFilter(stage);
+      setActiveTab('active');
     }
-  }, []);
+    if (tab && ['active', 'abandoned', 'trash'].includes(tab)) {
+      setActiveTab(tab);
+    }
+    if (q !== null) {
+      setSearch(q);
+      setActiveTab('active');
+    }
+
+    // Clear query params after applying
+    setSearchParams({}, { replace: true });
+  }, [searchParams]);
 
   const { data: orderPages, error: ordersError, refetch: refetchOrders,
     hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = useInfiniteQuery({
