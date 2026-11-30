@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find]
 
 jobs:
   run:
@@ -61,6 +61,21 @@ jobs:
           echo "sms since switch: ".json_encode(DB::table("sms_logs")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")).PHP_EOL;
           foreach (DB::table("sms_logs")->where("created_at",">=",$since)->where("status","<>","sent")->limit(5)->get(["phone","type","response","created_at"]) as $r) echo "   failed sms $r->type $r->created_at ".substr((string)$r->response,0,160).PHP_EOL;
           '
+          SH
+              ;;
+            db-find)
+              $S 'bash -s' <<'SH'
+          ENVF=~/zabely-app/shared/.env
+          echo "== .env changed: $(stat -c %y $ENVF)"; grep -E "^(DB_DATABASE|DB_USERNAME)=" $ENVF
+          echo "== releases:"; ls -1 --time-style=+%H:%M -l ~/zabely-app/releases | awk '{print "   "$6" "$7}'
+          cd ~/zabely-app/current
+          CNF=$(mktemp); chmod 600 $CNF
+          /opt/cpanel/ea-php83/root/usr/bin/php -r 'require "vendor/autoload.php"; $e=Dotenv\Dotenv::parse(file_get_contents(getenv("HOME")."/zabely-app/shared/.env")); printf("[client]\nuser=%s\npassword=\"%s\"\n",$e["DB_USERNAME"],addcslashes($e["DB_PASSWORD"],"\"\\"));' > $CNF
+          for db in $(mysql --defaults-extra-file=$CNF -N -e "show databases" | grep -v information_schema); do
+            echo "== db $db: $(mysql --defaults-extra-file=$CNF -N $db -e "select concat('orders=',count(*),' newest=',max(created_at),' #254=',sum(order_number='254'),' max_no=',max(cast(order_number as unsigned))) from orders" 2>&1 | head -1)"
+          done
+          rm -f $CNF
+          echo "== uapi databases:"; uapi --output=json Mysql list_databases 2>/dev/null | grep -o '"database":"[^"]*"' | head
           SH
               ;;
             recent-errors)
