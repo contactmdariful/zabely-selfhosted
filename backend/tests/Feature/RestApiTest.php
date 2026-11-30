@@ -250,4 +250,27 @@ class RestApiTest extends TestCase
         $this->assertSame([['ph' => null]], $r->json());
         $this->getJson($this->q('orders', ['select' => 'nosuch->a']), $h)->assertStatus(400);
     }
+
+    public function test_json_path_filters_like_the_meta_token_check(): void
+    {
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'meta_tracking_secrets', 'value' => '{"capi_access_token":"EAAG123"}']);
+        $h = $this->staff('admin');
+        $check = fn () => $this->getJson($this->q('site_settings', ['select' => 'updated_at', 'key' => 'eq.meta_tracking_secrets',
+            'value->>capi_access_token' => ['not.is.null', 'neq.']]), $h);
+        $this->assertCount(1, $check()->assertOk()->json());
+        DB::table('site_settings')->where('key', 'meta_tracking_secrets')->update(['value' => '{"capi_access_token":""}']);
+        $this->assertCount(0, $check()->assertOk()->json());
+        DB::table('site_settings')->where('key', 'meta_tracking_secrets')->update(['value' => '{"capi_access_token":null}']);
+        $this->assertCount(0, $check()->assertOk()->json());
+        DB::table('site_settings')->where('key', 'meta_tracking_secrets')->update(['value' => '{}']);
+        $this->assertCount(0, $check()->assertOk()->json());
+
+        // nested path and "eq" on orders
+        DB::table('orders')->where('order_number', '168')->update(['recovery_metadata' => '{"src":{"ch":"fb"}}']);
+        $r = $this->getJson($this->q('orders', ['select' => 'order_number', 'recovery_metadata->src->>ch' => 'eq.fb']), $h)->assertOk();
+        $this->assertSame([['order_number' => '168']], $r->json());
+        $this->getJson($this->q('orders', ['select' => 'order_number', "recovery_metadata->>a'b" => 'eq.x']), $h)->assertStatus(400);
+        // the secrets row stays invisible to visitors
+        $this->assertSame([], $this->getJson($this->q('site_settings', ['select' => 'key', 'key' => 'eq.meta_tracking_secrets']), $this->anon())->json());
+    }
 }
