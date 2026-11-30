@@ -115,10 +115,15 @@ if [ "${NOINDEX:-1}" = "1" ]; then
 else
   cp "$IN/htaccess" "$WEB/.htaccess"
 fi
+# Old JS/CSS chunks stay for a week: a visitor whose page was loaded before this deploy still
+# finds the chunks it asks for (otherwise the page turns white until a reload).
+mkdir -p "$DOCROOT/assets"
+cp -a "$WEB/assets/." "$DOCROOT/assets/"
+find "$DOCROOT/assets" -type f -mtime +7 -delete
 if command -v rsync >/dev/null; then
-  rsync -a --delete --exclude=/.well-known --exclude=/cgi-bin --exclude=/storage --exclude=/.user.ini --exclude=/php.ini --exclude=/error_log "$WEB/" "$DOCROOT/"
+  rsync -a --delete --exclude=/.well-known --exclude=/cgi-bin --exclude=/storage --exclude=/assets --exclude=/.user.ini --exclude=/php.ini --exclude=/error_log "$WEB/" "$DOCROOT/"
 else
-  find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin ! -name storage ! -name .user.ini ! -name php.ini ! -name error_log -exec rm -rf {} +
+  find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin ! -name storage ! -name assets ! -name .user.ini ! -name php.ini ! -name error_log -exec rm -rf {} +
   cp -a "$WEB/." "$DOCROOT/"
 fi
 rm -rf "$WEB"
