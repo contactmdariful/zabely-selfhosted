@@ -46,3 +46,6 @@ Route::get('sitemap.xml', fn () => response(\App\Functions\GenerateSitemap::xml(
 foreach (['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'pwa-512x512.png', 'icon-192.png'] as $icon) {
     Route::get($icon, \App\Http\Controllers\BrandIconController::class);
 }
+
+// Visitor region in Cloudflare's /cdn-cgi/trace format (the storefront's consent and Pixel rules read it)
+Route::get('cdn-cgi/trace', \App\Http\Controllers\TraceController::class);

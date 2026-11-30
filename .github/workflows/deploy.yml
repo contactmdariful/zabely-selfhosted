@@ -92,6 +92,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Country-by-IP tables (regional internet registries' public statistics)
+        working-directory: backend
+        run: |
+          mkdir -p $RUNNER_TEMP/rir && cd $RUNNER_TEMP/rir
+          for u in https://ftp.apnic.net/stats/apnic/delegated-apnic-latest https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest \
+                   https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest \
+                   https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest; do
+            curl -fsSL --retry 3 --max-time 120 -o "$(basename $u)" "$u"
+          done
+          cd - >/dev/null && php tools/build-geoip.php $RUNNER_TEMP/rir/*
+          ls -la resources/geo
       - name: Build the backend
         working-directory: backend
         run: |
