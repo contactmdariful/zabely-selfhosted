@@ -12,9 +12,10 @@
 | 8 | 10 frontend test files that read Edge Function / SQL source are excluded in `vitest.config.ts`; re-check each behaviour as a PHP test when its function is ported | 4 |
 | 9 | `npm run build` also runs `generate-routes` + `prerender` (they fetch from the backend); run them in the deploy job once Laravel is live | 6 |
 | 10 | Customers stay signed in only on the new site's own session: everyone signs in once again after switch-over (Supabase sessions do not carry over) | 6 |
-| 11 | place-order after-order effects in `app/Support/Orders/OrderEffects.php`: ~~`notifyCreated`~~ done (4b); still stubs: `warmCourierRating` (check-courier-history), `dispatchOrderPlaced` + `META_SENDER_READY` (meta-capi) | 4 |
+| 11 | ~~place-order after-order effects~~ all on (4b SMS, 4d-3 rating, 4e Meta OrderPlaced) | 4 |
 | 12 | `.env` on the host: `TRUST_CLOUDFLARE=true` only if the domain is proxied by Cloudflare | 6 |
 | 13 | cPanel Cron Jobs: one line `* * * * * cd ~/zabely/backend && php artisan schedule:run >> /dev/null 2>&1` (runs process-order-sms and later jobs) | 6 |
 | 14 | Apache/LiteSpeed must pass the `Authorization` header to PHP (Laravel's `public/.htaccess` rule `RewriteCond %{HTTP:Authorization} .` / `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`): admin sign-in and the Steadfast webhook token depend on it. Check after deploy | 6 |
 | 15 | After switch-over: set the Steadfast webhook URL to `https://zabely.com/functions/v1/courier-webhook` (same Auth Token = Steadfast API Secret) | 6 |
 | 16 | Not ported (no caller anywhere): `risk-order-alert` (it also sent the alert to the SMS sender ID instead of an admin phone) and abandoned-checkout `save` | — |
+| 17 | Watch PHP worker use after go-live: every storefront Meta event (meta-capi) waits on Facebook (≤ 8 s) inside a PHP worker. If the host's entry-process limit is hit, queue browser events (database queue drained by the scheduler) instead of sending inline | 6 |
