@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 const BASE = process.env.BASE || 'https://zabely.com';
 const origin = new URL(BASE).origin;
 const browser = await chromium.launch({ args: ['--disable-blink-features=AutomationControlled'] });
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' });
+const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' });
 const hosts = new Map();
 const pixel = [];
 const capi = [];
@@ -51,7 +51,7 @@ await step('fill form', async () => {
   await f.locator('input[name="address"]').fill('Mirpur 10, Dhaka');
   await tab.locator('#shipping-zone button').first().click();
 });
-console.log('FBQ STATE', await tab.evaluate(() => JSON.stringify({ fbq: typeof window.fbq, loaded: window.fbq?.loaded, version: window.fbq?.version, queue: window.fbq?.queue?.length, pixels: Object.keys(window.fbq?.instance?.pixelsByID || {}), early: window.__zbMetaEarly || null, pixelOff: localStorage.getItem('zb_meta_pixel_off'), consent: Object.keys(localStorage).filter((k) => /consent|meta|zb_/i.test(k)) })));
+console.log('FBQ STATE', await tab.evaluate(() => JSON.stringify({ state: (() => { try { return window.fbq.getState?.(); } catch (e) { return String(e); } })(), fbq: typeof window.fbq, loaded: window.fbq?.loaded, version: window.fbq?.version, queue: window.fbq?.queue?.length, pixels: Object.keys(window.fbq?.instance?.pixelsByID || {}), early: window.__zbMetaEarly || null, pixelOff: localStorage.getItem('zb_meta_pixel_off'), consent: Object.keys(localStorage).filter((k) => /consent|meta|zb_/i.test(k)) })));
 for (const p of pixel) console.log(`PIXEL ${p.ev} id=${p.eid} matching=[${p.ud}]`);
 for (const c of capi) console.log(`CAPI  ${c.ev} id=${c.eid} user_data=[${c.user_data}] matching=[${c.matching}]`);
 for (const [h, n] of hosts) console.log(`OUTSIDE HOST ${h} (${n} requests)`);
