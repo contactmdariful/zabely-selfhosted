@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,19 +22,32 @@ interface Props { data?: DashboardAnalytics; loading: boolean; periodLabel: stri
 
 /** Sales revenue by day (one measure, one axis); orders per day are in the tooltip. */
 export function SalesRevenueChart({ data, loading, periodLabel }: Props) {
-  const total = data?.revenue.value ?? 0;
+  const [measure, setMeasure] = useState<'revenue' | 'orders'>('revenue');
+  const isRevenue = measure === 'revenue';
+  const total = isRevenue ? data?.revenue.value ?? 0 : data?.orders.value ?? 0;
   return (
     <Card className="lg:col-span-2">
-      <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle className="text-base">Sales Revenue</CardTitle>
-          <p className="text-xs text-muted-foreground">Confirmed, shipped and delivered orders · {periodLabel}</p>
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 space-y-0 p-4 pb-2 sm:p-6 sm:pb-2">
+        <div className="min-w-0">
+          <CardTitle className="text-base">{isRevenue ? 'Sales Revenue' : 'Orders'}</CardTitle>
+          <p className="text-xs text-muted-foreground">{isRevenue ? 'Confirmed, shipped and delivered' : 'Placed orders'} · {periodLabel}</p>
         </div>
-        <p className="text-right text-xl font-bold">{loading && !data ? <Skeleton className="h-7 w-24" /> : taka(total)}</p>
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-bold sm:text-xl">{loading && !data ? '—' : isRevenue ? taka(total) : total.toLocaleString()}</span>
+          <div className="flex rounded-md border p-0.5 text-xs" role="group" aria-label="Chart measure">
+            {(['revenue', 'orders'] as const).map((m) => (
+              <button key={m} type="button" onClick={() => setMeasure(m)} aria-pressed={measure === m}
+                className={`rounded px-2 py-1 ${measure === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+                {m === 'revenue' ? '৳' : 'Orders'}
+              </button>
+            ))}
+          </div>
+        </div>
       </CardHeader>
-      <CardContent className="pl-1 pr-3 sm:pl-2">
-        {loading && !data ? <Skeleton className="h-[280px] w-full" /> : (
-          <ResponsiveContainer width="100%" height={280}>
+      <CardContent className="pl-1 pr-3 pb-4 sm:pl-2">
+        {loading && !data ? <Skeleton className="h-[220px] w-full sm:h-[280px]" /> : (
+          <div className="h-[220px] sm:h-[280px]">
+          <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data?.daily || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="dashRevenueFill" x1="0" y1="0" x2="0" y2="1">
@@ -43,13 +57,16 @@ export function SalesRevenueChart({ data, loading, periodLabel }: Props) {
               </defs>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
               <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} minTickGap={24} stroke="hsl(var(--muted-foreground))" />
-              <YAxis tickFormatter={short} tickLine={false} axisLine={false} fontSize={11} width={52} stroke="hsl(var(--muted-foreground))" />
+              <YAxis tickFormatter={isRevenue ? short : undefined} allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} width={isRevenue ? 52 : 32} stroke="hsl(var(--muted-foreground))" />
               <Tooltip contentStyle={tooltipStyle} cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: '3 3' }}
-                formatter={(v: number, _n, item) => [`${taka(v)} · ${(item?.payload as { orders: number })?.orders ?? 0} orders`, 'Revenue']} />
-              <Area type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashRevenueFill)"
+                formatter={(v: number, _n, item) => isRevenue
+                  ? [`${taka(v)} · ${(item?.payload as { orders: number })?.orders ?? 0} orders`, 'Revenue']
+                  : [v, 'Orders']} />
+              <Area type="monotone" dataKey={measure} stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashRevenueFill)"
                 activeDot={{ r: 4, strokeWidth: 2, stroke: 'hsl(var(--background))' }} />
             </AreaChart>
           </ResponsiveContainer>
+          </div>
         )}
       </CardContent>
     </Card>
@@ -62,19 +79,19 @@ export function OrdersOverviewDonut({ data, loading, periodLabel }: Props) {
   const total = rows.reduce((s, r) => s + r.value, 0);
   return (
     <Card>
-      <CardHeader className="pb-2">
+      <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-2">
         <CardTitle className="text-base">Orders Overview</CardTitle>
         <p className="text-xs text-muted-foreground">By status · {periodLabel}</p>
       </CardHeader>
-      <CardContent>
-        {loading && !data ? <Skeleton className="h-[280px] w-full" /> : total === 0 ? (
-          <div className="grid h-[280px] place-items-center text-sm text-muted-foreground">No orders in this period</div>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
+        {loading && !data ? <Skeleton className="h-[200px] w-full" /> : total === 0 ? (
+          <div className="grid h-[160px] place-items-center text-sm text-muted-foreground">No orders in this period</div>
         ) : (
-          <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col">
-            <div className="relative h-[170px] w-[170px] shrink-0">
+          <div className="flex items-center gap-4 lg:flex-col">
+            <div className="relative h-[130px] w-[130px] shrink-0 sm:h-[170px] sm:w-[170px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={rows} dataKey="value" nameKey="status" innerRadius={56} outerRadius={80} paddingAngle={rows.length > 1 ? 2 : 0}
+                  <Pie data={rows} dataKey="value" nameKey="status" innerRadius="66%" outerRadius="96%" paddingAngle={rows.length > 1 ? 2 : 0}
                     stroke="hsl(var(--background))" strokeWidth={2}>
                     {rows.map((r) => <Cell key={r.status} fill={STATUS_COLORS[r.status] || '#6b7280'} />)}
                   </Pie>
@@ -86,7 +103,7 @@ export function OrdersOverviewDonut({ data, loading, periodLabel }: Props) {
                 <span className="text-[11px] text-muted-foreground">orders</span>
               </div>
             </div>
-            <ul className="w-full space-y-1.5 text-sm">
+            <ul className="w-full min-w-0 space-y-1 text-xs sm:space-y-1.5 sm:text-sm">
               {rows.map((r) => (
                 <li key={r.status}>
                   <Link to={r.status === 'abandoned' ? '/admin/orders?tab=abandoned' : `/admin/orders?status=${r.status}`}

@@ -50,10 +50,31 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
   await tab.mouse.wheel(0, 3000); await tab.waitForTimeout(2500); await tab.mouse.wheel(0, -6000);
   await shot(tab, 'desktop-dashboard-top');
   await shot(tab, 'desktop-dashboard-full', true);
-  const text = await tab.evaluate(() => document.body.innerText);
-  for (const want of ['Revenue', 'Orders', 'New Customers', 'Avg. Order Value', 'Sales Revenue', 'Orders Overview', 'Order Funnel', 'Order Sources', 'Best Selling Products', 'Recent Orders', 'Pending Orders', "Today's Profit", 'Advance Payment Overview', 'Order Status Overview', 'Low Stock Alerts', 'Revenue by Zone']) {
+  let text = await tab.evaluate(() => document.body.innerText);
+  for (const want of ['Needs attention', 'Orders today', "Today's profit", 'Revenue', 'New Customers', 'Delivery Success', 'Sales Revenue', 'Orders Overview', 'Stock', 'Recent Orders', 'Order Funnel', 'Order Sources', 'Best Selling Products', 'More reports']) {
     if (!text.includes(want)) problems.push(`[desktop] dashboard missing "${want}"`);
   }
+  await tab.getByRole('button', { name: /More reports/ }).click();
+  await tab.waitForTimeout(3000);
+  text = await tab.evaluate(() => document.body.innerText);
+  for (const want of ['All time', 'Advance payments', 'Order limits', 'Revenue by Zone']) {
+    if (!text.includes(want)) problems.push(`[desktop] more reports missing "${want}"`);
+  }
+  await shot(tab, 'desktop-dashboard-more', true);
+  await tab.getByRole('button', { name: /More reports/ }).click();
+  const tiles = await tab.locator('text=Needs attention').locator('xpath=ancestor::div[contains(@class,"rounded")][1]').locator('a').allInnerTexts();
+  console.log('attention tiles:', tiles.map((t) => t.replace(/\s+/g, ' ')).join(' | '));
+  // New Order shortcut opens the create-order form
+  await tab.getByRole('link', { name: 'New Order' }).click();
+  await tab.waitForTimeout(2500);
+  const dialogs = await tab.locator('[role=dialog]').count();
+  console.log('New Order shortcut -> ', await tab.evaluate(() => location.pathname + location.search), 'dialog open:', dialogs);
+  if (!dialogs) problems.push('[desktop] New Order shortcut did not open the create-order form');
+  await tab.keyboard.press('Escape');
+  await tab.goto(BASE + '/admin/inventory?filter=low', { waitUntil: 'networkidle' });
+  await tab.waitForTimeout(1000);
+  await tab.goto(BASE + '/admin', { waitUntil: 'networkidle' });
+  await tab.waitForTimeout(2500);
   console.log('dashboard overflow px:', await overflow(tab));
 
   // every group and every sub-menu link
@@ -136,6 +157,15 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
   await tab.waitForTimeout(3000);
   await shot(tab, 'phone-dashboard-top');
   await shot(tab, 'phone-dashboard-full', true);
+  const firstScreen = await tab.evaluate(() => [...document.querySelectorAll('nav[aria-label="Shortcuts"] a')].map((a) => Math.round(a.getBoundingClientRect().top)));
+  console.log('phone shortcut rows (top px):', [...new Set(firstScreen)].join(','));
+  const attentionTop = await tab.evaluate(() => { const el = [...document.querySelectorAll('div')].find((d) => d.textContent?.trim().startsWith('Needs attention')); return el ? Math.round(el.getBoundingClientRect().top) : -1; });
+  console.log('phone "Needs attention" starts at px:', attentionTop);
+  await tab.locator('[aria-label="Period"]').click();
+  await tab.getByRole('option', { name: 'Today' }).click();
+  await tab.waitForTimeout(2500);
+  await tab.evaluate(() => window.scrollTo(0, 0));
+  await shot(tab, 'phone-dashboard-today', true);
   const ov = await overflow(tab);
   console.log('phone overflow px:', ov);
   if (ov > 2) problems.push(`[phone] dashboard is ${ov}px wider than the screen`);
