@@ -13,6 +13,8 @@ export const usePendingOrdersCount = () => {
         .from('orders')
         .select('id', { count: 'exact', head: true })
         .eq('status', 'pending')
+        // New orders only: pending orders moved to Follow-up calls are counted there.
+        .is('call_status', null)
         .eq('is_deleted', false);
 
       if (error) throw error;

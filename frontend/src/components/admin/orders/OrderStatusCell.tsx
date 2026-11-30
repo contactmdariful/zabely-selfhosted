@@ -1,6 +1,7 @@
 import PurchaseStatus from './PurchaseStatus';
 import { useState } from 'react';
-import { ChevronDown, Clock, Loader2, Truck, UserCheck } from 'lucide-react';
+import { ChevronDown, Clock, Loader2, PhoneCall, Truck, UserCheck } from 'lucide-react';
+import { format } from '@/lib/bdDate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -76,8 +77,22 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
         ) : null}
       </div>
       {stage && stage !== status && <span className="text-xs font-medium text-foreground/80">{stage}</span>}
+      {order.status === 'pending' && order.call_status === 'waiting_for_call' && (() => {
+        const at = order.follow_up_at ? new Date(order.follow_up_at) : null;
+        const due = !at || at.getTime() <= Date.now();
+        const note = (order as { follow_up_note?: string | null }).follow_up_note;
+        return (
+          <span className={cn('flex items-start gap-1 rounded px-1.5 py-1 text-[11px] leading-tight', due ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200')}>
+            <PhoneCall className="mt-px h-3 w-3 shrink-0" />
+            <span>
+              {due ? 'Call now' : 'Call again'}{at ? ` · ${format(at, 'dd MMM, h:mm a')}` : ''}
+              {note && <span className="block opacity-80">{note}</span>}
+            </span>
+          </span>
+        );
+      })()}
       {order.status === 'shipped' && <CourierListDetails display={courierDisplay} loading={courierLoading} error={courierError} />}
-      {hint.kind !== 'none' && (
+      {hint.kind !== 'none' && !(order.status === 'pending' && order.call_status === 'waiting_for_call') && (
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>

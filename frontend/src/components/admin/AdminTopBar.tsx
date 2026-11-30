@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ExternalLink, LogOut, Search, ShoppingCart, PackageX, Clock, UserRound, UsersRound, Settings } from 'lucide-react';
+import { Bell, ExternalLink, LogOut, Search, ShoppingCart, PackageX, Clock, UserRound, UsersRound, Settings, PhoneCall } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
 import { useAdminAlerts } from '@/hooks/useAdminAlerts';
@@ -47,12 +47,15 @@ export function AdminNotifications() {
   const { data: alerts } = useAdminAlerts();
   const incomplete = alerts?.incomplete24h ?? 0;
   const low = alerts?.lowStock ?? 0;
-  const total = pending + incomplete + low;
+  const due = alerts?.followUpDue ?? 0;
+  const total = pending + incomplete + low + due;
   const [open, setOpen] = useState(false);
 
   const rows = [
     { show: pending > 0, icon: ShoppingCart, tone: 'bg-primary/10 text-primary', to: '/admin/orders?stage=new',
       title: `${pending} new order${pending === 1 ? '' : 's'} waiting`, hint: 'Call and confirm' },
+    { show: due > 0, icon: PhoneCall, tone: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300', to: '/admin/orders?stage=follow_up',
+      title: `${due} follow-up call${due === 1 ? '' : 's'} due`, hint: 'Time to call these customers again' },
     { show: incomplete > 0, icon: Clock, tone: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300', to: '/admin/orders?tab=abandoned',
       title: `${incomplete} incomplete checkout${incomplete === 1 ? '' : 's'}`, hint: 'In the last 24 hours' },
     { show: low > 0, icon: PackageX, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300', to: '/admin/inventory',

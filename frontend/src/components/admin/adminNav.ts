@@ -15,8 +15,10 @@ export interface AdminNavItem {
   title: string;
   url: string;
   perm?: string;
-  /** Show the pending-orders count next to this item. */
+  /** Show the new-orders count next to this item. */
   pendingBadge?: boolean;
+  /** Another live count next to this item. */
+  badge?: 'incomplete';
   /** Opens in a new tab (the storefront). */
   external?: boolean;
 }
@@ -35,17 +37,13 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   { key: 'dashboard', title: 'Dashboard', icon: LayoutDashboard, url: '/admin' },
   {
     key: 'orders', title: 'Orders', icon: ShoppingCart, pendingBadge: true,
+    // Views only; the work queues (follow-up, ready to ship, in transit…) are on the Orders page itself.
     items: [
       { title: 'All Orders', url: '/admin/orders' },
-      { title: 'New', url: '/admin/orders?stage=new', pendingBadge: true },
-      { title: 'Follow-up Calls', url: '/admin/orders?stage=follow_up' },
-      { title: 'To Pack', url: '/admin/orders?stage=to_pack' },
-      { title: 'To Book', url: '/admin/orders?stage=to_book' },
-      { title: 'In Transit', url: '/admin/orders?stage=in_transit' },
-      { title: 'Delivered', url: '/admin/orders?stage=delivered' },
-      { title: 'Returns to Inspect', url: '/admin/orders?stage=to_inspect' },
-      { title: 'Incomplete', url: '/admin/orders?tab=abandoned' },
+      { title: 'New Orders', url: '/admin/orders?stage=new', pendingBadge: true },
+      { title: 'Incomplete', url: '/admin/orders?tab=abandoned', badge: 'incomplete' },
       { title: 'Trash', url: '/admin/orders?tab=trash' },
+      { title: 'Create Order', url: '/admin/orders?create=1' },
     ],
   },
   {

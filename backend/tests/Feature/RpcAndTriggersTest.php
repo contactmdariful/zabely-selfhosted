@@ -187,6 +187,29 @@ class RpcAndTriggersTest extends TestCase
         $this->rpc('confirm_incomplete_order', ['_order_id' => $id], $h)->assertExactJson(['success' => true, 'idempotent' => true]);
     }
 
+    public function test_follow_up_call_keeps_the_order_pending(): void
+    {
+        $id = $this->order();
+        $this->rpc('staff_set_follow_up', ['_order_id' => $id, '_reason' => 'no_answer', '_follow_up_at' => now()->addHours(3)->toIso8601String()], $this->staff('staff'))
+            ->assertStatus(403);
+        $h = $this->staff('super_admin');
+        $this->rpc('staff_set_follow_up', ['_order_id' => $id, '_reason' => 'nonsense', '_follow_up_at' => now()->addHours(3)->toIso8601String()], $h)->assertStatus(400);
+        $this->rpc('staff_set_follow_up', ['_order_id' => $id, '_reason' => 'busy', '_follow_up_at' => now()->subDay()->toIso8601String()], $h)->assertStatus(400);
+        $at = now('UTC')->addHours(3)->startOfMinute();
+        $this->rpc('staff_set_follow_up', ['_order_id' => $id, '_reason' => 'call_back', '_note' => 'after Asr', '_follow_up_at' => $at->toIso8601String()], $h)
+            ->assertOk()->assertJsonPath('call_status', 'waiting_for_call');
+        $o = DB::table('orders')->where('id', $id)->first();
+        $this->assertSame(['pending', 'waiting_for_call', 'call back — after Asr'], [$o->status, $o->call_status, $o->follow_up_note]);
+        $this->assertSame($at->format('Y-m-d H:i'), substr($o->follow_up_at, 0, 16));
+        $this->assertTrue(DB::table('order_events')->where('order_id', $id)->where('event_type', 'follow_up_scheduled')->exists());
+        // Back to New.
+        $this->rpc('staff_set_follow_up', ['_order_id' => $id, '_clear' => true], $h)->assertOk();
+        $this->assertNull(DB::table('orders')->where('id', $id)->value('call_status'));
+        // Only pending orders.
+        $done = $this->order(['status' => 'confirmed']);
+        $this->rpc('staff_set_follow_up', ['_order_id' => $done, '_reason' => 'busy', '_follow_up_at' => $at->toIso8601String()], $h)->assertStatus(400);
+    }
+
     public function test_receive_return_restocks_once(): void
     {
         $id = $this->order(['status' => 'partial_delivered', 'consignment_id' => '324424944']);

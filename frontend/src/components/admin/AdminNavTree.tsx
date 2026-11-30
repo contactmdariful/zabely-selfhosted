@@ -4,6 +4,7 @@ import { ChevronDown, ExternalLink, LogOut, Store } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
 import { useSiteInfo } from '@/hooks/useSettings';
+import { useAdminAlerts } from '@/hooks/useAdminAlerts';
 import { useAdminProfile } from '@/hooks/useAdminProfile';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -90,9 +91,10 @@ interface AdminNavTreeProps {
   onExpandRequest?: () => void;
 }
 
-const PendingBadge = ({ count }: { count: number }) =>
+const PendingBadge = ({ count, tone = 'red' }: { count: number; tone?: 'red' | 'cyan' }) =>
   count > 0 ? (
-    <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground">
+    <span className={cn('ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+      tone === 'red' ? 'bg-destructive text-destructive-foreground' : 'bg-cyan-600 text-white')}>
       {count > 99 ? '99+' : count}
     </span>
   ) : null;
@@ -102,6 +104,7 @@ export default function AdminNavTree({ collapsed = false, onNavigate, onExpandRe
   const { pathname, search } = useLocation();
   const { hasPermission } = useAuth();
   const { data: pending = 0 } = usePendingOrdersCount();
+  const { data: alerts } = useAdminAlerts();
   const groups = useMemo(() => visibleNav(hasPermission), [hasPermission]);
   const activeKey = groups.find((g) => isGroupActive(g, pathname, search))?.key;
   const [open, setOpen] = useState<Record<string, boolean>>(() => (activeKey ? { [activeKey]: true } : {}));
@@ -179,6 +182,7 @@ export default function AdminNavTree({ collapsed = false, onNavigate, onExpandRe
                         <Link to={i.url} className={cls} onClick={onNavigate} aria-current={on ? 'page' : undefined}>
                           <span className="truncate">{i.title}</span>
                           {i.pendingBadge && <PendingBadge count={pending} />}
+                          {i.badge === 'incomplete' && <PendingBadge count={alerts?.incompleteTotal ?? 0} tone="cyan" />}
                         </Link>
                       )}
                     </li>
