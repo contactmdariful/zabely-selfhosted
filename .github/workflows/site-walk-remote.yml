@@ -1,0 +1,42 @@
+name: Walk a deployed site (storefront)
+
+# Opens every storefront page of a deployed site in a real browser (phone + desktop) and reports
+# failed API calls and page errors. Outside hosts (Pixel, fonts) are blocked, so no tracking fires.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Site address'
+        default: 'https://zabely.qafely.com'
+
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Open every page
+        working-directory: frontend
+        env:
+          BASE: ${{ inputs.base }}
+          OUT: ${{ runner.temp }}/site-walk
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node e2e/site-walk.mjs
+      - name: Details of every problem
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, collections, os
+          r = json.load(open(os.environ['RUNNER_TEMP'] + '/site-walk/report.json'))
+          for x in r:
+              if x.get('failed') or x.get('pageErrors'):
+                  print('PAGE', x['path'], '| failed:', x['failed'], '| errors:', x['pageErrors'])
+          c = collections.Counter(m[:220] for x in r for m in x.get('console', []))
+          for m, n in c.most_common(25):
+              print('CONSOLE', n, m)
+          PY
