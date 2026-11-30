@@ -97,7 +97,9 @@ for (const [label, viewport] of [['phone', { width: 390, height: 844 }], ['deskt
   await tab.goto(`${BASE}/product/${slug}`, { waitUntil: 'networkidle' });
   await tab.waitForTimeout(3000);
   await tab.screenshot({ path: `${OUT}/${label}-product-top.png` });
-  await tab.mouse.wheel(0, 2500); await tab.waitForTimeout(1500); await tab.mouse.wheel(0, 6000); await tab.waitForTimeout(2500);
+  // Walk down the page so the lazy sections (reviews, related products) mount.
+  for (let y = 0; y < 30; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(250); }
+  await tab.waitForTimeout(2500);
   await tab.screenshot({ path: `${OUT}/${label}-product-full.png`, fullPage: true });
   const text = await tab.evaluate(() => document.body.innerText);
   for (const want of ['সাশ্রয়', 'ক্যাশ অন ডেলিভারি', 'হাতে পেয়ে দেখে টাকা দিন', 'লাইফটাইম গ্যারান্টি', 'অফার শেষ হবে', 'পণ্যের বিবরণ', 'সাধারণ প্রশ্ন', 'কত জোড়া জুতা রাখা যায়?', 'ক্রেতাদের রিভিউ', 'এখনই অর্ডার করুন']) {
@@ -124,6 +126,7 @@ for (const [label, viewport] of [['phone', { width: 390, height: 844 }], ['deskt
     if (/overlaps|no bar/.test(overlap)) problems.push(`[phone] floating buttons: ${overlap}`);
     await tab.screenshot({ path: `${OUT}/phone-product-bottom.png` });
   }
+  await tab.locator('#reviews').scrollIntoViewIfNeeded();
   await tab.getByRole('button', { name: 'রিভিউ লিখুন' }).click();
   await tab.waitForTimeout(800);
   await tab.screenshot({ path: `${OUT}/${label}-review-form.png` });
