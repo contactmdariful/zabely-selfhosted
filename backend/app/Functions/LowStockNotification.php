@@ -88,7 +88,8 @@ final class LowStockNotification extends EdgeFunction
         $ok = 0;
         foreach ($messages as $message) {
             $r = BulkSmsBd::send(SmsPolicy::formatLoose((string) $cfg['admin_phone']), $message, (string) $sms['api_key'], (string) ($sms['sender_id'] ?? ''), false);
-            Rows::insert('sms_logs', ['phone_number' => $cfg['admin_phone'], 'message' => $message, 'status' => $r['success'] ? 'sent' : 'failed',
+            // phone is required; the live code set only phone_number, so these log rows were never saved.
+            Rows::insert('sms_logs', ['phone' => $cfg['admin_phone'], 'phone_number' => $cfg['admin_phone'], 'message' => $message, 'status' => $r['success'] ? 'sent' : 'failed',
                 'provider_response' => $r['response'], 'error_message' => ($r['error'] ?? null) ?: null,
                 'sent_at' => $r['success'] ? now('UTC')->format('Y-m-d H:i:s.u') : null]);
             $ok += (int) $r['success'];

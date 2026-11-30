@@ -90,7 +90,7 @@ class RemainingFunctionsTest extends TestCase
         $token = $r->json('session.access_token');
         $this->assertNotEmpty($r->json('session.refresh_token'));
         $h = ['Authorization' => "Bearer $token"];
-        $this->assertSame('01712345678@customer.local', $this->withHeaders($h)->getJson('/auth/v1/user')->json('email'));
+        $this->assertSame('01712345678@customer.local', $this->getJson('/auth/v1/user', $h)->json('email'));
         $this->assertSame($r->json('user_id'), DB::table('customers')->where('id', $customer)->value('auth_user_id'));
         $this->fn('customer-auth', ['action' => 'verify-otp', 'phone' => '01712345678', 'otp' => $otp])->assertStatus(400); // used
 
