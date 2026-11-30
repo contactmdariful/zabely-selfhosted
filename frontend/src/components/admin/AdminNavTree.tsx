@@ -46,7 +46,7 @@ export function AdminBrand({ collapsed = false }: { collapsed?: boolean }) {
 }
 
 /** Name, role and avatar of the signed-in team member. */
-export function AdminProfileCard({ collapsed = false, onSignOut }: { collapsed?: boolean; onSignOut?: () => void }) {
+export function AdminProfileCard({ collapsed = false, onSignOut, onNavigateProfile }: { collapsed?: boolean; onSignOut?: () => void; onNavigateProfile?: () => void }) {
   const { signOut } = useAuth();
   const { name, role, initials, avatarUrl } = useAdminProfile();
   const out = () => { onSignOut?.(); signOut(); };
@@ -63,15 +63,17 @@ export function AdminProfileCard({ collapsed = false, onSignOut }: { collapsed?:
     );
   }
   return (
-    <div className="flex items-center gap-2.5 rounded-lg p-1.5">
+    <div className="flex items-center gap-1 rounded-lg p-1">
+      <Link to="/admin/profile" onClick={onNavigateProfile} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-0.5 hover:bg-muted" title="My Profile">
       <Avatar className="h-9 w-9">
-        {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+        {avatarUrl && <AvatarImage src={avatarUrl} alt="" className="object-cover" />}
         <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">{initials}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate text-sm font-medium">{name}</p>
         <p className="truncate text-xs text-muted-foreground">{role}</p>
       </div>
+      </Link>
       <button type="button" onClick={out} className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Sign out" title="Sign out">
         <LogOut className="h-4 w-4" />
       </button>

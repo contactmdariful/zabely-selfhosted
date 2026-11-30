@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { logActivity } from '@/lib/activityLogger';
+import { invokeTeam } from '@/lib/teamFunction';
 
 interface TeamMember {
   user_id: string;
@@ -87,12 +88,7 @@ export const useTeam = () => {
 
   const inviteMember = useMutation({
     mutationFn: async (data: { email: string; password: string; role: string; display_name?: string }) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'invite', ...data },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'invite', ...data });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['team-members'] });
@@ -106,15 +102,11 @@ export const useTeam = () => {
 
   const updateMember = useMutation({
     mutationFn: async (data: { user_id: string; role?: string; is_active?: boolean; display_name?: string }) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'update', ...data },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'update', ...data });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['team-members'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-own-profile'] });
       toast.success('Team member updated successfully');
       logActivity({ action: 'update', entityType: 'team', entityId: variables.user_id, details: variables });
     },
@@ -134,15 +126,11 @@ export const useTeam = () => {
       notes?: string;
       avatar_url?: string;
     }) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'update_profile', ...data },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'update_profile', ...data });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['team-members'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-own-profile'] });
       toast.success('Profile updated successfully');
       logActivity({ action: 'update', entityType: 'team_profile', entityId: variables.user_id, details: variables });
     },
@@ -153,12 +141,7 @@ export const useTeam = () => {
 
   const resetPassword = useMutation({
     mutationFn: async (data: { user_id: string; new_password: string }) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'reset_password', ...data },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'reset_password', ...data });
     },
     onSuccess: (_, variables) => {
       toast.success('Password reset successfully');
@@ -171,12 +154,7 @@ export const useTeam = () => {
 
   const updateEmail = useMutation({
     mutationFn: async (data: { user_id: string; new_email: string }) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'update_email', ...data },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'update_email', ...data });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['team-members'] });
@@ -190,12 +168,7 @@ export const useTeam = () => {
 
   const removeMember = useMutation({
     mutationFn: async (userId: string) => {
-      const { data: result, error } = await supabase.functions.invoke('manage-team', {
-        body: { action: 'remove', user_id: userId },
-      });
-      if (error) throw error;
-      if (result?.error) throw new Error(result.error);
-      return result;
+      return invokeTeam({ action: 'remove', user_id: userId });
     },
     onSuccess: (_, userId) => {
       queryClient.invalidateQueries({ queryKey: ['team-members'] });

@@ -18,6 +18,9 @@ class StorageController extends Controller
     private const BUCKETS = [
         'product-images' => [null, null],
         'branding' => [null, null],
+        // Team photos (Team → Edit profile, My Profile). The live bucket existed; it was missing here,
+        // so every photo upload answered "Bucket not found".
+        'team-avatars' => [5242880, ['image/webp', 'image/jpeg', 'image/png', 'image/gif']],
         'product-description-images' => [2097152, ['image/webp', 'image/jpeg', 'image/png', 'image/gif']],
     ];
 
@@ -89,6 +92,20 @@ class StorageController extends Controller
         return response()->json(array_slice($items, $offset, $limit));
     }
 
+    /** team-avatars: admins manage every photo; other team members only their own folder (<user id>/…). */
+    private function mayWrite(Request $request, string $bucket, string $path): bool
+    {
+        if ($bucket !== 'team-avatars') {
+            return true;
+        }
+        $user = $request->user();
+        if ($user->access()->hasRole('super_admin', 'admin')) {
+            return true;
+        }
+
+        return str_starts_with($path, $user->id.'/');
+    }
+
     /** Stable id for a stored file (Supabase rows have a uuid; here derived from bucket + path). */
     private function objectId(string $bucket, string $path): string
     {
@@ -106,6 +123,9 @@ class StorageController extends Controller
             return $this->err(403, 'Unauthorized', 'new row violates row-level security policy');
         }
         $path = $this->cleanPath($path) ?? abort(400);
+        if (! $this->mayWrite($request, $bucket, $path)) {
+            return $this->err(403, 'Unauthorized', 'new row violates row-level security policy');
+        }
         // supabase-js sends the file in a multipart field named "" which PHP silently drops; the frontend client
         // renames it to "file" (frontend/src/integrations/supabase/client.ts). Never store an empty object.
         $file = collect($request->allFiles())->flatten()->first();
@@ -147,7 +167,7 @@ class StorageController extends Controller
         $removed = [];
         foreach ((array) $request->input('prefixes', []) as $p) {
             $p = $this->cleanPath((string) $p);
-            if ($p !== null && Storage::disk('public')->delete("$bucket/$p")) {
+            if ($p !== null && $this->mayWrite($request, $bucket, $p) && Storage::disk('public')->delete("$bucket/$p")) {
                 $removed[] = ['name' => $p, 'bucket_id' => $bucket];
             }
         }

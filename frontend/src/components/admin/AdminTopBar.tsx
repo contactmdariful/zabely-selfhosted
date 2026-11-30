@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ExternalLink, LogOut, Search, ShoppingCart, PackageX, Clock, UserRound, Settings } from 'lucide-react';
+import { Bell, ExternalLink, LogOut, Search, ShoppingCart, PackageX, Clock, UserRound, UsersRound, Settings } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
 import { useAdminAlerts } from '@/hooks/useAdminAlerts';
@@ -104,7 +104,7 @@ export function AdminUserMenu({ compact = false }: { compact?: boolean }) {
       <DropdownMenuTrigger asChild>
         <button type="button" className="flex items-center gap-2.5 rounded-lg p-1 pr-2 text-left hover:bg-muted" aria-label="Account menu">
           <Avatar className="h-9 w-9">
-            {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+            {avatarUrl && <AvatarImage src={avatarUrl} alt="" className="object-cover" />}
             <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">{initials}</AvatarFallback>
           </Avatar>
           {!compact && (
@@ -122,9 +122,12 @@ export function AdminUserMenu({ compact = false }: { compact?: boolean }) {
           <span className="mt-1 inline-block rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">{role}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/admin/profile"><UserRound className="mr-2 h-4 w-4" />My Profile</Link>
+        </DropdownMenuItem>
         {hasPermission('team.manage') && (
           <DropdownMenuItem asChild>
-            <Link to="/admin/team"><UserRound className="mr-2 h-4 w-4" />My Profile & Team</Link>
+            <Link to="/admin/team"><UsersRound className="mr-2 h-4 w-4" />Team</Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>

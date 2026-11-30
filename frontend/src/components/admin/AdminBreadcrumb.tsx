@@ -27,6 +27,7 @@ const routeLabels: Record<string, { en: string; bn: string }> = {
   '/admin/couriers': { en: 'Couriers', bn: 'কুরিয়ার' },
   '/admin/sms-logs': { en: 'Notifications', bn: 'নোটিফিকেশন' },
   '/admin/webhook-logs': { en: 'Webhook Logs', bn: 'ওয়েবহুক লগ' },
+  '/admin/profile': { en: 'My Profile', bn: 'আমার প্রোফাইল' },
 };
 
 // Settings tab labels (bilingual)
