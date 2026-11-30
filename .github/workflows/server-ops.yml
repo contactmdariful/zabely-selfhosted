@@ -51,6 +51,8 @@ jobs:
           echo "== server IPv6: $(ip -6 addr show scope global 2>/dev/null | grep -c inet6) global address(es)"; ip -6 addr show scope global 2>/dev/null | grep inet6 | awk '{print "   "$2}' | head -3
           cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
           $since = "2026-11-30 10:56:00";
+          foreach (["orders","order_items","sms_logs","order_events","customers","abandoned_checkouts","auth_refresh_tokens","auth_sessions","meta_event_queue","fb_purchase_events","activity_logs","webhook_logs","courier_status_events"] as $t) { try { echo "newest $t: ".DB::table($t)->max("created_at")." rows=".DB::table($t)->count().PHP_EOL; } catch (\Throwable $e) { echo "newest $t: n/a".PHP_EOL; } }
+          echo "sequence: ".DB::table("sequences")->where("name","order_number")->value("value")." users last sign-in: ".DB::table("users")->max("last_sign_in_at").PHP_EOL;
           echo "db check: orders=".DB::table("orders")->count()." max_created=".DB::table("orders")->max("created_at")." #254=".DB::table("orders")->where("order_number","254")->count()." sms_logs=".DB::table("sms_logs")->count()." latest_sms=".DB::table("sms_logs")->max("created_at").PHP_EOL;
           echo "orders since switch: ".DB::table("orders")->where("created_at",">=",$since)->count().PHP_EOL;
           foreach (DB::table("orders")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->get() as $r) echo "   status $r->status: $r->n".PHP_EOL;
