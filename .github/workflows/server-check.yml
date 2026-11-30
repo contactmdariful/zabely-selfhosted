@@ -69,6 +69,12 @@ jobs:
           HP=$(python3 -c "import os,urllib.parse as u;p=u.urlparse(os.environ['SUPABASE_DB_URL']);print(p.hostname, p.port or 5432)")
           echo "supabase db port: ${HP#* }"
           $S "for b in /opt/cpanel/ea-php83/root/usr/bin/php /opt/alt/php83/usr/bin/php; do [ -x \$b ] && echo \"\$b pgsql: \$(\$b -m | grep -ci pgsql)\"; done; timeout 8 bash -c '</dev/tcp/${HP% *}/${HP#* }' && echo 'outbound to supabase db: open' || echo 'outbound to supabase db: BLOCKED'; timeout 8 bash -c '</dev/tcp/graph.facebook.com/443' && echo 'outbound 443: open'"
+      - name: Certificates the server presents
+        run: |
+          for d in zabely.com www.zabely.com zabely.qafely.com; do
+            echo "== $d"; echo | openssl s_client -connect "$HOST:443" -servername "$d" 2>/dev/null | openssl x509 -noout -subject -issuer -enddate -ext subjectAltName 2>&1 | tr '\n' ' '; echo
+            curl -s -o /dev/null -w "   verify via this server: %{http_code} ssl_verify=%{ssl_verify_result}\n" --connect-to "$d:443:$HOST:443" "https://$d/up" || echo "   curl exit $?"
+          done
       - name: Database login
         run: |
           S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o ConnectTimeout=15 -o BatchMode=yes $USER_@$HOST"
