@@ -96,11 +96,14 @@ jobs:
         working-directory: backend
         run: |
           mkdir -p $RUNNER_TEMP/rir && cd $RUNNER_TEMP/rir
-          for u in https://ftp.apnic.net/stats/apnic/delegated-apnic-latest https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest \
-                   https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest \
-                   https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest; do
-            curl -fsSL --retry 3 --max-time 120 -o "$(basename $u)" "$u"
-          done
+          # each registry's own server first, then APNIC's mirror of it; Bangladesh is in APNIC's file
+          get() { curl -fsSL --retry 4 --retry-all-errors --max-time 120 -o "$1" "$2"; }
+          get apnic  https://ftp.apnic.net/stats/apnic/delegated-apnic-latest
+          get ripe   https://ftp.ripe.net/pub/stats/ripencc/delegated-ripencc-latest      || get ripe   https://ftp.apnic.net/stats/ripe-ncc/delegated-ripencc-latest || echo "::warning::RIPE list unavailable"
+          get arin   https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest  || get arin   https://ftp.apnic.net/stats/arin/delegated-arin-extended-latest || echo "::warning::ARIN list unavailable"
+          get lacnic https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-latest     || get lacnic https://ftp.apnic.net/stats/lacnic/delegated-lacnic-latest || echo "::warning::LACNIC list unavailable"
+          get afrinic https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest || get afrinic https://ftp.apnic.net/stats/afrinic/delegated-afrinic-latest || echo "::warning::AFRINIC list unavailable"
+          ls -la
           cd - >/dev/null && php tools/build-geoip.php $RUNNER_TEMP/rir/*
           ls -la resources/geo
       - name: Build the backend
