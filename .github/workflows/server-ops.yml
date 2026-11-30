@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors]
+        options: [autossl, cert-status, recent-errors, icons]
 
 jobs:
   run:
@@ -41,6 +41,11 @@ jobs:
             cert-status)
               for d in zabely.com www.zabely.com; do echo "== $d: $(echo | openssl s_client -connect "$HOST:443" -servername $d 2>/dev/null | openssl x509 -noout -issuer -enddate | tr '\n' ' ')"; done
               $S 'uapi --output=json SSL get_autossl_problems 2>/dev/null | head -c 1500; echo' ;;
+            icons)
+              for p in favicon.ico favicon.png apple-touch-icon.png pwa-512x512.png; do
+                echo "== /$p"; curl -s -D - -o /tmp/b --connect-to "zabely.com:443:$HOST:443" "https://zabely.com/$p" | grep -iE '^(HTTP|content-type|cache-control|location|x-powered|server)'; head -c 120 /tmp/b | tr -c '[:print:]' '.'; echo
+              done
+              $S 'ls -la ~/public_html | head -30; grep -n favicon ~/public_html/.htaccess; tail -n 15 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null' ;;
             recent-errors)
               $S 'tail -n 30 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null; tail -n 20 ~/public_html/error_log 2>/dev/null; ls ~/logs 2>/dev/null | head' ;;
           esac
