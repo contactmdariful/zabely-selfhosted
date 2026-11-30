@@ -53,7 +53,12 @@ jobs:
           echo "== php extensions (PATH php):"; php -m 2>/dev/null | tr '\n' ' '; echo
           echo "== composer: $(command -v composer || echo none)  git: $(command -v git || echo none)  unzip: $(command -v unzip || echo none)  node: $(command -v node || echo none)"
           echo "== disk:"; quota -s 2>/dev/null | tail -2; du -sh "$HOME" 2>/dev/null
-          echo "== domains:"; uapi --output=jsonpretty DomainInfo domains_data 2>/dev/null | grep -E '"(domain|documentroot|type)"' | sed 's/^ *//' | paste - - - 2>/dev/null | head -30
+          echo "== domains:"; uapi --output=json DomainInfo domains_data 2>/dev/null | php -r '$j=json_decode(stream_get_contents(STDIN),true)["result"]["data"]??[]; foreach(["main_domain"=>[$j["main_domain"]??null],"addon"=>$j["addon_domains"]??[],"sub"=>$j["sub_domains"]??[],"parked"=>$j["parked_domains"]??[]] as $t=>$l){foreach($l as $d){if(is_array($d)) echo "   $t ".$d["domain"]." -> ".($d["documentroot"]??"")."\n"; elseif($d) echo "   $t $d\n";}}'
+          echo "== public_html:"; ls -la ~/public_html 2>/dev/null | head -25; du -sh ~/public_html 2>/dev/null
+          echo "== ssl:"; uapi --output=json SSL list_certs 2>/dev/null | php -r '$j=json_decode(stream_get_contents(STDIN),true)["result"]["data"]??[]; foreach($j as $c){echo "   ".implode(",",$c["domains"]??[])." until ".date("Y-m-d",(int)($c["not_after"]??0))."\n";}'
+          echo "== limits:"; uapi --output=json ResourceUsage get_usages 2>/dev/null | php -r '$j=json_decode(stream_get_contents(STDIN),true)["result"]["data"]??[]; foreach($j as $u){ if(in_array($u["id"]??"",["lve_ep","lve_nproc","lve_pmem","lve_cpu","lve_iops","disk_usage","bandwidth"])) echo "   ".$u["id"]." ".$u["description"].": ".($u["usage"]??"")." / ".($u["maximum"]??"none")."\n";}'
+          echo "== dns zone of zabely.com on this server:"; uapi --output=json DNS parse_zone zone=zabely.com 2>/dev/null | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo ($j["result"]["status"]??0) ? "   zone exists\n" : "   no zone\n";'
+          echo "== public dns now:"; for h in zabely.com www.zabely.com; do echo "   $h -> $(dig +short $h A 2>/dev/null | tr '\n' ' ') ns: $(dig +short zabely.com NS 2>/dev/null | tr '\n' ' ')"; done
           echo "== crontab lines: $(crontab -l 2>/dev/null | grep -vc '^#')"
           echo "== mysql client: $(command -v mysql || echo none)"
           SH
