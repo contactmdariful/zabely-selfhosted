@@ -8,8 +8,14 @@ DirectoryIndex index.html
 </IfModule>
 Options -MultiViews -Indexes +SymLinksIfOwnerMatch
 
+# /favicon.ico → the Branding icon (this host does not apply rewrite rules to .ico requests)
+<IfModule mod_alias.c>
+    RedirectMatch 302 ^/favicon\.ico$ /favicon.png
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteRule ^favicon\.ico$ /favicon.png [R=302,L]
 
     # Admin sign-in and the courier webhook token need the Authorization header in PHP
     RewriteCond %{HTTP:Authorization} .
