@@ -276,12 +276,21 @@ final class QueryRunner
 
             return;
         }
-        $this->assertColumn($table, $f['column']);
-        $col = "$alias.{$f['column']}";
         $bool = $boolean === 'or' ? 'or' : 'and';
         $not = $f['neg'];
         $v = $f['value'];
-        $conv = fn ($x) => $this->filterValue($table, $f['column'], $x);
+        if (str_contains($f['column'], '->')) {
+            // JSON path filter (value->>key, value->a->>b): compared as text, like PostgREST's ->>
+            [$base, $path] = self::jsonFilterPath($f['column']);
+            $this->assertColumn($table, $base);
+            $x = "JSON_EXTRACT($alias.$base, '$path')";
+            $col = "(CASE WHEN $x IS NULL OR JSON_TYPE($x) = 'NULL' THEN NULL ELSE JSON_UNQUOTE($x) END)";
+            $conv = fn ($y) => $y;
+        } else {
+            $this->assertColumn($table, $f['column']);
+            $col = "$alias.{$f['column']}";
+            $conv = fn ($x) => $this->filterValue($table, $f['column'], $x);
+        }
 
         switch ($f['op']) {
             case 'eq': case 'neq': case 'gt': case 'gte': case 'lt': case 'lte':
@@ -322,6 +331,29 @@ final class QueryRunner
             default:
                 throw RestError::badRequest("\"operator {$f['op']} is not supported\"", 'PGRST100');
         }
+    }
+
+    /** "value->a->>b" → ["value", '$."a"."b"']; keys are plain names or array indexes. */
+    private static function jsonFilterPath(string $column): array
+    {
+        $bits = preg_split('/->>?/', $column);
+        $base = array_shift($bits);
+        $path = '$';
+        foreach ($bits as $k) {
+            $k = RestRequest::unquote($k);
+            if (preg_match('/^\d+$/', $k)) {
+                $path .= "[$k]";
+            } elseif (preg_match('/^[A-Za-z0-9_ -]+$/', $k)) {
+                $path .= '."'.$k.'"';
+            } else {
+                throw RestError::badRequest('Invalid JSON path in filter: '.$column, 'PGRST100');
+            }
+        }
+        if ($base === '' || $bits === []) {
+            throw RestError::badRequest('Invalid JSON path in filter: '.$column, 'PGRST100');
+        }
+
+        return [$base, $path];
     }
 
     private function filterValue(string $table, string $col, mixed $v): mixed
