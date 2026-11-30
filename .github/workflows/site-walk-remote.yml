@@ -7,7 +7,10 @@ on:
     inputs:
       base:
         description: 'Site address'
-        default: 'https://zabely.qafely.com'
+        default: 'https://zabely.com'
+      script:
+        description: 'site-walk.mjs or pixel-probe.mjs'
+        default: 'site-walk.mjs'
 
 jobs:
   walk:
