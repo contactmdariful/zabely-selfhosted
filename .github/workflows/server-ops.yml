@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons]
+        options: [autossl, cert-status, recent-errors, icons, meta-status]
 
 jobs:
   run:
@@ -46,6 +46,22 @@ jobs:
                 echo "== /$p"; curl -s -D - -o /tmp/b --connect-to "zabely.com:443:$HOST:443" "https://zabely.com/$p" | grep -iE '^(HTTP|content-type|cache-control|location|x-powered|server)'; head -c 120 /tmp/b | tr -c '[:print:]' '.'; echo
               done
               $S 'ls -la ~/public_html | head -30; grep -n favicon ~/public_html/.htaccess; tail -n 15 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null' ;;
+            meta-status)
+              $S 'bash -s' <<'SH'
+          echo "== server IPv6: $(ip -6 addr show scope global 2>/dev/null | grep -c inet6) global address(es)"; ip -6 addr show scope global 2>/dev/null | grep inet6 | awk '{print "   "$2}' | head -3
+          cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $since = "2026-11-30 10:56:00";
+          echo "orders since switch: ".DB::table("orders")->where("created_at",">=",$since)->count().PHP_EOL;
+          foreach (DB::table("orders")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->get() as $r) echo "   status $r->status: $r->n".PHP_EOL;
+          echo "purchase events since switch:".PHP_EOL;
+          foreach (DB::table("fb_purchase_events as f")->join("orders as o","o.id","=","f.order_id")->where("f.created_at",">=",$since)->orderByDesc("f.created_at")->limit(15)->get(["o.order_number","o.status","f.status","f.sent_at","f.error_message","f.retry_count"]) as $r) echo "   #$r->order_number order=$r->status purchase=$r->status sent=$r->sent_at tries=".($r->retry_count+1)." err=".substr((string)$r->error_message,0,120).PHP_EOL;
+          echo "confirmed-or-later orders since switch without a sent Purchase: ".DB::table("orders as o")->where("o.created_at",">=",$since)->whereIn("o.status",["confirmed","processing","shipped","delivered","partial_delivered"])->whereNotExists(fn($q)=>$q->from("fb_purchase_events as f")->whereColumn("f.order_id","o.id")->where("f.status","sent"))->count().PHP_EOL;
+          echo "meta queue waiting: ".DB::table("meta_event_queue")->count()." oldest: ".DB::table("meta_event_queue")->min("created_at").PHP_EOL;
+          echo "sms since switch: ".json_encode(DB::table("sms_logs")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")).PHP_EOL;
+          foreach (DB::table("sms_logs")->where("created_at",">=",$since)->where("status","<>","sent")->limit(5)->get(["phone","type","response","created_at"]) as $r) echo "   failed sms $r->type $r->created_at ".substr((string)$r->response,0,160).PHP_EOL;
+          '
+          SH
+              ;;
             recent-errors)
               $S 'tail -n 30 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null; tail -n 20 ~/public_html/error_log 2>/dev/null; ls ~/logs 2>/dev/null | head' ;;
           esac
