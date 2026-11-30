@@ -51,6 +51,7 @@ jobs:
           echo "== server IPv6: $(ip -6 addr show scope global 2>/dev/null | grep -c inet6) global address(es)"; ip -6 addr show scope global 2>/dev/null | grep inet6 | awk '{print "   "$2}' | head -3
           cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
           $since = "2026-11-30 10:56:00";
+          echo "db check: orders=".DB::table("orders")->count()." max_created=".DB::table("orders")->max("created_at")." #254=".DB::table("orders")->where("order_number","254")->count()." sms_logs=".DB::table("sms_logs")->count()." latest_sms=".DB::table("sms_logs")->max("created_at").PHP_EOL;
           echo "orders since switch: ".DB::table("orders")->where("created_at",">=",$since)->count().PHP_EOL;
           foreach (DB::table("orders")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->get() as $r) echo "   status $r->status: $r->n".PHP_EOL;
           echo "purchase events since switch:".PHP_EOL;
