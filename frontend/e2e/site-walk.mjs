@@ -79,6 +79,8 @@ for (const p of storefront.slice(0, 4)) {
 }
 
 // Admin: sign in through the real login form, then every admin page (report only, no screenshots).
+// Skipped when no admin account is given (e.g. a walk of a deployed test site).
+if (process.env.ADMIN_EMAIL) {
 const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 await isolate(adminCtx);
 const login = await adminCtx.newPage();
@@ -91,6 +93,7 @@ console.log(`admin sign-in: ${signedIn ? 'ok' : 'FAILED'} (${login.url()})`);
 report.push({ path: '--- admin ---', signedIn });
 await login.close();
 if (signedIn) await walk(adminCtx, admin, { shots: false });
+}
 
 await browser.close();
 fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
