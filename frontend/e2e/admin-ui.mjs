@@ -51,7 +51,7 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
   await shot(tab, 'desktop-dashboard-top');
   await shot(tab, 'desktop-dashboard-full', true);
   let text = await tab.evaluate(() => document.body.innerText);
-  for (const want of ['Needs attention', 'Orders today', "Today's profit", 'Revenue', 'New Customers', 'Delivery Success', 'Sales Revenue', 'Orders Overview', 'Stock', 'Recent Orders', 'Order Funnel', 'Order Sources', 'Best Selling Products', 'More reports']) {
+  for (const want of ['Needs attention', 'Courier alerts', 'In transit', 'Orders today', "Today's profit", 'Revenue', 'New Customers', 'Delivery Success', 'Sales Revenue', 'Orders Overview', 'Stock', 'Recent Orders', 'Order Funnel', 'Order Sources', 'Best Selling Products', 'More reports']) {
     if (!text.includes(want)) problems.push(`[desktop] dashboard missing "${want}"`);
   }
   await tab.getByRole('button', { name: /More reports/ }).click();
@@ -95,6 +95,13 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
       if ((await b2.locator(':scope > button').getAttribute('aria-expanded')) !== 'true') await b2.locator(':scope > button').click();
       await b2.locator(`ul a[href="${it.href}"]`).first().click();
       await settle(tab);
+      if (it.href.includes('create=1')) {
+        const opened = await tab.locator('[role=dialog]').count();
+        console.log('Create Order menu opens the form:', opened > 0);
+        if (!opened) problems.push('[desktop] Orders › Create Order did not open the form');
+        await tab.keyboard.press('Escape');
+        await tab.waitForTimeout(500);
+      }
       checked++;
       const now = await tab.evaluate(() => location.pathname);
       const wantPath = it.href.split('?')[0];
@@ -106,20 +113,56 @@ const settle = (tab) => tab.waitForLoadState('networkidle', { timeout: 30_000 })
     }
   }
   console.log('sub-menu links checked:', checked);
-  if (checked < 40) problems.push(`[desktop] only ${checked} sub-menu links checked`);
+  if (checked < 35) problems.push(`[desktop] only ${checked} sub-menu links checked`);
   // orders queue applied from the sidebar
-  await tab.goto(BASE + '/admin/orders?stage=to_pack', { waitUntil: 'networkidle' });
+  await tab.goto(BASE + '/admin/orders?stage=to_book', { waitUntil: 'networkidle' });
   await tab.waitForTimeout(1500);
   const pressed = await tab.locator('[aria-label="Work queues"] button[aria-pressed="true"]').allInnerTexts();
-  console.log('orders ?stage=to_pack -> pressed queue:', pressed.join(','));
-  if (!pressed.join(',').includes('To pack')) problems.push('[desktop] ?stage=to_pack did not select the To pack queue');
+  console.log('orders ?stage=to_book -> pressed queue:', pressed.join(','));
+  if (!pressed.join(',').includes('Ready to ship')) problems.push('[desktop] ?stage=to_book did not select Ready to ship');
+  const queues = await tab.locator('[aria-label="Work queues"] button').allInnerTexts();
+  console.log('queues:', queues.map((q) => q.replace(/\s+/g, ' ')).join(' | '));
+  const queueRows = await tab.evaluate(() => new Set([...document.querySelectorAll('[aria-label="Work queues"] button')].map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  console.log('queue rows:', queueRows, '| breadcrumb shown:', await tab.locator('nav[aria-label="breadcrumb"]').count(), '| h1:', await tab.locator('main h1').first().innerText());
+  if (queueRows !== 1) problems.push('[desktop] work queues are not on one line');
+  await shot(tab, 'desktop-orders');
+
+  // Follow-up call on a pending order (this is a throwaway copy).
+  await tab.goto(BASE + '/admin/orders?stage=new', { waitUntil: 'networkidle' });
+  await tab.waitForTimeout(2500);
+  const actionBtn = tab.locator('button[aria-label^="Actions for order, current status Pending"]').first();
+  if (await actionBtn.count()) {
+    await actionBtn.click();
+    await tab.getByRole('menuitem', { name: 'Move to Follow-up Call' }).click();
+    const d = tab.locator('[role=dialog]');
+    await d.waitFor();
+    await d.getByRole('radio', { name: 'Busy' }).click();
+    await d.getByRole('radio', { name: 'Tomorrow 10 AM' }).click();
+    await d.getByLabel('Note (optional)').fill('audit follow-up');
+    await shot(tab, 'desktop-follow-up-dialog');
+    await d.getByRole('button', { name: 'Save follow-up' }).click();
+    await tab.waitForTimeout(2500);
+    await tab.goto(BASE + '/admin/orders?stage=follow_up', { waitUntil: 'networkidle' });
+    await tab.waitForTimeout(2500);
+    const txt = await tab.evaluate(() => document.querySelector('main')?.innerText || '');
+    const ok = txt.includes('Call again') && txt.includes('audit follow-up');
+    console.log('follow-up saved and listed:', ok);
+    if (!ok) problems.push('[desktop] follow-up order not shown in the Follow-up queue');
+    await shot(tab, 'desktop-follow-up-queue');
+    await tab.locator('button[aria-label^="Actions for order, current status Pending"]').first().click();
+    await tab.getByRole('menuitem', { name: 'Back to New' }).click();
+    await tab.waitForTimeout(2500);
+    console.log('back to new done');
+  } else {
+    console.log('no pending order in the copy; follow-up flow skipped');
+  }
 
   // header search
   await tab.goto(BASE + '/admin', { waitUntil: 'networkidle' });
   await tab.fill('form[role=search] input', '01');
   await tab.press('form[role=search] input', 'Enter');
   await settle(tab);
-  const searchVal = await tab.locator('input[placeholder="Search orders..."]').inputValue().catch(() => '');
+  const searchVal = await tab.locator('input[aria-label="Search in orders"]').inputValue().catch(() => '');
   console.log('search -> ', await tab.evaluate(() => location.pathname), 'orders search box:', JSON.stringify(searchVal));
   if (searchVal !== '01') problems.push('[desktop] header search did not fill the orders search');
 

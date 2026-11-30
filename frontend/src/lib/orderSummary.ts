@@ -1,6 +1,6 @@
 import { startOfDay, endOfDay } from '@/lib/bdDate';
 import { WORK_STAGES, type StageOrder } from '@/lib/workStages';
-import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
+import { FOLLOW_UP_ENABLED, LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 
 /**
  * Light columns for every live order. One small request returns exact tab and
@@ -9,7 +9,7 @@ import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
  */
 export const ORDER_SUMMARY_COLUMNS =
   'id, order_number, customer_name, customer_phone, status, advance_payment_status, created_at, packing_status, booking_status, return_status, consignment_id'
-  + (LIFECYCLE_3C_ENABLED ? ', call_status, follow_up_at' : '');
+  + (LIFECYCLE_3C_ENABLED || FOLLOW_UP_ENABLED ? ', call_status, follow_up_at' : '');
 
 export const ORDER_SUMMARY_BATCH = 1000;
 

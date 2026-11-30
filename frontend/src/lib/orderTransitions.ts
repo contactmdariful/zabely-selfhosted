@@ -51,7 +51,7 @@ export const STATUS_LABEL: Record<string, string> = {
 const label = (s: string) => STATUS_LABEL[s] ?? s;
 
 export type ActionKey =
-  | 'confirm' | 'follow_up' | 'prepare' | 'book' | 'resolve_booking' | 'refresh' | 'mark_delivered'
+  | 'confirm' | 'follow_up' | 'back_to_new' | 'prepare' | 'book' | 'resolve_booking' | 'refresh' | 'mark_delivered'
   | 'mark_partial' | 'mark_returned' | 'record_return' | 'inspect_return' | 'receive_return' | 'cancel';
 
 export interface StatusAction {
@@ -63,7 +63,7 @@ export interface StatusAction {
   destructive?: boolean;
 }
 
-export interface ActionContext { lifecycle: boolean; courierOps: boolean; canEdit: boolean }
+export interface ActionContext { lifecycle: boolean; courierOps: boolean; canEdit: boolean; /** Follow-up calls without the rest of Phase 3C-A. */ followUp?: boolean }
 
 /**
  * The parcel came back to the warehouse: Partial Delivered (customer paid only the delivery charge),
@@ -85,6 +85,11 @@ export function statusActions(o: TransitionOrder, ctx: ActionContext): StatusAct
   if (o.status === 'pending' || o.status === 'abandoned') {
     if (ok('confirmed')) a.push({ key: 'confirm', label: 'Confirm Order', to: 'confirmed', confirm: 'The customer has confirmed this order. This is the one genuine confirmation for the order.' });
     if (ctx.lifecycle && o.status === 'pending') a.push({ key: 'follow_up', label: st === 'waiting_for_call' || st === 'needs_decision' ? 'Open Follow-up Call' : 'Move to Follow-up / Call' });
+    else if (ctx.followUp && o.status === 'pending') {
+      const waiting = st === 'waiting_for_call' || st === 'needs_decision';
+      a.push({ key: 'follow_up', label: waiting ? 'Change Follow-up Call' : 'Move to Follow-up Call' });
+      if (waiting) a.push({ key: 'back_to_new', label: 'Back to New' });
+    }
   }
   if (o.status === 'confirmed') {
     if (st === 'booking' || st === 'booking_failed' || st === 'booking_uncertain') a.push({ key: 'resolve_booking', label: 'Resolve Booking Issue' });

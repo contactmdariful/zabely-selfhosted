@@ -38,8 +38,6 @@ import {
   Sunset,
   RefreshCw,
   Bell,
-  RotateCcw,
-  Flag,
   PackagePlus,
   Boxes,
   ChevronDown,
@@ -154,7 +152,9 @@ const Dashboard = () => {
   const { data: bestSellers, isPending: bestSellersLoading } = useBestSellers(timeRange, analytics?.placedOrderIds);
   const periodLabel = PERIOD_LABELS[timeRange];
   const compareText = timeRange === '1d' ? 'vs yesterday' : `vs prev. ${periodLabel}`;
-  const { data: queues } = useOrderQueues(user?.id);
+  const { data: queueData } = useOrderQueues(user?.id);
+  const queues = queueData?.counts;
+  const courierAlerts = queueData?.courierAlerts;
   const { data: alerts } = useAdminAlerts();
   const { data: today, isPending: todayLoading } = useTodayStats(primaryReady);
   const { data: stock, isPending: stockLoading } = useStockSummary(primaryReady);
@@ -348,19 +348,22 @@ const Dashboard = () => {
     }),
   });
 
+  // The few things checked many times a day; the full queues live on the Orders page.
+  const courierAlertHint = courierAlerts
+    ? Object.entries({ ...courierAlerts.byQueue, ...(courierAlerts.notes ? { notes: courierAlerts.notes } : {}) })
+      .map(([k, n]) => `${n} ${({ booking_issues: 'booking issue', delivery_pending: 'delivery to approve', returning: 'returning', courier_unknown: 'without update', notes: 'with courier note' } as Record<string, string>)[k] ?? k}`).join(', ')
+    : '';
   const attention = [
     { key: 'new', label: 'New orders', icon: Bell, count: queues?.new, to: '/admin/orders?stage=new', tone: 'amber' },
-    { key: 'follow_up', label: 'Follow-up calls', icon: PhoneCall, count: queues?.follow_up, to: '/admin/orders?stage=follow_up', tone: 'amber' },
-    { key: 'incomplete', label: 'Incomplete (24h)', icon: Clock, count: alerts?.incomplete24h, to: '/admin/orders?tab=abandoned', tone: 'cyan' },
-    { key: 'to_pack', label: 'To pack', icon: Package, count: queues?.to_pack, to: '/admin/orders?stage=to_pack', tone: 'blue' },
-    { key: 'to_book', label: 'To book courier', icon: Truck, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
-    { key: 'booking_issues', label: 'Booking issues', icon: AlertTriangle, count: queues?.booking_issues, to: '/admin/orders?stage=booking_issues', tone: 'red' },
-    { key: 'advance', label: 'Advance due', icon: CreditCard, count: advancePaymentStats?.pending, to: '/admin/orders?advance_payment=pending', tone: 'orange' },
-    { key: 'to_inspect', label: 'Returns to check', icon: RotateCcw, count: queues?.to_inspect, to: '/admin/orders?stage=to_inspect', tone: 'violet' },
-    ...((orderStats?.flagged || 0) > 0 ? [{ key: 'flagged', label: 'Flagged', icon: Flag, count: orderStats?.flagged, to: '/admin/orders', tone: 'red' }] : []),
-    ...((orderLimitStats?.pendingNotify || 0) > 0 ? [{ key: 'limit', label: 'Limit SMS pending', icon: PackageX, count: orderLimitStats?.pendingNotify, to: '/admin/settings?tab=order-limits', tone: 'orange' }] : []),
-  ].filter((t) => t.key !== 'follow_up' || queues?.follow_up !== undefined);
-  const attentionTotal = attention.reduce((n, t) => n + (t.count || 0), 0);
+    { key: 'incomplete', label: 'Incomplete', icon: Clock, count: alerts?.incompleteTotal, to: '/admin/orders?tab=abandoned', tone: 'cyan' },
+    ...((alerts?.followUpDue || 0) > 0 ? [{ key: 'follow_up', label: 'Calls due', icon: PhoneCall, count: alerts?.followUpDue, to: '/admin/orders?stage=follow_up', tone: 'red' }] : []),
+    { key: 'to_book', label: 'Confirmed · to ship', icon: Package, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
+    { key: 'in_transit', label: 'In transit', icon: Truck, count: queueData?.courierLoading ? undefined : queues?.in_transit, to: '/admin/orders?stage=in_transit', tone: 'violet' },
+    { key: 'delivered', label: 'Delivered today', icon: CheckCircle, count: today?.deliveredToday, to: '/admin/orders?stage=delivered', tone: 'green' },
+    { key: 'courier', label: 'Courier alerts', icon: AlertTriangle, count: queueData?.courierLoading ? undefined : courierAlerts?.total,
+      to: `/admin/orders?stage=${courierAlerts?.firstQueue ?? 'in_transit'}`, tone: 'red', hint: courierAlertHint },
+  ];
+  const attentionTotal = attention.filter((t) => ['new', 'incomplete', 'follow_up', 'to_book', 'courier'].includes(t.key)).reduce((n, t) => n + (t.count || 0), 0);
 
   const shortcuts = [
     { label: 'New Order', icon: Plus, to: '/admin/orders?create=1', primary: true },
@@ -416,21 +419,20 @@ const Dashboard = () => {
             <CardTitle className="text-sm font-semibold sm:text-base">Needs attention</CardTitle>
             <span className="text-xs text-muted-foreground">{queues ? (attentionTotal ? `${attentionTotal} waiting` : 'All clear') : 'Loading…'}</span>
           </CardHeader>
-          <CardContent className="grid grid-cols-3 gap-2 p-3 pt-0 sm:grid-cols-4 sm:p-4 sm:pt-0 xl:grid-cols-8">
+          <CardContent className="grid grid-cols-3 gap-2 p-3 pt-0 sm:p-4 sm:pt-0 lg:grid-cols-6 xl:grid-cols-7">
             {attention.map((t) => <AttentionTile key={t.key} {...t} />)}
           </CardContent>
         </Card>
 
         {/* ③ Today */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           <TodayTile label="Orders today" icon={ShoppingCart} loading={todayLoading} value={today ? today.orders.toLocaleString() : '—'}
             sub={alerts ? `${alerts.incomplete24h} incomplete in 24h` : undefined} to="/admin/orders" />
           <TodayTile label="Today's order value" icon={Wallet} loading={todayLoading} value={today ? taka(today.placedValue) : '—'}
             sub={today ? `Confirmed ${taka(today.confirmedValue)}` : undefined} />
           <TodayTile label="Confirmed today" icon={CheckCircle} loading={todayLoading} value={today ? today.confirmedToday.toLocaleString() : '—'} sub="Orders confirmed today" />
-          <TodayTile label="Delivered today" icon={Truck} loading={todayLoading} value={today ? today.deliveredToday.toLocaleString() : '—'} sub="Marked delivered today" />
           <TodayTile label="Today's profit" icon={DollarSign} loading={todayProfitLoading} value={taka(todayProfit?.profit || 0)}
-            sub={`Sales ${taka(todayProfit?.revenue || 0)} − cost ${taka(todayProfit?.cost || 0)}`} className="col-span-2 sm:col-span-1" />
+            sub={`Sales ${taka(todayProfit?.revenue || 0)} − cost ${taka(todayProfit?.cost || 0)}`} />
         </div>
 
         {/* ④ Period KPIs */}
@@ -632,14 +634,15 @@ const TONES: Record<string, string> = {
   blue: 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
   red: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200',
   orange: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200',
+  green: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
   violet: 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200',
 };
 
 /** One work queue: big count, short label; coloured only when something is waiting. */
-function AttentionTile({ label, icon: Icon, count, to, tone }: { label: string; icon: React.ElementType; count?: number; to: string; tone: string }) {
+function AttentionTile({ label, icon: Icon, count, to, tone, hint }: { label: string; icon: React.ElementType; count?: number; to: string; tone: string; hint?: string }) {
   const active = (count || 0) > 0;
   return (
-    <Link to={to} className={`flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 transition-shadow hover:shadow-sm sm:p-2.5 ${active ? TONES[tone] : 'bg-muted/30 text-muted-foreground'}`}>
+    <Link to={to} title={hint || undefined} className={`flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 transition-shadow hover:shadow-sm sm:p-2.5 ${active ? TONES[tone] : 'bg-muted/30 text-muted-foreground'}`}>
       <span className="flex items-center justify-between gap-1">
         <span className="text-lg font-bold tabular-nums sm:text-xl">{count ?? '—'}</span>
         <Icon className="h-4 w-4 shrink-0 opacity-70" />

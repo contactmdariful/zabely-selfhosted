@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -292,6 +292,67 @@ final class Functions
                 'entity_type' => 'order', 'entity_id' => $o->id, 'details' => json_encode(['order_number' => $o->order_number])]);
 
             return ['success' => true, 'idempotent' => false];
+        });
+    }
+
+    /** Follow-up reasons staff can pick (the order stays Pending). */
+    public const FOLLOW_UP_REASONS = ['no_answer', 'busy', 'switched_off', 'call_back', 'other'];
+
+    /**
+     * Move a Pending order to Follow-up calls (with the next call time) or back to New (_follow_up_at null, _clear true).
+     * Only changes call_status / follow_up_at / follow_up_note, never the status; logs an order event.
+     */
+    public function staff_set_follow_up(array $a): array
+    {
+        $this->requireStaff();
+        if (! $this->user->access()->can('orders.edit') && ! $this->user->access()->hasRole('admin')) {
+            $this->fail('Not allowed to edit orders', '42501');
+        }
+        $clear = (bool) ($a['_clear'] ?? false);
+        $reason = $a['_reason'] ?? null;
+        $note = trim((string) ($a['_note'] ?? ''));
+        $at = null;
+        if (! $clear) {
+            if (! in_array($reason, self::FOLLOW_UP_REASONS, true)) {
+                $this->fail('Choose why the order needs a follow-up call');
+            }
+            try {
+                $at = \Carbon\CarbonImmutable::parse((string) ($a['_follow_up_at'] ?? ''))->utc();
+            } catch (\Throwable) {
+                $this->fail('Choose when to call again');
+            }
+            if ($at->lt(now('UTC')->subMinutes(5)) || $at->gt(now('UTC')->addDays(60))) {
+                $this->fail('The next call must be within the next 60 days');
+            }
+            if (mb_strlen($note) > 500) {
+                $this->fail('Note is too long (max 500 characters)');
+            }
+        }
+
+        return DB::transaction(function () use ($a, $clear, $reason, $note, $at) {
+            $o = DB::table('orders')->where('id', $a['_order_id'] ?? '')->lockForUpdate()->first();
+            if (! $o || $o->is_deleted) {
+                $this->fail('Order unavailable or in Trash');
+            }
+            if ($o->status !== 'pending') {
+                $this->fail('Only pending orders can be moved to follow-up');
+            }
+            $changes = $clear
+                ? ['call_status' => null, 'follow_up_at' => null, 'follow_up_note' => null]
+                : ['call_status' => 'waiting_for_call', 'follow_up_at' => $at->format('Y-m-d H:i:s.u'),
+                    'follow_up_note' => trim(str_replace('_', ' ', $reason).($note !== '' ? " — $note" : ''))];
+            $changes['updated_at'] = $this->now();
+            $old = (array) $o;
+            WriteHooks::beforeUpdate('orders', $old, $changes);
+            DB::table('orders')->where('id', $o->id)->update($changes);
+            WriteHooks::afterUpdate('orders', $old, $changes);
+            DB::table('order_events')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'event_type' => $clear ? 'follow_up_cleared' : 'follow_up_scheduled',
+                'field' => 'call_status', 'old_value' => $o->call_status, 'new_value' => $changes['call_status'], 'source' => 'staff',
+                'actor_id' => $this->user->id, 'details' => json_encode($clear ? new \stdClass : ['reason' => $reason, 'note' => $note, 'follow_up_at' => $at->toIso8601ZuluString()], JSON_UNESCAPED_UNICODE),
+                'created_at' => $this->now()]);
+
+            return ['success' => true, 'call_status' => $changes['call_status'],
+                'follow_up_at' => $changes['follow_up_at'] ? Values::out('orders', 'follow_up_at', $changes['follow_up_at']) : null];
         });
     }
 

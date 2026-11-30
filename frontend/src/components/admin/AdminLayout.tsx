@@ -20,11 +20,13 @@ interface AdminLayoutProps {
   scrollMain?: boolean;
   /** Kept for existing callers; every admin page now fills the screen width. */
   containWideContent?: boolean;
+  /** Pages whose own header already says where you are (and the sidebar shows it). */
+  hideBreadcrumb?: boolean;
 }
 
 const sidebarSize = { '--sidebar-width': '16.5rem', '--sidebar-width-icon': '4rem' } as CSSProperties;
 
-const AdminLayout = ({ children, scrollMain = false }: AdminLayoutProps) => {
+const AdminLayout = ({ children, scrollMain = false, hideBreadcrumb = false }: AdminLayoutProps) => {
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -61,7 +63,7 @@ const AdminLayout = ({ children, scrollMain = false }: AdminLayoutProps) => {
         </header>
 
         <main className={cn('flex-1 p-3 sm:p-4 overflow-auto', scrollMain && 'h-[calc(100dvh-3.5rem)] flex-none overscroll-contain')}>
-          <AdminBreadcrumb />
+          {!hideBreadcrumb && <AdminBreadcrumb />}
           {children}
         </main>
       </div>
@@ -86,7 +88,7 @@ const AdminLayout = ({ children, scrollMain = false }: AdminLayoutProps) => {
           {/* Full width on every admin page: no centred box leaving empty side gaps on wide screens. */}
           <main className={cn('flex-1 min-w-0 p-3 sm:p-4 lg:p-6 overflow-auto', scrollMain && 'h-[calc(100dvh-4rem)] flex-none overscroll-contain')}>
             <div className="w-full min-w-0">
-              <AdminBreadcrumb />
+              {!hideBreadcrumb && <AdminBreadcrumb />}
               {children}
             </div>
           </main>

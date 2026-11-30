@@ -43,7 +43,10 @@ final class SupabaseImportPlan
      */
     public static function localOnlyColumns(): array
     {
-        return ['team_profiles' => ['designation', 'address', 'emergency_contact', 'notes']];
+        return [
+            'team_profiles' => ['designation', 'address', 'emergency_contact', 'notes'],
+            'orders' => ['call_status', 'follow_up_at', 'follow_up_note'],
+        ];
     }
 
     /**

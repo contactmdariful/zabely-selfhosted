@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
 import { supabase } from '@/integrations/supabase/client';
 import { startOfDay } from '@/lib/bdDate';
 import { isSaleStatus } from '@/lib/salesLogic';
@@ -8,16 +10,16 @@ import { WORK_STAGES } from '@/lib/workStages';
 import { LOW_STOCK_THRESHOLD } from '@/hooks/useAdminAlerts';
 
 /**
- * Work-queue counts for the dashboard, from the same light order list (and the same cache key)
+ * Work-queue counts for the dashboard, from the same light order list, courier evidence and cache keys
  * the Orders page uses, so the numbers match the queues there.
  */
 export function useOrderQueues(userId: string | undefined) {
-  return useQuery({
+  const rows = useQuery({
     queryKey: ['admin-orders', userId, 'summary'],
     enabled: !!userId,
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
-      const rows: OrderSummaryRow[] = [];
+      const out: OrderSummaryRow[] = [];
       for (let from = 0; ; from += ORDER_SUMMARY_BATCH) {
         const { data, error } = await supabase
           .from('orders')
@@ -28,19 +30,38 @@ export function useOrderQueues(userId: string | undefined) {
           .range(from, from + ORDER_SUMMARY_BATCH - 1)
           .abortSignal(signal);
         if (error) throw error;
-        rows.push(...(data as unknown as OrderSummaryRow[]));
-        if (!data || data.length < ORDER_SUMMARY_BATCH) return rows;
+        out.push(...(data as unknown as OrderSummaryRow[]));
+        if (!data || data.length < ORDER_SUMMARY_BATCH) return out;
       }
-    },
-    select: (rows) => {
-      const counts: Record<string, number> = Object.fromEntries(WORK_STAGES.map((s) => [s.key, 0]));
-      for (const row of rows) {
-        if (row.status === 'abandoned') continue;
-        for (const s of WORK_STAGES) if (s.match(row)) counts[s.key] += 1;
-      }
-      return counts;
     },
   });
+  const shippedKey = (rows.data ?? []).filter((o) => o.status === 'shipped').map((o) => o.id).sort().join(',');
+  const shippedIds = useMemo(() => (shippedKey ? shippedKey.split(',') : []), [shippedKey]);
+  const evidence = useCourierListEvidence(userId, shippedIds);
+
+  const data = useMemo(() => {
+    if (!rows.data) return undefined;
+    const counts: Record<string, number> = Object.fromEntries(WORK_STAGES.map((s) => [s.key, 0]));
+    // Courier alerts: parcels that need someone to look (stuck or unclear booking, delivery waiting for
+    // approval, coming back, no current update, or a courier note).
+    const alertQueues: Record<string, number> = {};
+    let alerts = 0;
+    let notes = 0;
+    for (const raw of rows.data) {
+      if (raw.status === 'abandoned') continue;
+      const ev = evidence.data?.get(raw.id);
+      const row = { ...raw, courier_stage: raw.status === 'shipped' ? (evidence.isError ? 'unknown' as const : ev?.stage) : undefined };
+      for (const s of WORK_STAGES) if (s.match(row)) counts[s.key] += 1;
+      const flagged = ['booking_issues', 'delivery_pending', 'returning', 'courier_unknown'].find((k) => WORK_STAGES.find((s) => s.key === k)?.match(row));
+      if (flagged) alertQueues[flagged] = (alertQueues[flagged] || 0) + 1;
+      if (ev?.note) notes += 1;
+      if (flagged || ev?.note) alerts += 1;
+    }
+    const firstQueue = ['booking_issues', 'delivery_pending', 'returning', 'courier_unknown'].find((k) => alertQueues[k]) ?? 'in_transit';
+    return { counts, courierAlerts: { total: alerts, notes, byQueue: alertQueues, firstQueue }, courierLoading: shippedIds.length > 0 && evidence.isPending };
+  }, [rows.data, evidence.data, evidence.isError, evidence.isPending, shippedIds.length]);
+
+  return { data, isPending: rows.isPending };
 }
 
 export interface TodayStats {

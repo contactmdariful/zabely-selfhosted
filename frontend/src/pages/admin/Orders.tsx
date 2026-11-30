@@ -3,7 +3,7 @@ import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 import { bookingToast, cancelOrderWithReason, type BookingResponse } from '@/lib/lifecycleActions';
 import CancelOrderDialog from '@/components/admin/orders/CancelOrderDialog';
-import { COURIER_OPS_ENABLED } from '@/lib/lifecycleFeature';
+import { COURIER_OPS_ENABLED, FOLLOW_UP_ENABLED } from '@/lib/lifecycleFeature';
 import OrderStatusCell from '@/components/admin/orders/OrderStatusCell';
 import { applyStatusChange, canReceiveReturn, type StatusAction, type TransitionOrder, type Status } from '@/lib/orderTransitions';
 import { markOrderPacked } from '@/lib/lifecycleActions';
@@ -26,7 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Calendar } from '@/components/ui/calendar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   Popover,
   PopoverContent,
@@ -65,14 +65,16 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useSendOrderNotification } from '@/hooks/useSmsNotification';
-import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, Package, PhoneCall, Clock, Unlock, TrendingUp, MessageCircle } from 'lucide-react';
-import { format } from '@/lib/bdDate';
+import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, PhoneCall, Clock, Unlock, TrendingUp, MessageCircle } from 'lucide-react';
+import { format, subDays, startOfMonth } from '@/lib/bdDate';
 import { cn, getPublicOrigin } from '@/lib/utils';
 import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
 import OrderDetails from '@/components/admin/OrderDetails';
 import BulkShippingModal from '@/components/admin/BulkShippingModal';
 import BulkStatusModal from '@/components/admin/BulkStatusModal';
 import CreateOrderModal from '@/components/admin/CreateOrderModal';
+import FollowUpDialog from '@/components/admin/orders/FollowUpDialog';
+import { clearFollowUp } from '@/lib/followUp';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import CourierRatingSummary from '@/components/admin/CourierRatingSummary';
 import { useAutoCourierRatings } from '@/hooks/useAutoCourierRatings';
@@ -133,7 +135,8 @@ const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
 const Orders = () => {
   const { user } = useAuth();
   const { hasPermission, isSuperAdmin } = usePermissions();
-  const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit') };
+  const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit'), followUp: FOLLOW_UP_ENABLED };
+  const [followUpOrder, setFollowUpOrder] = useState<Order | null>(null);
   const [busyOrderIds, setBusyOrderIds] = useState<Set<string>>(new Set());
   const setBusy = (id: string, on: boolean) => setBusyOrderIds((prev) => { const n = new Set(prev); if (on) n.add(id); else n.delete(id); return n; });
   const [displayPage, setDisplayPage] = useState(0);
@@ -462,7 +465,14 @@ const Orders = () => {
     if (busyOrderIds.has(order.id)) return;
     const full = (orders ?? []).find((o) => o.id === order.id) ?? null;
     switch (action.key) {
-      case 'follow_up': case 'resolve_booking': case 'record_return': case 'inspect_return': case 'receive_return':
+      case 'follow_up':
+        if (!LIFECYCLE_3C_ENABLED) { if (full) setFollowUpOrder(full); return; }
+        if (full) setSelectedOrder(full);
+        return;
+      case 'back_to_new':
+        runOrderTask(order.id, () => clearFollowUp(order.id), 'Moved back to New');
+        return;
+      case 'resolve_booking': case 'record_return': case 'inspect_return': case 'receive_return':
         if (full) setSelectedOrder(full);
         return;
       case 'book':
@@ -817,9 +827,29 @@ const Orders = () => {
   useEffect(() => { setDisplayPage(0); setSelectedOrderIds(new Set()); },
     [search, statusFilter, stageFilter, advancePaymentFilter, startDate, endDate, activeTab]);
 
+  const [datePreset, setDatePreset] = useState<string>('all');
   const clearDateFilter = () => {
     setStartDate(undefined);
     setEndDate(undefined);
+    setDatePreset('all');
+  };
+  /** Date presets (Dhaka days); "custom" shows the From / To pickers. */
+  const applyDatePreset = (p: string) => {
+    setDatePreset(p);
+    const now = new Date();
+    const ranges: Record<string, [Date | undefined, Date | undefined]> = {
+      all: [undefined, undefined],
+      today: [now, now],
+      yesterday: [subDays(now, 1), subDays(now, 1)],
+      '7d': [subDays(now, 6), now],
+      '30d': [subDays(now, 29), now],
+      month: [startOfMonth(now), now],
+      year: [new Date(`${format(now, 'yyyy')}-01-01T00:00:00+06:00`), now],
+    };
+    if (p === 'custom') return;
+    const [a, b] = ranges[p] ?? ranges.all;
+    setStartDate(a);
+    setEndDate(b);
   };
 
   const hasDateFilter = startDate || endDate;
@@ -925,12 +955,58 @@ const Orders = () => {
   };
 
   return (
-    <AdminLayout containWideContent>
-      <div className="space-y-6 min-w-0 max-w-full">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Orders</h2>
-          <p className="text-muted-foreground">Manage customer orders</p>
+    <AdminLayout containWideContent hideBreadcrumb>
+      <div className="space-y-4 min-w-0 max-w-full">
+        {/* One header: what this view is, and its actions (no repeated breadcrumb/title/tabs). */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+              {activeTab === 'abandoned' ? 'Incomplete Orders' : activeTab === 'trash' ? 'Trash' : 'Orders'}
+            </h1>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              {activeTab === 'abandoned' ? `Checkouts the customer did not finish${orderCounts ? ` · ${orderCounts.incomplete}` : ''}`
+                : activeTab === 'trash' ? `Deleted orders — restore or delete permanently${trashFetched ? ` · ${deletedOrders.length}` : ''}`
+                : `${showSkeleton || !orderCounts ? '…' : orderCounts.active} active orders`}
+            </p>
+          </div>
+          {activeTab === 'active' && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => syncDeliveryStatus.mutate()} disabled={syncDeliveryStatus.isPending} title="Check every open parcel with the courier">
+                {syncDeliveryStatus.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                <span className="hidden sm:inline">Sync Courier</span>
+              </Button>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => exportToCSV(filteredOrders || [])} disabled={!filteredOrders?.length || hasNextPage} title="Export the orders shown to CSV">
+                <Download className="h-4 w-4" />
+                <span className="hidden sm:inline">Export</span>
+              </Button>
+              <Button size="sm" className="h-9 gap-1.5" onClick={() => setCreateOrderOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Create Order
+              </Button>
+            </div>
+          )}
         </div>
+        {syncProgress && (
+          <div role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            {syncProgress.totalOrders === 0 ? 'No open parcels to check' : (
+              <details>
+                <summary className="cursor-pointer">
+                  {syncProgress.running
+                    ? `Courier sync: batch ${Math.min(syncProgress.batches.length + 1, syncProgress.totalBatches)} of ${syncProgress.totalBatches}…`
+                    : syncProgress.stoppedReason ? 'Courier sync stopped' : 'Courier sync finished'}
+                </summary>
+                <ul className="mt-1 space-y-0.5">
+                  {syncProgress.batches.map((b) => (
+                    <li key={b.index} className={b.state === 'failed' ? 'text-destructive' : undefined}>
+                      Batch {b.index}: {b.state === 'failed' ? b.message : `${b.checked} checked, ${b.updated} updated${b.errors ? `, ${b.errors} errors` : ''}`}
+                    </li>
+                  ))}
+                  {syncProgress.stoppedReason && <li className="text-destructive">{syncProgress.stoppedReason}</li>}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
         {(ordersError || isFetchNextPageError) && (
           <div role="alert" className="flex items-center justify-between gap-3 border border-destructive rounded-md p-3 text-destructive">
             <span>Orders could not be fully loaded. Check your connection and retry.</span>
@@ -938,35 +1014,29 @@ const Orders = () => {
           </div>
         )}
 
+        {/* Views are chosen from the sidebar (Orders › All / New / Incomplete / Trash). */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="w-full grid grid-cols-3 sm:w-auto sm:inline-flex">
-            <TabsTrigger value="active" className="gap-1.5 text-xs sm:text-sm">
-              <Package className="h-4 w-4" />
-              <span className="hidden sm:inline">Active</span> ({showSkeleton || !orderCounts ? '—' : orderCounts.active})
-            </TabsTrigger>
-            <TabsTrigger value="abandoned" className="gap-1.5 text-xs sm:text-sm">
-              <PhoneCall className="h-4 w-4" />
-              <span className="hidden sm:inline">Incomplete</span> ({showSkeleton || !orderCounts ? '—' : orderCounts.incomplete})
-            </TabsTrigger>
-            <TabsTrigger value="trash" className="gap-1.5 text-xs sm:text-sm">
-              <Trash2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Trash</span> ({showSkeleton || !trashFetched ? '—' : deletedOrders.length})
-            </TabsTrigger>
-          </TabsList>
+          <TabsContent value="active" className="mt-0 space-y-3">
 
-          <TabsContent value="active" className="mt-4 space-y-4">
-
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Work queues">
-          <span className="w-full text-xs font-medium uppercase tracking-wide text-muted-foreground sm:w-auto">Work queue</span>
-          {WORK_STAGES.map((s) => {
-            const count = orderCounts?.stages[s.key] ?? 0;
-            return (
-              <Button key={s.key} size="sm" variant={stageFilter === s.key ? 'default' : 'outline'} title={s.hint} aria-pressed={stageFilter === s.key}
-                onClick={() => setStageFilter(s.key)} className="h-8">
-                {s.label} <span className="ml-1.5 opacity-70">{showSkeleton || !orderCounts ? '—' : count}</span>
-              </Button>
-            );
-          })}
+        <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0" role="group" aria-label="Work queues">
+          <div className="flex w-max gap-1.5 pb-1">
+            {WORK_STAGES.map((s) => {
+              const count = orderCounts?.stages[s.key] ?? 0;
+              if (s.optional && count === 0 && stageFilter !== s.key) return null;
+              const on = stageFilter === s.key;
+              return (
+                <button key={s.key} type="button" title={s.hint} aria-pressed={on} onClick={() => setStageFilter(s.key)}
+                  className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors',
+                    on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary/50',
+                    !on && s.optional && 'border-red-300 text-red-700 dark:text-red-300')}>
+                  {s.label}
+                  <span className={cn('rounded-full px-1.5 text-xs tabular-nums', on ? 'bg-primary-foreground/20' : 'bg-muted text-muted-foreground')}>
+                    {showSkeleton || !orderCounts ? '—' : count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {courierEvidence.isError && <div className="flex items-center gap-2 text-sm text-destructive" role="alert">
@@ -974,35 +1044,49 @@ const Orders = () => {
           <Button variant="outline" size="sm" disabled={courierEvidence.isFetching} onClick={() => courierEvidence.refetch()}>Retry courier updates</Button>
         </div>}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-3 lg:gap-4">
-          <div className="relative sm:col-span-2 lg:w-64 lg:min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search orders..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10"
-            />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1 sm:max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input placeholder="Search number, name or phone…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-9" aria-label="Search in orders" />
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-40">
-              <SelectValue placeholder="Order status" />
+          <Select value={datePreset} onValueChange={applyDatePreset}>
+            <SelectTrigger className="h-9 w-[132px]" aria-label="Date">
+              <CalendarIcon className="mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Any order status</SelectItem>
-              {ORDER_STATUSES.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {STATUS_LABELS[status]}
-                </SelectItem>
-              ))}
+              <SelectItem value="all">Any date</SelectItem>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="yesterday">Yesterday</SelectItem>
+              <SelectItem value="7d">Last 7 days</SelectItem>
+              <SelectItem value="30d">Last 30 days</SelectItem>
+              <SelectItem value="month">This month</SelectItem>
+              <SelectItem value="year">This year</SelectItem>
+              <SelectItem value="custom">Custom…</SelectItem>
             </SelectContent>
           </Select>
+          {datePreset === 'custom' && (
+            <div className="flex items-center gap-1.5">
+              {([['From', startDate, setStartDate], ['To', endDate, setEndDate]] as const).map(([label, value, set]) => (
+                <Popover key={label}>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className={cn('h-9 w-[118px] justify-start font-normal', !value && 'text-muted-foreground')}>
+                      {value ? format(value, 'dd MMM yy') : label}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar mode="single" selected={value} onSelect={set} initialFocus className="p-3 pointer-events-auto" />
+                  </PopoverContent>
+                </Popover>
+              ))}
+            </div>
+          )}
           <Select value={advancePaymentFilter} onValueChange={setAdvancePaymentFilter}>
-            <SelectTrigger className="w-full sm:w-44">
+            <SelectTrigger className="h-9 w-[150px]" aria-label="Advance payment">
               <SelectValue placeholder="Advance Payment" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Payments</SelectItem>
+              <SelectItem value="all">Any payment</SelectItem>
               {ADVANCE_PAYMENT_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
                   {advancePaymentStatusLabels[status]}
@@ -1010,115 +1094,17 @@ const Orders = () => {
               ))}
             </SelectContent>
           </Select>
-          
-          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "flex-1 sm:flex-none sm:w-[140px] justify-start text-left font-normal",
-                    !startDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {startDate ? format(startDate, "MMM dd, yyyy") : "From"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={startDate}
-                  onSelect={setStartDate}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    "flex-1 sm:flex-none sm:w-[140px] justify-start text-left font-normal",
-                    !endDate && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {endDate ? format(endDate, "MMM dd, yyyy") : "To"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={endDate}
-                  onSelect={setEndDate}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            
-            {hasDateFilter && (
-              <Button variant="ghost" size="icon" onClick={clearDateFilter}>
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-          
-          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
-            <Button
-              variant="outline"
-              onClick={() => syncDeliveryStatus.mutate()}
-              disabled={syncDeliveryStatus.isPending}
-              className="flex-1 sm:flex-none"
-            >
-              {syncDeliveryStatus.isPending ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4 mr-2" />
-              )}
-              <span className="hidden sm:inline">Sync Delivery Status</span>
-              <span className="sm:hidden">Sync</span>
+          {statusFilter !== 'all' && (
+            <Badge variant="secondary" className="h-9 gap-1 rounded-md px-2.5 text-sm font-normal">
+              Status: {STATUS_LABELS[statusFilter as OrderStatus] ?? statusFilter}
+              <button type="button" onClick={() => setStatusFilter('all')} aria-label="Clear status filter" className="ml-1 rounded hover:bg-muted"><X className="h-3.5 w-3.5" /></button>
+            </Badge>
+          )}
+          {(hasDateFilter || statusFilter !== 'all' || advancePaymentFilter !== 'all' || search) && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { clearDateFilter(); setStatusFilter('all'); setAdvancePaymentFilter('all'); setSearch(''); }}>
+              Clear filters
             </Button>
-            {syncProgress && (
-              <div role="status" aria-live="polite" className="text-xs text-muted-foreground">
-                {syncProgress.totalOrders === 0 ? 'No open parcels to check' : (
-                  <details>
-                    <summary className="cursor-pointer">
-                      {syncProgress.running
-                        ? `Batch ${Math.min(syncProgress.batches.length + 1, syncProgress.totalBatches)} of ${syncProgress.totalBatches}…`
-                        : syncProgress.stoppedReason ? 'Sync stopped' : 'Sync finished'}
-                    </summary>
-                    <ul className="mt-1 space-y-0.5">
-                      {syncProgress.batches.map((b) => (
-                        <li key={b.index} className={b.state === 'failed' ? 'text-destructive' : undefined}>
-                          Batch {b.index}: {b.state === 'failed' ? b.message : `${b.checked} checked, ${b.updated} updated${b.errors ? `, ${b.errors} errors` : ''}`}
-                        </li>
-                      ))}
-                      {syncProgress.stoppedReason && <li className="text-destructive">{syncProgress.stoppedReason}</li>}
-                    </ul>
-                  </details>
-                )}
-              </div>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => exportToCSV(filteredOrders || [])}
-              disabled={!filteredOrders?.length || hasNextPage}
-              className="flex-1 sm:flex-none"
-            >
-              <Download className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Export CSV</span>
-              <span className="sm:hidden">Export</span>
-            </Button>
-            <Button onClick={() => setCreateOrderOpen(true)} className="flex-1 sm:flex-none">
-              <Plus className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Create Order</span>
-              <span className="sm:hidden">Create</span>
-            </Button>
-          </div>
+          )}
         </div>
 
         {isSomeSelected && (
@@ -1667,6 +1653,16 @@ const Orders = () => {
       <CreateOrderModal
         open={createOrderOpen}
         onOpenChange={setCreateOrderOpen}
+      />
+
+      <FollowUpDialog
+        order={followUpOrder}
+        onOpenChange={(o) => { if (!o) setFollowUpOrder(null); }}
+        onSaved={() => {
+          toast({ title: 'Moved to Follow-up calls' });
+          queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+          queryClient.invalidateQueries({ queryKey: ['pending-orders-count'] });
+        }}
       />
 
       <AlertDialog open={!!confirmPaymentOrder} onOpenChange={() => setConfirmPaymentOrder(null)}>
