@@ -13,10 +13,13 @@ import ScrollToTop from "@/components/common/ScrollToTop";
 import AppErrorBoundary from "@/components/common/AppErrorBoundary";
 import { useMetaTracking } from "@/hooks/useMetaTracking";
 import { syncClarity } from "@/lib/clarity";
+import { useClarityConfig } from "@/lib/storeSettings";
 const MetaTrackingRoot = () => { useMetaTracking(); return null; };
 const ClarityRoot = () => {
   const { pathname } = useLocation();
-  useEffect(() => { void syncClarity(pathname); }, [pathname]);
+  const { data: clarity } = useClarityConfig();
+  const id = clarity?.enabled ? clarity.project_id : '';
+  useEffect(() => { void syncClarity(pathname, id); }, [pathname, id]);
   return null;
 };
 

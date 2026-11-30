@@ -25,12 +25,12 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
     e.preventDefault();
 
     if (rating === 0) {
-      toast.error('Please give a rating');
+      toast.error('রেটিং দিন (তারা চাপুন)');
       return;
     }
 
     if (!customerName.trim()) {
-      toast.error('Please enter your name');
+      toast.error('আপনার নাম লিখুন');
       return;
     }
 
@@ -44,7 +44,7 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
       },
       {
         onSuccess: () => {
-          toast.success('Your review has been submitted! It will be displayed after approval.');
+          toast.success('ধন্যবাদ! যাচাইয়ের পর রিভিউটি দেখানো হবে।');
           setRating(0);
           setCustomerName('');
           setCustomerPhone('');
@@ -52,17 +52,17 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
           onSuccess?.();
         },
         onError: () => {
-          toast.error('Failed to submit review');
+          toast.error('রিভিউ পাঠানো যায়নি, আবার চেষ্টা করুন');
         },
       }
     );
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4 font-bangla">
       {/* Rating */}
       <div className="space-y-2">
-        <Label>Your Rating *</Label>
+        <Label>রেটিং *</Label>
         <StarRating
           rating={rating}
           size="lg"
@@ -73,12 +73,12 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
 
       {/* Name */}
       <div className="space-y-2">
-        <Label htmlFor="customer-name">Your Name *</Label>
+        <Label htmlFor="customer-name">আপনার নাম *</Label>
         <Input
           id="customer-name"
           value={customerName}
           onChange={(e) => setCustomerName(e.target.value)}
-          placeholder="Enter your name"
+          placeholder="নাম"
           required
           maxLength={100}
         />
@@ -86,7 +86,7 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
 
       {/* Phone (Optional) */}
       <div className="space-y-2">
-        <Label htmlFor="customer-phone">Phone Number (Optional)</Label>
+        <Label htmlFor="customer-phone">যে নম্বরে অর্ডার করেছিলেন (ঐচ্ছিক)</Label>
         <Input
           id="customer-phone"
           type="tel"
@@ -95,16 +95,17 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
           placeholder="01XXXXXXXXX"
           maxLength={15}
         />
+        <p className="text-xs text-muted-foreground">এই নম্বরে পণ্যটি ডেলিভারি হয়ে থাকলে রিভিউতে "যাচাইকৃত ক্রেতা" দেখাবে। নম্বর কাউকে দেখানো হয় না।</p>
       </div>
 
       {/* Review Text */}
       <div className="space-y-2">
-        <Label htmlFor="review-text">Your Review</Label>
+        <Label htmlFor="review-text">আপনার অভিজ্ঞতা</Label>
         <Textarea
           id="review-text"
           value={reviewText}
           onChange={(e) => setReviewText(e.target.value)}
-          placeholder="Share your experience about this product..."
+          placeholder="পণ্যটি কেমন লাগলো? মান, ডেলিভারি, ছবির সঙ্গে মিল…"
           rows={4}
           maxLength={1000}
         />
@@ -114,12 +115,12 @@ const ReviewForm = ({ productId, onSuccess }: ReviewFormProps) => {
         {isPending ? (
           <>
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            Submitting...
+            পাঠানো হচ্ছে…
           </>
         ) : (
           <>
             <Send className="h-4 w-4 mr-2" />
-            Submit Review
+            রিভিউ পাঠান
           </>
         )}
       </Button>

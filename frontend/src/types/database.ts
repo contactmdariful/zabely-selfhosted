@@ -59,6 +59,12 @@ export interface Product {
   brand_id: string | null;
   created_at: string;
   updated_at: string;
+  /** Real end of the price offer; "limited offer" and the countdown show only while it is in the future. */
+  offer_ends_at?: string | null;
+  /** Short warranty promise, e.g. "স্টেইনলেস স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি". */
+  warranty_text?: string | null;
+  warranty_terms?: string | null;
+  faqs?: { q: string; a: string }[] | null;
 }
 
 export interface ProductImage {

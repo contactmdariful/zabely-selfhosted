@@ -6,8 +6,8 @@ import { productionUrl } from './metaPolicy';
  * - Never on /admin (customer data is shown there): stopped the moment an admin page opens.
  * - Follows the site's "Analytics" permission (and Global Privacy Control), like the other trackers.
  * - Form fields are masked by Clarity's default masking.
+ * - The project id and on/off switch come from Admin → Marketing → Microsoft Clarity (site setting clarity_config).
  */
-const CLARITY_ID = ((import.meta.env.VITE_CLARITY_ID as string | undefined) ?? '').trim() || '';
 
 type ClarityFn = ((...args: unknown[]) => void) & { q?: unknown[][] };
 declare global { interface Window { clarity?: ClarityFn } }
@@ -26,9 +26,15 @@ function load(id: string) {
   loaded = true;
 }
 
-/** Call on every route change. */
-export async function syncClarity(pathname: string) {
-  if (!/^[a-z0-9]{6,20}$/i.test(CLARITY_ID)) return;
+let currentId = '';
+
+/** Call on every route change and whenever the saved setting changes. An empty id turns it off. */
+export async function syncClarity(pathname: string, projectId: string) {
+  currentId = /^[a-z0-9]{6,20}$/i.test(projectId.trim()) ? projectId.trim() : '';
+  if (!currentId) {
+    if (loaded) window.clarity?.('stop');
+    return;
+  }
   if (isAdmin(pathname)) {
     if (loaded) window.clarity?.('stop');
     return;
@@ -37,11 +43,11 @@ export async function syncClarity(pathname: string) {
     if (loaded) window.clarity?.('consent', false);
     return;
   }
-  if (!loaded) load(CLARITY_ID);
+  if (!loaded) load(currentId);
   else window.clarity?.('start');
   window.clarity?.('consent');
   if (!watching) {
     watching = true;
-    onConsentChange(() => { void syncClarity(window.location.pathname); });
+    onConsentChange(() => { void syncClarity(window.location.pathname, currentId); });
   }
 }

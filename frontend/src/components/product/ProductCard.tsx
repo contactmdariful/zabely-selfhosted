@@ -1,4 +1,5 @@
 import { memo, useState, useCallback, useRef, useMemo } from 'react';
+import { isOfferLive } from '@/lib/productOffers';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -173,7 +174,7 @@ const ProductCard = ({ product, ratingData, priority = false }: ProductCardProps
             compact
             discountPercent={hasDiscount ? discountPercent : 0}
             freeShipping={!!product.free_shipping}
-            limitedOffer={!!hasDiscount}
+            limitedOffer={!!hasDiscount && isOfferLive((product as { offer_ends_at?: string | null }).offer_ends_at)}
           />
 
           {/* Rating — top right */}

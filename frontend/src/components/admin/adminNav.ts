@@ -69,6 +69,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     key: 'marketing', title: 'Marketing', icon: Megaphone,
     items: [
       { title: 'Meta Pixel & CAPI', url: '/admin/settings?tab=meta-tracking', perm: 'settings.view' },
+      { title: 'Microsoft Clarity', url: '/admin/settings?tab=clarity', perm: 'settings.view' },
       { title: 'Banners', url: '/admin/banners', perm: 'content.view' },
     ],
   },
@@ -103,6 +104,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { title: 'Store Info', url: '/admin/settings?tab=site-info', perm: 'settings.view' },
       { title: 'Shipping', url: '/admin/settings?tab=shipping', perm: 'settings.view' },
+      { title: 'Delivery & Guarantee', url: '/admin/settings?tab=purchase-info', perm: 'settings.view' },
       { title: 'Payment Gateway', url: '/admin/settings?tab=payment', perm: 'settings.view' },
       { title: 'Advance Payment', url: '/admin/settings?tab=advance-payment', perm: 'settings.view' },
       { title: 'Order Limits', url: '/admin/settings?tab=order-limits', perm: 'settings.view' },

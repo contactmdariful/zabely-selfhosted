@@ -33,6 +33,8 @@ import BlockedEntriesSettings from '@/components/admin/settings/BlockedEntriesSe
 
 import ColorsSettings from '@/components/admin/settings/ColorsSettings';
 import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettings';
+import ClaritySettings from '@/components/admin/settings/ClaritySettings';
+import PurchaseInfoSettings from '@/components/admin/settings/PurchaseInfoSettings';
 import { Json } from '@/integrations/supabase/types';
 import { useSearchParams } from 'react-router-dom';
 
@@ -943,6 +945,8 @@ const Settings = () => {
       case 'advance-payment': return 'Advance Payment';
       case 'fraud-check': return 'Fraud Check Settings';
       case 'colors': return 'Colors Management';
+      case 'clarity': return 'Microsoft Clarity';
+      case 'purchase-info': return 'Delivery & Guarantee';
       default: return 'Settings';
     }
   };
@@ -960,6 +964,8 @@ const Settings = () => {
       case 'advance-payment': return 'Configure advance payment for risky orders';
       case 'fraud-check': return 'Configure Steadfast portal credentials for fraud checking';
       case 'colors': return 'Manage product colors for your store';
+      case 'clarity': return 'Visitor recordings and heatmaps for the storefront';
+      case 'purchase-info': return 'Delivery time, payment and return promises on product pages';
       default: return 'Manage your store settings';
     }
   };
@@ -1844,6 +1850,8 @@ const Settings = () => {
 
         {/* Meta Tracking Tab */}
         {activeTab === 'meta-tracking' && <MetaTrackingSettings />}
+        {activeTab === 'clarity' && <ClaritySettings />}
+        {activeTab === 'purchase-info' && <PurchaseInfoSettings />}
 
         {/* Blocked Entries Tab */}
         {activeTab === 'blocked-entries' && <BlockedEntriesSettings />}

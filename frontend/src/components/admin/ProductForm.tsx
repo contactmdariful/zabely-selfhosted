@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
+import { format } from '@/lib/bdDate';
 import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, ArrowLeft, ExternalLink } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
@@ -54,6 +55,11 @@ function initialFormData(product?: ProductWithDetails | null) {
     is_featured: product?.is_featured ?? false,
     free_shipping: product?.free_shipping ?? false,
     brand_id: product?.brand_id || '',
+    // Dhaka wall time for <input type="datetime-local">.
+    offer_ends_at: product?.offer_ends_at ? format(new Date(product.offer_ends_at), "yyyy-MM-dd'T'HH:mm") : '',
+    warranty_text: product?.warranty_text || '',
+    warranty_terms: product?.warranty_terms || '',
+    faqs: (product?.faqs || []).map((f) => ({ q: f.q || '', a: f.a || '' })),
   };
 }
 
@@ -223,6 +229,10 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         is_featured: formData.is_featured,
         free_shipping: formData.free_shipping,
         brand_id: formData.brand_id || null,
+        offer_ends_at: formData.offer_ends_at ? new Date(`${formData.offer_ends_at}:00+06:00`).toISOString() : null,
+        warranty_text: formData.warranty_text.trim() || null,
+        warranty_terms: formData.warranty_terms.trim() || null,
+        faqs: formData.faqs.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q && f.a),
       };
 
       let productId = product?.id;
@@ -433,6 +443,54 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             value={formData.sku}
             onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
           />
+        </div>
+      </div>
+
+      {/* Offer, warranty and questions shown on the product page */}
+      <div className="space-y-4 rounded-lg border p-4">
+        <div>
+          <p className="font-semibold">Offer, warranty & questions</p>
+          <p className="text-xs text-muted-foreground font-bangla">শুধু সত্যি তথ্য লিখুন। খালি রাখলে প্রোডাক্ট পেজে দেখাবে না।</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
+          <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}
+            onChange={(e) => setFormData({ ...formData, offer_ends_at: e.target.value })} className="max-w-xs" />
+          <p className="text-xs text-muted-foreground font-bangla">সময় দিলে পেজে "অফার শেষ হবে" কাউন্টডাউন দেখাবে। না দিলে "লিমিটেড অফার" লেখা দেখাবে না।</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="warranty_text">Warranty (one line)</Label>
+          <Input id="warranty_text" maxLength={200} value={formData.warranty_text} placeholder="যেমন: স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি"
+            onChange={(e) => setFormData({ ...formData, warranty_text: e.target.value })} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="warranty_terms">Warranty conditions</Label>
+          <Textarea id="warranty_terms" rows={2} maxLength={1000} value={formData.warranty_terms} placeholder="যেমন: ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানি বা বাইরে রাখলে প্রযোজ্য নয়"
+            onChange={(e) => setFormData({ ...formData, warranty_terms: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label>Questions & answers (FAQ)</Label>
+            <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+              onClick={() => setFormData({ ...formData, faqs: [...formData.faqs, { q: '', a: '' }] })}>
+              <Plus className="mr-1 h-3 w-3" />Add question
+            </Button>
+          </div>
+          {formData.faqs.length === 0 && <p className="text-xs text-muted-foreground font-bangla">যেমন: কত জোড়া জুতা রাখা যায়? জোড়া লাগাতে হয়?</p>}
+          {formData.faqs.map((f, i) => (
+            <div key={i} className="space-y-1.5 rounded-md border bg-muted/30 p-2">
+              <div className="flex gap-2">
+                <Input value={f.q} placeholder="প্রশ্ন" maxLength={200} aria-label={`Question ${i + 1}`}
+                  onChange={(e) => setFormData({ ...formData, faqs: formData.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) })} />
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove question ${i + 1}`}
+                  onClick={() => setFormData({ ...formData, faqs: formData.faqs.filter((_, j) => j !== i) })}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <Textarea value={f.a} rows={2} placeholder="উত্তর" maxLength={1000} aria-label={`Answer ${i + 1}`}
+                onChange={(e) => setFormData({ ...formData, faqs: formData.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) })} />
+            </div>
+          ))}
         </div>
       </div>
 
