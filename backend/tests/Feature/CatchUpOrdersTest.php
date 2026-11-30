@@ -84,7 +84,7 @@ class CatchUpOrdersTest extends TestCase
         $this->assertSame(3, (int) DB::table('product_variants')->where('id', $vRed)->value('stock'));
 
         // The old site somehow passes our sequence: new numbers stay ahead
-        $src->table('orders')->insert(['id' => (string) Str::uuid(), 'order_number' => '400', 'customer_name' => 'X', 'customer_phone' => '01900000003',
+        $src->table('orders')->insert(['id' => (string) Str::uuid(), 'order_number' => '400', 'customer_id' => $known, 'customer_name' => 'X', 'customer_phone' => '01900000003',
             'customer_address' => 'X', 'status' => 'pending', 'total' => 1, 'created_at' => '2026-11-30 11:00:00']);
         $this->artisan('zabely:catch-up-orders', ['--since' => '2026-11-30T10:00:00Z'])->assertSuccessful();
         $this->assertSame(400, (int) DB::table('sequences')->where('name', 'order_number')->value('value'));
