@@ -7,6 +7,9 @@ name: Site preview on a copy of the live data
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -82,6 +85,27 @@ jobs:
           npm i --no-save --no-audit --no-fund playwright@1.49.1
           npx playwright install --with-deps chromium
           node e2e/site-walk.mjs
+      - name: Details of every problem
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, collections, os
+          r = json.load(open(os.environ['RUNNER_TEMP'] + '/site-walk/report.json'))
+          for x in r:
+              if x.get('failed') or x.get('pageErrors'):
+                  print('PAGE', x['path'], '| failed:', x['failed'], '| errors:', x['pageErrors'])
+          c = collections.Counter(m[:220] for x in r for m in x.get('console', []))
+          for m, n in c.most_common(25):
+              print('CONSOLE', n, m)
+          PY
+      - name: Storefront screenshots to the preview-shots branch (public pages only)
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/site-walk/shots"
+          git init -q && git checkout -q -b preview-shots
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -q -m "Storefront screenshots from site preview run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-shots
       - name: Laravel errors
         if: always()
         run: grep -E "ERROR|Exception" backend/storage/logs/laravel.log | cut -c1-300 | sort | uniq -c | sort -rn | head -40 || true
