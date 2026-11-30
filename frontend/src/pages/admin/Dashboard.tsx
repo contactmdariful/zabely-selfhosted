@@ -400,7 +400,7 @@ const Dashboard = () => {
           </div>
         </div>
 
-        <nav aria-label="Shortcuts" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <nav aria-label="Shortcuts" className="grid grid-cols-3 gap-2 xl:grid-cols-6">
           {shortcuts.map((a) => (
             <Link key={a.to} to={a.to}
               className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[11px] font-medium transition-colors sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm ${a.primary ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-background hover:border-primary/50 hover:text-primary'}`}>
