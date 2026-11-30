@@ -92,7 +92,7 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
         );
       })()}
       {order.status === 'shipped' && <CourierListDetails display={courierDisplay} loading={courierLoading} error={courierError} />}
-      {hint.kind !== 'none' && (
+      {hint.kind !== 'none' && !(order.status === 'pending' && order.call_status === 'waiting_for_call') && (
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
