@@ -124,6 +124,13 @@ rm -rf "$WEB"
 mkdir -p "$DOCROOT/storage/v1/object"
 ln -sfn "$APP/shared/storage/app/public" "$DOCROOT/storage/v1/object/public"
 
+# ---- The real shop is live: the test subdomain only redirects to it (no second way into live data)
+if [ "$DOMAIN" = "zabely.com" ] && [ -d "$HOME/zabely.qafely.com" ]; then
+  find "$HOME/zabely.qafely.com" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin -exec rm -rf {} +
+  printf 'RewriteEngine On\nRewriteCond %%{REQUEST_URI} !^/\\.well-known/\nRewriteRule ^ https://zabely.com%%{REQUEST_URI} [L,R=301]\n' > "$HOME/zabely.qafely.com/.htaccess"
+  log "test subdomain now redirects to zabely.com"
+fi
+
 # ---- Scheduler (SMS queue, courier sync, low-stock alert)
 LINE="* * * * * cd $APP/current && $PHP artisan schedule:run >> /dev/null 2>&1 # zabely-scheduler"
 ( crontab -l 2>/dev/null | grep -v 'zabely-scheduler' || true; echo "$LINE" ) | crontab -

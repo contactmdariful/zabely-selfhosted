@@ -137,6 +137,10 @@ jobs:
           SKIP="migrations cache cache_locks sessions jobs job_batches failed_jobs"
           TABLES=$($DB mariadb -uroot -proot -N -e "select table_name from information_schema.tables where table_schema='zabely' and table_type='BASE TABLE' order by table_name")
           IGN=""; for t in $SKIP; do IGN="$IGN --ignore-table=zabely.$t"; done
+          if [ "$CATCHUP" = 1 ]; then
+            # Switch-over: an SMS still waiting in the copy is the old site's to send — never twice
+            $DB mariadb -uroot -proot zabely -e "update order_sms_jobs set state='done' where state<>'done'; select concat('sms jobs left to the old site: ', row_count())"
+          fi
           {
             echo "SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0; SET time_zone='+00:00'; SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO';"
             for t in $TABLES; do echo " $SKIP " | grep -q " $t " || echo "TRUNCATE TABLE \`$t\`;"; done
@@ -192,7 +196,11 @@ jobs:
         run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT bash ~/zabely-incoming/remote-deploy.sh"
 
       - name: Smoke test
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
         run: |
+          # Ask this server directly, even while the domain's DNS still points elsewhere
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" "$@"; }
           sleep 3
           for p in / /up /sitemap.xml /favicon.ico; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"
