@@ -59,10 +59,12 @@ jobs:
           echo "purchase events since switch:".PHP_EOL;
           foreach (DB::table("fb_purchase_events as f")->join("orders as o","o.id","=","f.order_id")->where("f.created_at",">=",$since)->orderByDesc("f.created_at")->limit(15)->get(["o.order_number","o.status","f.status","f.sent_at","f.error_message","f.retry_count"]) as $r) echo "   #$r->order_number order=$r->status purchase=$r->status sent=$r->sent_at tries=".($r->retry_count+1)." err=".substr((string)$r->error_message,0,120).PHP_EOL;
           echo "confirmed-or-later orders since switch without a sent Purchase: ".DB::table("orders as o")->where("o.created_at",">=",$since)->whereIn("o.status",["confirmed","processing","shipped","delivered","partial_delivered"])->whereNotExists(fn($q)=>$q->from("fb_purchase_events as f")->whereColumn("f.order_id","o.id")->where("f.status","sent"))->count().PHP_EOL;
+          foreach (DB::table("orders")->where("created_at",">=",$since)->orderBy("created_at")->get(["id","order_number","status","created_at"]) as $o) { echo "ORDER #$o->order_number $o->status $o->created_at".PHP_EOL; foreach (DB::table("order_sms_jobs")->where("order_id",$o->id)->get() as $j) echo "   sms job $j->order_status state=$j->state attempts=$j->attempts due=$j->due_at err=".substr((string)$j->last_error,0,150).PHP_EOL; foreach (DB::table("sms_logs")->where("order_id",$o->id)->get() as $l) echo "   sms log $l->type $l->status $l->created_at".PHP_EOL; }
           echo "meta queue waiting: ".DB::table("meta_event_queue")->count()." oldest: ".DB::table("meta_event_queue")->min("created_at").PHP_EOL;
           echo "sms since switch: ".json_encode(DB::table("sms_logs")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")).PHP_EOL;
           foreach (DB::table("sms_logs")->where("created_at",">=",$since)->where("status","<>","sent")->limit(5)->get(["phone","type","response","created_at"]) as $r) echo "   failed sms $r->type $r->created_at ".substr((string)$r->response,0,160).PHP_EOL;
           '
+          echo "laravel errors (last 10):"; tail -n 400 storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep "production.ERROR" | tail -n 10 | cut -c1-220
           SH
               ;;
             db-find)
