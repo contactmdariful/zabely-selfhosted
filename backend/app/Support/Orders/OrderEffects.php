@@ -3,6 +3,7 @@
 namespace App\Support\Orders;
 
 use App\Support\Background;
+use App\Support\Courier\CourierHistory;
 use App\Support\Sms\OrderNotifier;
 
 /**
@@ -52,9 +53,10 @@ final class OrderEffects
         }
     }
 
+    /** warmCourierRating(): fill the rating cache now so the admin list shows the rating at once. */
     private static function warmCourierRating(string $phone): void
     {
-        // Ported with check-courier-history (phase 4).
+        CourierHistory::handle(['phone' => $phone]);
     }
 
     private static function dispatchOrderPlaced(array $result, array $payload, ?string $userAgent): void
