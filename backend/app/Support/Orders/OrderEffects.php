@@ -127,6 +127,28 @@ final class OrderEffects
         return 'https://'.$host.$path;
     }
 
+    /** checkoutSnapshot(): checkout page URL, browser user agent and ad-click time saved on the order. */
+    public static function checkoutSnapshot(array $body, ?string $userAgent, ?int $nowMs = null): array
+    {
+        $nowMs ??= (int) floor(microtime(true) * 1000);
+        $ctx = self::record($body['meta_context'] ?? null);
+        $out = [];
+        $url = self::sourceUrl(($ctx['event_source_url'] ?? null) ?: ($body['event_source_url'] ?? null));
+        if ($url !== null) {
+            $out['meta_checkout_url'] = $url;
+        }
+        if ($userAgent !== null && self::text($userAgent, 2000) !== null) {
+            $out['meta_client_user_agent'] = $userAgent;
+        }
+        $at = $ctx['click_observed_at'] ?? null;
+        $at = is_int($at) || (is_float($at) && floor($at) === $at) || (is_string($at) && preg_match('/^\s*\d+\s*$/', $at)) ? (int) $at : null;
+        if ($at !== null && $at > 0 && $at <= 9_007_199_254_740_991 && $at <= $nowMs && $nowMs - $at < 90 * 86_400_000) {
+            $out['meta_click_time'] = gmdate('Y-m-d\TH:i:s', intdiv($at, 1000)).sprintf('.%03dZ', $at % 1000);
+        }
+
+        return $out;
+    }
+
     private static function jsLength(string $s): int
     {
         return intdiv(strlen((string) mb_convert_encoding($s, 'UTF-16LE', 'UTF-8')), 2);
