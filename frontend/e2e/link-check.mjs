@@ -29,6 +29,8 @@ const external = new Map();
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
 await ctx.route((url) => new URL(url).origin !== origin, (r) => r.abort());
+// meta-capi never leaves: answered here so audit visits never reach Meta as real traffic
+await ctx.route((url) => new URL(url).pathname === '/functions/v1/meta-capi', (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true,"queued":true}' }));
 const tab = await ctx.newPage();
 let cur;
 tab.on('pageerror', (e) => cur?.errors.push(String(e.message || e).slice(0, 200)));

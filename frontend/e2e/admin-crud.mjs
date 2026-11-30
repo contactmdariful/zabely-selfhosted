@@ -11,6 +11,8 @@ const stamp = Date.now().toString(36);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.route((url) => new URL(url).origin !== BASE, (r) => r.abort());
+// meta-capi never leaves: answered here so audit visits never reach Meta as real traffic
+await ctx.route((url) => new URL(url).pathname === '/functions/v1/meta-capi', (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true,"queued":true}' }));
 const tab = await ctx.newPage();
 const problems = [];
 let writes = [];

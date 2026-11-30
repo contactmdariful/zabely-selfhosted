@@ -61,7 +61,11 @@ async function walk(context, paths, { shots }) {
   await tab.close();
 }
 
-const isolate = async (ctx) => ctx.route((url) => new URL(url).origin !== BASE, (route) => route.abort());
+const isolate = async (ctx) => {
+  await ctx.route((url) => new URL(url).origin !== BASE, (route) => route.abort());
+  // meta-capi never leaves: answered here so audit visits never reach Meta as real traffic
+  await ctx.route((url) => new URL(url).pathname === '/functions/v1/meta-capi', (route) => route.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true,"queued":true}' }));
+};
 
 // Storefront: phone-sized screen (most customers) — then the same pages on desktop for a few.
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
