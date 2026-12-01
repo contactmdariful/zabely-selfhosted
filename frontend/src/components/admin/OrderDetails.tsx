@@ -1226,9 +1226,11 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{item.product_name}</div>
-                    <div className="text-sm text-muted-foreground">
-                      Size: {item.size} years
-                    </div>
+                    {(item.size || item.color) && (
+                      <div className="text-sm text-muted-foreground">
+                        {[item.size && `Size: ${item.size}`, item.color && `Color: ${item.color}`].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
                   </div>
                   {/* Quantity Controls */}
                   {(canShip(order.status) || order.status === 'abandoned') ? (

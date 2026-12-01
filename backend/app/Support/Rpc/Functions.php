@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -293,6 +293,91 @@ final class Functions
                 'entity_type' => 'order', 'entity_id' => $o->id, 'details' => json_encode(['order_number' => $o->order_number])]);
 
             return ['success' => true, 'idempotent' => false];
+        });
+    }
+
+    /**
+     * Order page − / + on an item (before shipping). Stock moves with the change; subtotal/total follow.
+     * Incomplete orders keep their cart in notes.cart_data (item key "abandoned-<index>").
+     */
+    public function admin_update_order_item_quantity(array $a): array
+    {
+        $this->requireStaff();
+        $qty = $a['_quantity'] ?? null;
+        if (! is_int($qty) && ! (is_string($qty) && ctype_digit($qty))) {
+            $this->fail('Invalid quantity');
+        }
+        $qty = (int) $qty;
+        if ($qty < 1 || $qty > 1000) {
+            $this->fail('Invalid quantity');
+        }
+        $orderId = (string) ($a['_order_id'] ?? '');
+        $key = (string) ($a['_item_key'] ?? '');
+
+        return DB::transaction(function () use ($orderId, $key, $qty) {
+            $o = Str::isUuid($orderId) ? DB::table('orders')->where('id', $orderId)->lockForUpdate()->first() : null;
+            if (! $o || $o->is_deleted) {
+                $this->fail('Order unavailable');
+            }
+            if (! in_array($o->status, ['abandoned', 'pending', 'confirmed'], true)) {
+                $this->fail('Quantity can only be changed before shipping');
+            }
+            $old = (array) $o;
+            $total = fn (string $sub, string $ship) => max(0.0, (float) bcsub(bcadd($sub, $ship, 2), (string) ($o->discount_amount ?? '0'), 2));
+
+            if ($o->status === 'abandoned') {
+                $meta = json_decode((string) $o->notes, true);
+                $cart = is_array($meta) ? ($meta['cart_data'] ?? null) : null;
+                $idx = preg_match('/^abandoned-(\d+)$/', $key, $m) ? (int) $m[1] : -1;
+                if (! is_array($cart) || ! isset($cart[$idx])) {
+                    $this->fail('Item not found');
+                }
+                $cart[$idx]['quantity'] = $qty;
+                $sub = '0';
+                $allFree = true;
+                foreach ($cart as $e) {
+                    $sub = bcadd($sub, bcmul((string) ($e['price'] ?? 0), (string) (int) ($e['quantity'] ?? 0), 2), 2);
+                    $pid = $e['productId'] ?? $e['product_id'] ?? null;
+                    $allFree = $allFree && $pid && Str::isUuid((string) $pid) && (bool) DB::table('products')->where('id', $pid)->value('free_shipping');
+                }
+                $ship = $allFree ? '0' : (string) $o->shipping_cost;
+                $meta['cart_data'] = $cart;
+                $changes = ['notes' => json_encode($meta, JSON_UNESCAPED_UNICODE), 'subtotal' => $sub, 'shipping_cost' => $ship, 'total' => $total($sub, $ship), 'updated_at' => $this->now()];
+            } else {
+                $item = Str::isUuid($key) ? DB::table('order_items')->where('id', $key)->where('order_id', $o->id)->lockForUpdate()->first() : null;
+                if (! $item) {
+                    $this->fail('Item not found');
+                }
+                $diff = $qty - (int) $item->quantity;
+                if ($diff !== 0) {
+                    $color = $item->color ?: null;
+                    $size = (string) ($item->size ?? '');
+                    $v = DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
+                        ->where('pv.product_id', $item->product_id)
+                        ->where(fn ($q) => $q->whereNull('pv.color_id')->when($color !== null, fn ($q) => $q->orWhereRaw('lower(c.name) = lower(?)', [$color])))
+                        ->where(fn ($q) => $size === '' ? $q : $q->where('s.name', $size)->orWhereNull('pv.size_id'))
+                        ->orderByRaw($color !== null ? 'lower(c.name) = lower(?) desc' : '0', $color !== null ? [$color] : [])
+                        ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
+                    if ($v) {
+                        if ($diff > 0 && $v->stock < $diff) {
+                            $this->fail("Only {$v->stock} in stock");
+                        }
+                        DB::table('product_variants')->where('id', $v->id)->update(['stock' => max(0, (int) $v->stock - $diff)]);
+                        WriteHooks::afterWrite('product_variants');
+                    }
+                    DB::table('order_items')->where('id', $item->id)->update(['quantity' => $qty, 'total' => bcmul((string) $item->product_price, (string) $qty, 2)]);
+                }
+                $sub = (string) DB::table('order_items')->where('order_id', $o->id)->sum('total');
+                $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
+                    ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
+                $ship = $allFree ? '0' : (string) $o->shipping_cost;
+                $changes = ['subtotal' => $sub, 'shipping_cost' => $ship, 'total' => $total($sub, $ship), 'updated_at' => $this->now()];
+            }
+            WriteHooks::beforeUpdate('orders', $old, $changes);
+            DB::table('orders')->where('id', $o->id)->update($changes);
+            WriteHooks::afterUpdate('orders', $old, $changes);
+
+            return ['success' => true, 'subtotal' => round((float) $changes['subtotal'], 2)];
         });
     }
 
