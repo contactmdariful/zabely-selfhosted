@@ -15,6 +15,7 @@ import ProfitWaterfall from '@/components/admin/finance/ProfitWaterfall';
 import FinanceOrdersTable from '@/components/admin/finance/FinanceOrdersTable';
 import CourierStatementUpload from '@/components/admin/finance/CourierStatementUpload';
 import FinanceSettingsCard from '@/components/admin/finance/FinanceSettingsCard';
+import CourierPaymentsCard from '@/components/admin/finance/CourierPaymentsCard';
 
 const d = (x: Date) => format(x, 'yyyy-MM-dd');
 const PRESETS: { key: string; label: string; range: () => FinanceRange }[] = [
@@ -72,7 +73,7 @@ export default function Accounting() {
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            {r.estimated_courier_orders > 0 && <>{r.estimated_courier_orders} order{r.estimated_courier_orders === 1 ? ' uses' : 's use'} an estimated courier charge — upload the Steadfast payment file below to use the real one. </>}
+            {r.estimated_courier_orders > 0 && <>{r.estimated_courier_orders} order{r.estimated_courier_orders === 1 ? ' uses' : 's use'} an estimated courier charge — the real charge arrives with the next Steadfast payout (read every hour). </>}
             {r.missing_cost_orders > 0 && <>{r.missing_cost_orders} order{r.missing_cost_orders === 1 ? ' has' : 's have'} a product without cost price.</>}
           </p>
         </div>
@@ -130,6 +131,8 @@ export default function Accounting() {
       </div>
 
       <div className="mb-4"><FinanceOrdersTable orders={r?.orders} loading={isLoading} /></div>
+
+      <div className="mb-4"><CourierPaymentsCard /></div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <CourierStatementUpload />

@@ -27,6 +27,8 @@ export interface FinanceOrderRow {
   profit: number | null;
   missing_cost: boolean;
   total: number;
+  /** Confirmed / shipped: what it should earn once delivered. */
+  expected?: boolean;
 }
 
 export interface FinanceConfig {
@@ -161,6 +163,44 @@ export function useCourierStatement() {
     mutationFn: (v: { action: 'preview' | 'apply'; fileName: string; fileBase64: string }) =>
       invokeFunction<StatementResult>('courier-statement', { action: v.action, file_name: v.fileName, file_base64: v.fileBase64 }),
     onSuccess: (_d, v) => { if (v.action === 'apply') invalidate(); },
+  });
+}
+
+export interface CourierPayment {
+  payment_id: string;
+  method: string | null;
+  status: string | null;
+  amount: number;
+  due_bills: number;
+  charges: number;
+  total: number;
+  parcels: number;
+  matched_orders: number;
+  requested_at: string | null;
+  paid_at: string | null;
+  synced_at: string | null;
+}
+
+export function useCourierPayments() {
+  return useQuery({
+    queryKey: ['courier-payments'],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_courier_payments' as never);
+      if (error) throw error;
+      return (data ?? []) as unknown as CourierPayment[];
+    },
+  });
+}
+
+export interface PayoutSyncResult { payments: number; fetched: number; parcels: number; orders_updated: number; unmatched: number; errors: string[] }
+
+export function useSyncCourierPayments() {
+  const client = useQueryClient();
+  const invalidate = useInvalidateFinance();
+  return useMutation({
+    mutationFn: (full: boolean) => invokeFunction<PayoutSyncResult>('courier-payments', { full }),
+    onSuccess: () => { invalidate(); client.invalidateQueries({ queryKey: ['courier-payments'] }); },
   });
 }
 

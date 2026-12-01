@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -319,6 +319,18 @@ final class Functions
     }
 
     /** Money breakdown of one order (order details). */
+    /** Steadfast payouts read from its API, newest first. */
+    public function admin_courier_payments(array $a): array
+    {
+        $this->requireAccounting();
+        $num = fn ($v) => round((float) $v, 2);
+
+        return DB::table('courier_payments')->orderByDesc('paid_at')->orderByDesc('requested_at')->limit(200)->get()
+            ->map(fn ($p) => ['payment_id' => $p->payment_id, 'method' => $p->method, 'status' => $p->status, 'amount' => $num($p->amount),
+                'due_bills' => $num($p->due_bills), 'charges' => $num($p->charges), 'total' => $num($p->total), 'parcels' => (int) $p->parcels,
+                'matched_orders' => (int) $p->matched_orders, 'requested_at' => $p->requested_at, 'paid_at' => $p->paid_at, 'synced_at' => $p->synced_at])->all();
+    }
+
     public function admin_order_finance(array $a): array
     {
         $this->requireAccounting();
