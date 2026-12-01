@@ -1,33 +1,21 @@
 <?php
-// Read-only look at the Steadfast payments API (GET only): every payment with its totals and parcel count.
-// Run on the server through Server ops → steadfast-probe.
+// Read-only: what Steadfast really charges per parcel, by our delivery zone.
+// Exact charges only: single-parcel payouts, webhook messages, payment files. Plus the saved estimate setting.
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 
-$c = DB::table('couriers')->where('code', 'steadfast')->first();
-if (! $c || ! $c->api_key) { echo "no steadfast courier\n"; return; }
-$base = 'https://portal.packzy.com/api/v1';
-$h = ['Api-Key' => $c->api_key, 'Secret-Key' => $c->api_secret, 'Accept' => 'application/json'];
-$seen = [];
-for ($page = 1; $page <= 20; $page++) {
-    $r = Http::withHeaders($h)->timeout(30)->get("$base/payments", ['page' => $page]);
-    $list = $r->json('payments') ?? [];
-    echo "== page $page -> ".$r->status()." ".count($list)." payments; keys: ".implode(',', array_keys($r->json() ?? []))."\n";
-    $new = 0;
-    foreach ($list as $p) { if (isset($seen[$p['payment_id']])) continue; $seen[$p['payment_id']] = $p; $new++; }
-    if (! $new) break;
+echo "== finance_config: ".DB::table('site_settings')->where('key', 'finance_config')->value('value')."\n";
+$single = DB::table('courier_payments')->where('parcels', 1)->pluck('payment_id');
+$rows = DB::table('orders')->where('is_deleted', false)->whereNotNull('courier_charge')
+    ->where(fn ($q) => $q->whereIn('courier_payment_ref', $single)->orWhereIn('courier_charge_source', ['webhook', 'statement', 'manual']))
+    ->get(['order_number', 'shipping_zone', 'status', 'courier_charge', 'courier_charge_source', 'courier_payment_ref', 'shipping_cost', 'delivered_at']);
+echo "== exact charges: ".count($rows)."\n";
+foreach ($rows as $r) echo "  #$r->order_number zone=$r->shipping_zone status=$r->status charge=$r->courier_charge src=$r->courier_charge_source ref=$r->courier_payment_ref customer_paid=$r->shipping_cost delivered=$r->delivered_at\n";
+echo "== payouts where every parcel is one zone (charge per parcel = due_bills / parcels):\n";
+foreach (DB::table('courier_payments')->orderBy('paid_at')->get() as $p) {
+    $zones = DB::table('orders')->where('courier_payment_ref', $p->payment_id)->pluck('shipping_zone')->unique()->values()->all();
+    $per = $p->parcels ? round($p->due_bills / $p->parcels, 1) : 0;
+    echo "  $p->payment_id paid=".substr((string) $p->paid_at, 0, 10)." parcels=$p->parcels due=$p->due_bills per_parcel=$per zones=".implode('/', $zones)."\n";
 }
-echo "== ".count($seen)." payments\n";
-$ours = 0; $all = 0;
-foreach ($seen as $id => $p) {
-    $d = Http::withHeaders($h)->timeout(30)->get("$base/payments/".rawurlencode($id))->json('payment') ?? [];
-    $cons = $d['consignments'] ?? [];
-    $cod = array_sum(array_map(fn ($x) => (float) ($x['cod_amount'] ?? 0), $cons));
-    $st = array_count_values(array_map(fn ($x) => (string) ($x['status'] ?? '?'), $cons));
-    $matched = DB::table('orders')->whereIn('consignment_id', array_map(fn ($x) => (string) $x['consignment_id'], $cons))->count();
-    $all += count($cons); $ours += $matched;
-    echo "$id paid={$p['paid_at']} amount={$p['amount']} due_bills={$p['due_bills']} paid_bills={$p['paid_bills']} charges={$p['charges']} total={$p['total']} | parcels=".count($cons)." cod_sum=$cod matched_orders=$matched status=".json_encode($st)."\n";
-    if ($id === 'SFC-33571260') echo "   keys of a parcel: ".implode(',', array_keys($cons[0] ?? []))."\n";
-}
-echo "== parcels in payments: $all, matched to our orders: $ours\n";
-echo "== orders with consignment: ".DB::table('orders')->whereNotNull('consignment_id')->count().", delivered/partial/returned: ".DB::table('orders')->whereIn('status', ['delivered', 'partial_delivered', 'returned'])->count()."\n";
+echo "== in transit / waiting now (charge still estimated):\n";
+foreach (DB::table('orders')->where('is_deleted', false)->whereIn('status', ['confirmed', 'shipped'])->orderBy('order_number')->get(['order_number', 'shipping_zone', 'status', 'consignment_id', 'shipping_cost', 'courier_charge']) as $o)
+    echo "  #$o->order_number $o->status zone=$o->shipping_zone cid=".($o->consignment_id ? 'yes' : 'no')." customer_paid=$o->shipping_cost charge=".($o->courier_charge ?? 'estimate')."\n";
