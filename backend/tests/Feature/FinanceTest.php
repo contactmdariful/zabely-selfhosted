@@ -220,4 +220,27 @@ class FinanceTest extends TestCase
             'size' => null, 'color' => null, 'quantity' => 1, 'total' => 2999], $this->admin() + ['Prefer' => 'return=representation'])->assertCreated();
         $this->assertSame(['', ''], DB::table('order_items')->where('order_id', $id)->pluck('size')->all());
     }
+
+    public function test_staff_change_item_quantity_before_shipping_with_stock(): void
+    {
+        $variant = (string) Str::uuid();
+        DB::table('product_variants')->insert(['id' => $variant, 'product_id' => $this->prod, 'stock' => 10]);
+        $id = $this->order(['status' => 'pending'], 3);
+        DB::table('orders')->where('id', $id)->update(['shipping_cost' => 60, 'total' => 9057]);
+        $item = DB::table('order_items')->where('order_id', $id)->value('id');
+        $h = $this->admin();
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 1], $h)
+            ->assertOk()->assertJsonPath('success', true);
+        $this->assertSame([1, '2999.00'], [(int) DB::table('order_items')->where('id', $item)->value('quantity'), (string) DB::table('order_items')->where('id', $item)->value('total')]);
+        $o = DB::table('orders')->where('id', $id)->first();
+        $this->assertSame(['2999.00', '3059.00'], [(string) $o->subtotal, (string) $o->total]);
+        $this->assertSame(12, (int) DB::table('product_variants')->where('id', $variant)->value('stock'));
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 20], $h)->assertStatus(400);
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 0], $h)->assertStatus(400);
+        DB::table('orders')->where('id', $id)->update(['status' => 'shipped']);
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 2], $h)->assertStatus(400);
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 2], ['apikey' => 'pk'])->assertStatus(400);
+    }
 }
