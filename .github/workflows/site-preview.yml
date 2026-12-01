@@ -111,7 +111,7 @@ jobs:
           git add -A && git commit -q -m "Storefront screenshots from site preview run ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-shots
       - name: Admin screenshots to the admin-shots branch (private repo; delete the branch after review)
-        if: always() && (inputs.script == 'admin-ui.mjs' || inputs.script == 'product-page.mjs' || inputs.script == 'admin-profile.mjs')
+        if: always() && (inputs.script == 'admin-ui.mjs' || inputs.script == 'product-page.mjs' || inputs.script == 'admin-profile.mjs' || inputs.script == 'accounting.mjs')
         run: |
           cd "$RUNNER_TEMP/site-walk/shots"
           git init -q && git checkout -q -b admin-shots

@@ -246,7 +246,7 @@ final class PlaceStorefrontOrder
 
             Rows::insert('order_items', [
                 'order_id' => $order['id'], 'product_id' => $product->id, 'product_name' => $product->name_en,
-                'product_price' => $product->price, 'cost_price' => $product->cost_price,
+                'product_price' => $product->price, 'cost_price' => $product->cost_price, 'extra_cost' => $product->extra_cost,
                 'size' => $size, 'color' => $color, 'quantity' => $qty,
                 'total' => self::money(self::paisa($product->price) * $qty),
             ]);
@@ -291,7 +291,7 @@ final class PlaceStorefrontOrder
             $q->sharedLock();
         }
 
-        return $q->first(['id', 'name_en', 'price', 'cost_price']);
+        return $q->first(['id', 'name_en', 'price', 'cost_price', 'extra_cost']);
     }
 
     private static function setting(string $key, mixed $missing = []): mixed

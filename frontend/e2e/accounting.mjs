@@ -1,0 +1,123 @@
+/**
+ * Accounting audit on the CI copy: report numbers, courier payment file (preview → save), order profit panel,
+ * manual courier charge, product packaging field; desktop + mobile screenshots.
+ *   BASE=http://127.0.0.1:4173 ADMIN_EMAIL=… ADMIN_PASSWORD=… OUT=/tmp/x node e2e/accounting.mjs
+ */
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const BASE = process.env.BASE || 'http://127.0.0.1:4173';
+const OUT = (process.env.OUT || '/tmp/accounting') + '/shots';
+mkdirSync(OUT, { recursive: true });
+const problems = [];
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+await ctx.route((url) => new URL(url).origin !== BASE, (r) => r.abort());
+await ctx.route((url) => new URL(url).pathname === '/functions/v1/meta-capi', (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true}' }));
+const tab = await ctx.newPage();
+tab.on('pageerror', (e) => problems.push(`PAGE ERROR ${String(e.message).slice(0, 200)}`));
+tab.on('response', async (r) => {
+  const u = new URL(r.url());
+  if (u.origin === BASE && /^\/(rest|auth|functions)\/v1\//.test(u.pathname) && r.status() >= 400) {
+    let body = ''; try { body = (await r.text()).slice(0, 200); } catch {}
+    problems.push(`API ${r.status()} ${r.request().method()} ${u.pathname} ${body}`);
+  }
+});
+async function step(name, fn) {
+  let res = 'ok';
+  try { await fn(); } catch (e) { res = 'FAIL ' + String(e.message).split('\n')[0].slice(0, 220); problems.push(`[${name}] ${res}`); }
+  await tab.waitForTimeout(800);
+  console.log(`STEP ${name}: ${res}`);
+}
+const api = (path, init = {}) => tab.evaluate(async ({ path, init }) => {
+  const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
+  const token = key ? JSON.parse(localStorage.getItem(key)).access_token : '';
+  const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', apikey: 'x', authorization: `Bearer ${token}`, ...(init.headers || {}) } });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}, { path, init });
+
+await tab.goto(BASE + '/admin/login', { waitUntil: 'networkidle' });
+await tab.fill('#email', process.env.ADMIN_EMAIL);
+await tab.fill('#password', process.env.ADMIN_PASSWORD);
+await tab.click('button[type=submit]');
+await tab.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 30_000 });
+
+let before;
+await step('report: last 3 months', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const r = await api('/rest/v1/rpc/admin_finance_report', { method: 'POST', body: JSON.stringify({ _from: '2025-01-01', _to: today }) });
+  if (r.status !== 200) throw new Error(JSON.stringify(r));
+  before = r.body;
+  const { orders, config, expenses_by_category, ...totals } = before;
+  console.log('ALL-TIME', JSON.stringify(totals));
+  const check = Math.round((before.order_profit + before.return_loss + before.other_income - before.expenses) * 100) / 100;
+  if (Math.abs(check - before.net_profit) > 0.02) throw new Error(`net profit mismatch ${check} vs ${before.net_profit}`);
+});
+
+await step('accounting page (desktop)', async () => {
+  await tab.goto(BASE + '/admin/accounting', { waitUntil: 'networkidle' });
+  await tab.getByText('How the profit is counted').waitFor({ timeout: 20_000 });
+  await tab.getByRole('button', { name: '3 months' }).click();
+  await tab.waitForTimeout(2500);
+  await tab.screenshot({ path: `${OUT}/accounting-desktop.png`, fullPage: true });
+});
+
+let sample = [];
+await step('payment file: preview and save', async () => {
+  const r = await api('/rest/v1/orders?select=id,order_number,consignment_id,total,shipping_cost&status=eq.delivered&consignment_id=not.is.null&order=created_at.desc&limit=3');
+  sample = r.body || [];
+  if (sample.length === 0) throw new Error('no delivered order with a consignment');
+  const csv = ['Order ID,Tracking Code,Invoice,Delivery Status,COD Amount,Shipping Charge,COD Charge,Payment Status,Delivery Time',
+    ...sample.map((o, i) => `${o.consignment_id},,${i === 0 ? o.id : ''},Delivered,${o.total},${[175, 155, 195][i]},${(o.total / 100).toFixed(2)},Paid,2026-11-28 01:23:07 pm`),
+    '999999999,SFRX,,Delivered,100,80,1,Paid,'].join('\n');
+  const file = `${OUT}/../payment-SFC-1234.csv`;
+  writeFileSync(file, csv);
+  await tab.setInputFiles('input[aria-label="Courier payment file"]', file);
+  await tab.getByText(`${sample.length} of ${sample.length + 1} parcels matched`).waitFor({ timeout: 15_000 });
+  await tab.screenshot({ path: `${OUT}/statement-preview.png`, fullPage: true });
+  await tab.getByRole('button', { name: `Save charges for ${sample.length} orders` }).click();
+  await tab.getByText(`Saved courier charges for ${sample.length} orders`).waitFor({ timeout: 15_000 });
+  const o = await api(`/rest/v1/rpc/admin_order_finance`, { method: 'POST', body: JSON.stringify({ _order_id: sample[0].id }) });
+  if (o.body?.courier_charge !== 175 || o.body?.courier_charge_source !== 'statement') throw new Error('order finance ' + JSON.stringify(o.body));
+});
+
+await step('order page: profit panel and manual charge', async () => {
+  await tab.goto(`${BASE}/admin/orders?q=${sample[0].order_number}`, { waitUntil: 'networkidle' });
+  await tab.waitForTimeout(2000);
+  const r = await api(`/rest/v1/rpc/staff_set_courier_charge`, { method: 'POST', body: JSON.stringify({ _order_id: sample[1].id, _courier_charge: 160 }) });
+  if (r.status !== 200 || r.body.courier_charge_source !== 'manual') throw new Error(JSON.stringify(r));
+});
+
+await step('product form: packaging field', async () => {
+  const p = await api('/rest/v1/products?select=id&limit=1');
+  await tab.goto(`${BASE}/admin/products/${p.body[0].id}/edit`, { waitUntil: 'networkidle' });
+  await tab.getByLabel('Packaging & other ৳').waitFor({ timeout: 15_000 });
+  await tab.getByLabel('Packaging & other ৳').scrollIntoViewIfNeeded();
+  await tab.screenshot({ path: `${OUT}/product-pricing.png` });
+});
+
+await step('reports P&L', async () => {
+  await tab.goto(BASE + '/admin/reports', { waitUntil: 'networkidle' });
+  await tab.getByText('How the profit is counted').waitFor({ timeout: 20_000 });
+  await tab.screenshot({ path: `${OUT}/reports-pnl.png`, fullPage: true });
+});
+
+await step('dashboard today profit', async () => {
+  await tab.goto(BASE + '/admin', { waitUntil: 'networkidle' });
+  await tab.getByText("Today's profit").waitFor({ timeout: 20_000 });
+});
+
+await step('accounting page (mobile)', async () => {
+  await tab.setViewportSize({ width: 390, height: 844 });
+  await tab.goto(BASE + '/admin/accounting', { waitUntil: 'networkidle' });
+  await tab.getByText('How the profit is counted').waitFor({ timeout: 20_000 });
+  await tab.waitForTimeout(1500);
+  const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 2) problems.push(`mobile overflow ${overflow}px`);
+  await tab.screenshot({ path: `${OUT}/accounting-mobile.png`, fullPage: true });
+});
+
+await browser.close();
+console.log(`\nPROBLEMS (${problems.length})`);
+for (const p of problems) console.log(' -', p);

@@ -41,6 +41,11 @@ final class OrderTriggers
             if (($new['status'] ?? null) === 'delivered' && ($old['status'] ?? null) !== 'delivered') {
                 $changes['payment_status'] = 'paid';
             }
+            // Earnings are counted from the day the parcel is delivered (first time only).
+            if (in_array($new['status'] ?? null, ['delivered', 'partial_delivered'], true) && empty($old['delivered_at']) && ! array_key_exists('delivered_at', $changes)
+                && array_key_exists('delivered_at', $old)) {
+                $changes['delivered_at'] = now('UTC')->format('Y-m-d H:i:s.u');
+            }
         });
         WriteHooks::on('orders', 'afterInsert', function (array &$row) {
             self::event($row['id'], 'created', null, null, $row['status'] ?? 'pending', 'storefront', null);
@@ -75,6 +80,17 @@ final class OrderTriggers
             DB::table('site_settings')->upsert([['id' => (string) Str::uuid(), 'key' => 'payment_gateway_public', 'value' => $public,
                 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')]], ['key'], ['value', 'updated_at']);
         };
+        // Each sold item keeps the product's purchase cost and packaging/other cost at the time of sale.
+        WriteHooks::on('order_items', 'beforeInsert', function (array &$row) {
+            if (empty($row['product_id']) || (array_key_exists('cost_price', $row) && $row['cost_price'] !== null && array_key_exists('extra_cost', $row) && $row['extra_cost'] !== null)) {
+                return;
+            }
+            $p = DB::table('products')->where('id', $row['product_id'])->first(['cost_price', 'extra_cost']);
+            if ($p) {
+                $row['cost_price'] = $row['cost_price'] ?? $p->cost_price;
+                $row['extra_cost'] = $row['extra_cost'] ?? $p->extra_cost;
+            }
+        });
         // A review is from a verified buyer when its phone has a delivered order containing the product.
         WriteHooks::on('product_reviews', 'beforeInsert', function (array &$row) {
             $row['is_verified'] = self::isVerifiedBuyer((string) ($row['customer_phone'] ?? ''), (string) ($row['product_id'] ?? ''));

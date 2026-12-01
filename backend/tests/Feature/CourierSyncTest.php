@@ -194,6 +194,14 @@ class CourierSyncTest extends TestCase
         $this->assertSame(['steadfast', 'success', 'delivered', 'delivered'],
             array_values((array) DB::table('webhook_logs')->orderByDesc('created_at')->first(['source', 'processing_result', 'status_received', 'status_mapped'])));
         $hook(['consignment_id' => 555, 'status' => 'delivered'], $ok)->assertOk()->assertJson(['status_result' => 'duplicate']);
+        // The delivery message carries the charge Steadfast took and the cash collected; kept for profit.
+        $hook(['notification_type' => 'delivery_status', 'consignment_id' => 555, 'status' => 'delivered', 'delivery_charge' => 175.0, 'cod_amount' => 2999], $ok)->assertOk();
+        $this->assertSame(['175.00', '2999.00', 'webhook'], array_values((array) DB::table('orders')->where('id', $id)->first(['courier_charge', 'cod_collected', 'courier_charge_source'])));
+        $this->assertNotNull(DB::table('orders')->where('id', $id)->value('delivered_at'));
+        // A payment statement wins over later messages.
+        DB::table('orders')->where('id', $id)->update(['courier_charge_source' => 'statement', 'courier_charge' => 160]);
+        $hook(['notification_type' => 'delivery_status', 'consignment_id' => 555, 'status' => 'delivered', 'delivery_charge' => 175.0], $ok)->assertOk();
+        $this->assertSame('160.00', (string) DB::table('orders')->where('id', $id)->value('courier_charge'));
 
         $hook(['consignment_id' => 999, 'status' => 'delivered'], $ok)->assertOk()->assertJson(['message' => 'Order not found, webhook acknowledged']);
 

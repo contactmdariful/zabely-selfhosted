@@ -49,6 +49,7 @@ function initialFormData(product?: ProductWithDetails | null) {
     price: product?.price?.toString() || '',
     compare_price: product?.compare_price?.toString() || '',
     cost_price: product?.cost_price?.toString() || '',
+    extra_cost: product?.extra_cost?.toString() || '',
     sku: product?.sku || '',
     video_url: product?.video_url || '',
     is_active: product?.is_active ?? true,
@@ -79,7 +80,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
 
   // Calculate profit margin
   const sellingPrice = parseFloat(formData.price) || 0;
-  const costPrice = parseFloat(formData.cost_price) || 0;
+  const costPrice = (parseFloat(formData.cost_price) || 0) + (parseFloat(formData.extra_cost) || 0);
   const profitAmount = sellingPrice - costPrice;
   const profitMargin = sellingPrice > 0 ? (profitAmount / sellingPrice) * 100 : 0;
 
@@ -223,6 +224,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         price: parseFloat(formData.price),
         compare_price: formData.compare_price ? parseFloat(formData.compare_price) : null,
         cost_price: formData.cost_price ? parseFloat(formData.cost_price) : 0,
+        extra_cost: formData.extra_cost ? parseFloat(formData.extra_cost) : 0,
         sku: formData.sku || null,
         video_url: formData.video_url || null,
         is_active: formData.is_active,
@@ -531,7 +533,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
       {/* Pricing Section */}
       <div className="space-y-4">
         <Label className="text-base font-semibold">Pricing</Label>
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-2">
             <Label htmlFor="cost_price">Cost Price (ক্রয় মূল্য) ৳</Label>
             <Input
@@ -543,6 +545,19 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               value={formData.cost_price}
               onChange={(e) => setFormData({ ...formData, cost_price: e.target.value })}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="extra_cost">Packaging & other ৳</Label>
+            <Input
+              id="extra_cost"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={formData.extra_cost}
+              onChange={(e) => setFormData({ ...formData, extra_cost: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">Per piece, if not already in cost price</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="price">Selling Price (বিক্রয় মূল্য) ৳ *</Label>
