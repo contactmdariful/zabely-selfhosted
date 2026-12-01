@@ -11,8 +11,8 @@ import { FINANCE_DEFAULTS, type FinanceConfig } from '@/hooks/useFinance';
 
 const FIELDS: { key: keyof FinanceConfig; label: string; hint: string; max: number }[] = [
   { key: 'cod_fee_percent', label: 'COD fee (%)', hint: 'Courier fee on cash collected', max: 10 },
-  { key: 'estimate_inside_dhaka', label: 'Estimate — inside Dhaka (৳)', hint: 'Used only until the real charge arrives', max: 1000 },
-  { key: 'estimate_outside_dhaka', label: 'Estimate — outside Dhaka (৳)', hint: 'Used only until the real charge arrives', max: 1000 },
+  { key: 'estimate_inside_dhaka', label: 'Inside Dhaka (৳)', hint: 'Estimate until the real charge arrives', max: 1000 },
+  { key: 'estimate_outside_dhaka', label: 'Outside Dhaka (৳)', hint: 'Estimate until the real charge arrives', max: 1000 },
 ];
 
 /** COD fee and the courier-charge estimates used while an order's real charge is not known yet. */
