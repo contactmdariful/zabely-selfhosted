@@ -50,6 +50,8 @@ export interface Product {
   short_description?: string | null;
   price: number;
   cost_price: number | null;
+  /** Packaging & other cost per piece (staff only). */
+  extra_cost?: number | null;
   compare_price: number | null;
   sku: string | null;
   video_url: string | null;

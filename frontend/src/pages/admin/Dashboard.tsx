@@ -53,7 +53,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useAdminProfile } from '@/hooks/useAdminProfile';
 import { Link } from 'react-router-dom';
 import { format, startOfDay } from '@/lib/bdDate';
-import { SALE_STATUSES } from '@/lib/salesLogic';
+import { useFinanceReport } from '@/hooks/useFinance';
 
 
 
@@ -99,7 +99,7 @@ const getBanglaDate = () => {
 
 const Dashboard = () => {
   const [timeRange, setTimeRange] = useState<DashboardRange>('30d');
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, userRoles } = useAuth();
   const greeting = getGreeting();
   const profile = useAdminProfile();
   const GreetingIcon = greeting.icon;
@@ -162,44 +162,10 @@ const Dashboard = () => {
   const toggleMore = (v: boolean) => { setMoreOpen(v); try { localStorage.setItem('zb_dash_more', v ? '1' : '0'); } catch { /* private mode */ } };
   const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
 
-  // Today's profit query
-  const { data: todayProfit, isPending: todayProfitLoading } = useQuery({
-    enabled: primaryReady,
-    queryKey: ['admin-today-profit'],
-    queryFn: () => adminSecondaryGate(async () => {
-      const today = startOfDay(new Date());
-
-      // Single round-trip: order totals + their item costs come back together.
-      // Previously this was two sequential requests (orders, then order_items),
-      // which cost two full network round-trips before the card could render.
-      const { data: todaySaleOrders, error: ordersError } = await supabase
-        .from('orders')
-        .select('id, total, order_items(cost_price, quantity)')
-        .eq('is_deleted', false)
-        .in('status', SALE_STATUSES)
-        .gte('created_at', today.toISOString());
-
-      if (ordersError) throw ordersError;
-
-      if (!todaySaleOrders || todaySaleOrders.length === 0) {
-        return { revenue: 0, cost: 0, profit: 0 };
-      }
-
-      const revenue = todaySaleOrders.reduce((sum, o) => sum + Number(o.total), 0);
-      const cost = todaySaleOrders.reduce(
-        (sum, o) =>
-          sum +
-          (o.order_items || []).reduce(
-            (itemSum: number, item: { cost_price: number | null; quantity: number }) =>
-              itemSum + Number(item.cost_price || 0) * item.quantity,
-            0,
-          ),
-        0,
-      );
-
-      return { revenue, cost, profit: revenue - cost };
-    }),
-  });
+  // Today's profit: orders delivered today, after product cost, packaging, courier charge and COD fee (server-side).
+  const canSeeProfit = hasPermission('accounting.view') || userRoles.includes('admin');
+  const todayKey = format(new Date(), 'yyyy-MM-dd');
+  const { data: todayProfit, isPending: todayProfitLoading } = useFinanceReport({ startDate: todayKey, endDate: todayKey }, { enabled: primaryReady && canSeeProfit });
 
   // Recent orders
   const { data: recentOrders, isPending: recentOrdersLoading } = useQuery({
@@ -431,13 +397,17 @@ const Dashboard = () => {
           <TodayTile label="Today's order value" icon={Wallet} loading={todayLoading} value={today ? taka(today.placedValue) : '—'}
             sub={today ? `Confirmed ${taka(today.confirmedValue)}` : undefined} />
           <TodayTile label="Confirmed today" icon={CheckCircle} loading={todayLoading} value={today ? today.confirmedToday.toLocaleString() : '—'} sub="Orders confirmed today" />
-          <TodayTile label="Today's profit" icon={DollarSign} loading={todayProfitLoading} value={taka(todayProfit?.profit || 0)}
-            sub={`Sales ${taka(todayProfit?.revenue || 0)} − cost ${taka(todayProfit?.cost || 0)}`} />
+          {canSeeProfit ? (
+            <TodayTile label="Today's profit" icon={DollarSign} loading={todayProfitLoading} value={taka(todayProfit?.order_profit || 0)}
+              sub={`${todayProfit?.delivered_orders ?? 0} delivered · sales ${taka(todayProfit?.revenue || 0)}`} to="/admin/accounting" />
+          ) : (
+            <TodayTile label="Delivered today" icon={DollarSign} loading={todayLoading} value={today ? today.deliveredToday.toLocaleString() : '—'} sub="Parcels delivered" />
+          )}
         </div>
 
         {/* ④ Period KPIs */}
         <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-          <KpiCard title="Revenue" icon={Wallet} kpi={analytics?.revenue} format={taka} loading={analyticsLoading} compareText={compareText}
+          <KpiCard title="Booked sales" icon={Wallet} kpi={analytics?.revenue} format={taka} loading={analyticsLoading} compareText={compareText}
             hint={analytics ? `Avg. order ${taka(analytics.aov.value)}` : undefined} />
           <KpiCard title="Orders" icon={ShoppingCart} kpi={analytics?.orders} format={(n) => n.toLocaleString()} loading={analyticsLoading} compareText={compareText} />
           <KpiCard title="New Customers" icon={Users} kpi={analytics?.customers} format={(n) => n.toLocaleString()} loading={analyticsLoading} compareText={compareText} />

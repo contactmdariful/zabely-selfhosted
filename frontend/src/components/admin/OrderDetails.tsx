@@ -7,6 +7,7 @@ import { lifecycleLabel, type LifecycleOrder } from '@/lib/orderStage';
 import CallWorkflowPanel from '@/components/admin/orders/CallWorkflowPanel';
 import BookingIssuePanel from '@/components/admin/orders/BookingIssuePanel';
 import CourierOperationsPanel from '@/components/admin/orders/CourierOperationsPanel';
+import OrderFinancePanel from '@/components/admin/finance/OrderFinancePanel';
 import SavedCourierStatusHistory from '@/components/admin/orders/SavedCourierStatusHistory';
 import CourierTrackingMessages from '@/components/admin/orders/CourierTrackingMessages';
 import { courierOpsActive } from '@/lib/lifecycleFeature';
@@ -924,6 +925,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         <CourierOperationsPanel orderId={order.id} orderTotal={Number(order.total)} orderStatus={order.status} />
       )}
       <PurchaseStatus orderId={order.id} status={order.status} createdAt={order.created_at} version={order.updated_at} />
+      <OrderFinancePanel orderId={order.id} status={order.status} />
 
       {/* Courier Assignment */}
       <Card>

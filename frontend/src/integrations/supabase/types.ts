@@ -1298,6 +1298,7 @@ export type Database = {
         Row: {
           color: string | null
           cost_price: number | null
+          extra_cost: number | null
           created_at: string
           id: string
           order_id: string
@@ -1311,6 +1312,7 @@ export type Database = {
         Insert: {
           color?: string | null
           cost_price?: number | null
+          extra_cost?: number | null
           created_at?: string
           id?: string
           order_id: string
@@ -1324,6 +1326,7 @@ export type Database = {
         Update: {
           color?: string | null
           cost_price?: number | null
+          extra_cost?: number | null
           created_at?: string
           id?: string
           order_id?: string
@@ -1965,6 +1968,7 @@ export type Database = {
           brand_id: string | null
           compare_price: number | null
           cost_price: number | null
+          extra_cost: number | null
           created_at: string
           description_en: string | null
           description_html: string | null
@@ -1988,6 +1992,7 @@ export type Database = {
           brand_id?: string | null
           compare_price?: number | null
           cost_price?: number | null
+          extra_cost?: number | null
           created_at?: string
           description_en?: string | null
           description_html?: string | null
@@ -2011,6 +2016,7 @@ export type Database = {
           brand_id?: string | null
           compare_price?: number | null
           cost_price?: number | null
+          extra_cost?: number | null
           created_at?: string
           description_en?: string | null
           description_html?: string | null

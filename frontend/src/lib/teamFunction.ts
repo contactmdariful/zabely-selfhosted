@@ -6,7 +6,12 @@ import { supabase } from '@/integrations/supabase/client';
  * "Phone is too long", …) instead of supabase-js's generic "Edge Function returned a non-2xx status code".
  */
 export async function invokeTeam<T = Record<string, unknown>>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('manage-team', { body });
+  return invokeFunction<T>('manage-team', body);
+}
+
+/** Any backend function, throwing the function's own error text. */
+export async function invokeFunction<T = Record<string, unknown>>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
     let message = error.message;
     if (error instanceof FunctionsHttpError) {

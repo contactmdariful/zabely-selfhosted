@@ -1,14 +1,14 @@
 import { useProfitLossReport, type DateRange } from '@/hooks/useReports';
+import { useFinanceReport } from '@/hooks/useFinance';
+import ProfitWaterfall from '@/components/admin/finance/ProfitWaterfall';
 import { exportToCsv } from '@/lib/exportCsv';
 import { exportToPdf } from '@/lib/exportPdf';
 import ReportDateFilter from './ReportDateFilter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell } from 'recharts';
-import { TrendingUp, TrendingDown, DollarSign, Wallet, Receipt, BarChart3, Truck, Tag, ShoppingBag, Package } from 'lucide-react';
-import { useState, useMemo } from 'react';
+import { TrendingDown, Wallet, BarChart3, Truck, ShoppingBag, Package, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 
 interface Props {
   dateRange: DateRange;
@@ -23,64 +23,42 @@ const StatCard = ({ label, value, icon: Icon, color }: { label: string; value: n
       </div>
       <div>
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-lg font-bold">৳{value.toLocaleString()}</p>
+        <p className="text-lg font-bold">৳{Math.round(value).toLocaleString()}</p>
       </div>
     </CardContent>
   </Card>
 );
 
-const barChartConfig = {
-  amount: { label: 'Amount (৳)', color: 'hsl(var(--primary))' },
-};
-
-const BAR_COLORS: Record<string, string> = {
-  'Product Revenue': 'hsl(221, 83%, 53%)',
-  Shipping: 'hsl(199, 89%, 48%)',
-  Discount: 'hsl(38, 92%, 50%)',
-  'Cost of Goods': 'hsl(25, 95%, 53%)',
-  'Other Income': 'hsl(262, 83%, 58%)',
-  Expenses: 'hsl(0, 84%, 60%)',
-  'Net Profit': 'hsl(142, 71%, 45%)',
-};
-
 const ProfitLossTab = ({ dateRange, onDateChange }: Props) => {
   const [search, setSearch] = useState('');
-  const { data, isLoading } = useProfitLossReport(dateRange);
+  const { data, isLoading: listLoading } = useProfitLossReport(dateRange);
+  const { data: fin, isLoading: finLoading } = useFinanceReport({ startDate: dateRange.from, endDate: dateRange.to });
+  const isLoading = listLoading || finLoading;
 
   const handleExport = () => {
-    if (!data) return;
+    if (!fin) return;
     exportToCsv('profit-loss-report', [
-      { item: 'Product Revenue', amount: data.productRevenue },
-      { item: 'Shipping Revenue', amount: data.shippingRevenue },
-      { item: 'Discount', amount: data.discountTotal },
-      { item: 'Total Revenue', amount: data.revenue },
-      { item: 'Cost of Goods', amount: data.costOfGoods },
-      { item: 'Gross Profit', amount: data.grossProfit },
-      { item: 'Other Income', amount: data.otherIncome },
-      { item: 'Total Expenses', amount: data.totalExpenses },
-      { item: 'Net Profit', amount: data.netProfit },
+      { item: 'Product sales (delivered)', amount: fin.sales },
+      { item: 'Delivery paid by customers', amount: fin.customer_shipping },
+      { item: 'Product cost', amount: -fin.goods_cost },
+      { item: 'Packaging & other cost', amount: -fin.extra_cost },
+      { item: 'Courier delivery charge', amount: -fin.courier_charge },
+      { item: 'COD fee', amount: -fin.cod_charge },
+      { item: 'Profit from delivered orders', amount: fin.order_profit },
+      { item: 'Returned parcels', amount: fin.return_loss },
+      { item: 'Other income', amount: fin.other_income },
+      { item: 'Expenses', amount: -fin.expenses },
+      { item: 'Net profit', amount: fin.net_profit },
     ], [
       { key: 'item', label: 'Item' },
       { key: 'amount', label: 'Amount (৳)' },
     ]);
   };
 
-  const barData = useMemo(() => {
-    if (!data) return [];
-    return [
-      { name: 'Product Revenue', amount: data.productRevenue, fill: BAR_COLORS['Product Revenue'] },
-      { name: 'Shipping', amount: data.shippingRevenue, fill: BAR_COLORS['Shipping'] },
-      { name: 'Discount', amount: data.discountTotal, fill: BAR_COLORS['Discount'] },
-      { name: 'Cost of Goods', amount: data.costOfGoods, fill: BAR_COLORS['Cost of Goods'] },
-      { name: 'Other Income', amount: data.otherIncome, fill: BAR_COLORS['Other Income'] },
-      { name: 'Expenses', amount: data.totalExpenses, fill: BAR_COLORS['Expenses'] },
-      { name: 'Net Profit', amount: data.netProfit, fill: BAR_COLORS['Net Profit'] },
-    ];
-  }, [data]);
-
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-8 w-full" /><Skeleton className="h-40 w-full" /></div>;
 
   const d = data!;
+  const f = fin!;
 
   return (
     <div className="space-y-4 report-print-area">
@@ -94,42 +72,20 @@ const ProfitLossTab = ({ dateRange, onDateChange }: Props) => {
         hideSearch
       />
 
-      <p className="text-xs text-muted-foreground">* Only confirmed / shipped / delivered orders are counted ({d.orderCount} orders). Pending, cancelled, returned and abandoned orders are excluded.</p>
+      <p className="text-xs text-muted-foreground">* Counted on the delivery date ({f.delivered_orders} delivered orders, {f.returned_orders} returned). Confirmed and shipped orders are counted once they are delivered.</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard label="Product Revenue" value={d.productRevenue} icon={ShoppingBag} color="bg-blue-500" />
-        <StatCard label="Shipping Revenue" value={d.shippingRevenue} icon={Truck} color="bg-cyan-500" />
-        <StatCard label="Discount" value={d.discountTotal} icon={Tag} color="bg-amber-500" />
-        <StatCard label="Cost of Goods" value={d.costOfGoods} icon={Package} color="bg-orange-500" />
-        <StatCard label="Gross Profit" value={d.grossProfit} icon={TrendingUp} color="bg-emerald-500" />
-        <StatCard label="Other Income" value={d.otherIncome} icon={Wallet} color="bg-purple-500" />
-        <StatCard label="Expenses" value={d.totalExpenses} icon={TrendingDown} color="bg-red-500" />
-        <StatCard label="Net Profit" value={d.netProfit} icon={BarChart3} color={d.netProfit >= 0 ? 'bg-emerald-600' : 'bg-red-600'} />
+        <StatCard label="Delivered sales" value={f.revenue} icon={ShoppingBag} color="bg-blue-500" />
+        <StatCard label="Product + packaging cost" value={f.goods_cost + f.extra_cost} icon={Package} color="bg-orange-500" />
+        <StatCard label="Courier + COD fee" value={f.courier_charge + f.cod_charge} icon={Truck} color="bg-cyan-500" />
+        <StatCard label="Returned parcels" value={Math.abs(f.return_loss)} icon={RotateCcw} color="bg-amber-500" />
+        <StatCard label="Profit from orders" value={f.order_profit} icon={BarChart3} color="bg-emerald-500" />
+        <StatCard label="Other Income" value={f.other_income} icon={Wallet} color="bg-purple-500" />
+        <StatCard label="Expenses" value={f.expenses} icon={TrendingDown} color="bg-red-500" />
+        <StatCard label="Net Profit" value={f.net_profit} icon={BarChart3} color={f.net_profit >= 0 ? 'bg-emerald-600' : 'bg-red-600'} />
       </div>
 
-      {barData.length > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <BarChart3 className="h-4 w-4 text-primary" />
-              <h3 className="font-semibold text-sm">Revenue vs Expenses Summary</h3>
-            </div>
-            <ChartContainer config={barChartConfig} className="h-[280px] w-full">
-              <BarChart data={barData} layout="vertical" margin={{ top: 5, right: 30, left: 100, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v) => `৳${(v / 1000).toFixed(0)}k`} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={95} />
-                <ChartTooltip content={<ChartTooltipContent formatter={(value) => `৳${Number(value).toLocaleString()}`} />} />
-                <Bar dataKey="amount" radius={[0, 4, 4, 0]} barSize={22}>
-                  {barData.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      )}
+      <ProfitWaterfall report={f} />
 
       <div className="grid md:grid-cols-2 gap-4">
         <Card>

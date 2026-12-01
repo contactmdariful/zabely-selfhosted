@@ -1,392 +1,140 @@
-import { useState } from 'react';
-import { format, startOfMonth, endOfMonth, subMonths } from '@/lib/bdDate';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Banknote, PiggyBank, Truck, Package } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useAccountingStats, useMonthlyProfitTrend, useTodayStats } from '@/hooks/useAccountingStats';
-import { 
-  TrendingUp, 
-  TrendingDown, 
-  DollarSign, 
-  ShoppingCart, 
-  Wallet, 
-  Calculator,
-  CalendarIcon,
-  PiggyBank,
-  Receipt
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { endOfMonth, format, startOfMonth, subDays, subMonths } from '@/lib/bdDate';
+import { taka, useFinanceReport, useFinanceTrend, type FinanceRange } from '@/hooks/useFinance';
+import ProfitWaterfall from '@/components/admin/finance/ProfitWaterfall';
+import FinanceOrdersTable from '@/components/admin/finance/FinanceOrdersTable';
+import CourierStatementUpload from '@/components/admin/finance/CourierStatementUpload';
+import FinanceSettingsCard from '@/components/admin/finance/FinanceSettingsCard';
 
-const COLORS = ['hsl(var(--primary))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-5))', '#6366f1', '#8b5cf6', '#d946ef'];
+const d = (x: Date) => format(x, 'yyyy-MM-dd');
+const PRESETS: { key: string; label: string; range: () => FinanceRange }[] = [
+  { key: 'today', label: 'Today', range: () => ({ startDate: d(new Date()), endDate: d(new Date()) }) },
+  { key: '7d', label: '7 days', range: () => ({ startDate: d(subDays(new Date(), 6)), endDate: d(new Date()) }) },
+  { key: 'month', label: 'This month', range: () => ({ startDate: d(startOfMonth(new Date())), endDate: d(endOfMonth(new Date())) }) },
+  { key: 'last', label: 'Last month', range: () => { const m = subMonths(new Date(), 1); return { startDate: d(startOfMonth(m)), endDate: d(endOfMonth(m)) }; } },
+  { key: '3m', label: '3 months', range: () => ({ startDate: d(startOfMonth(subMonths(new Date(), 2))), endDate: d(endOfMonth(new Date())) }) },
+];
 
-const Accounting = () => {
-  const today = new Date();
-  const [dateRange, setDateRange] = useState({
-    startDate: format(startOfMonth(today), 'yyyy-MM-dd'),
-    endDate: format(endOfMonth(today), 'yyyy-MM-dd'),
-  });
-  
-  const { data: stats, isLoading } = useAccountingStats(dateRange);
-  const { data: todayStats } = useTodayStats();
-  const { data: trendData, isLoading: trendLoading } = useMonthlyProfitTrend(6);
+function Tile({ label, value, sub, icon: Icon, tone, loading }: { label: string; value: string; sub?: string; icon: typeof Banknote; tone?: 'good' | 'bad'; loading?: boolean }) {
+  return (
+    <Card>
+      <CardContent className="flex items-start gap-3 p-4">
+        <div className="rounded-lg bg-muted p-2"><Icon className="h-4 w-4" /></div>
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">{label}</p>
+          {loading ? <Skeleton className="mt-1 h-6 w-20" /> : (
+            <p className={cn('text-xl font-bold tabular-nums', tone === 'good' && 'text-emerald-600', tone === 'bad' && 'text-red-600')}>{value}</p>
+          )}
+          {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
-  const handlePresetRange = (preset: string) => {
-    const now = new Date();
-    switch (preset) {
-      case 'today':
-        setDateRange({
-          startDate: format(now, 'yyyy-MM-dd'),
-          endDate: format(now, 'yyyy-MM-dd'),
-        });
-        break;
-      case 'this-month':
-        setDateRange({
-          startDate: format(startOfMonth(now), 'yyyy-MM-dd'),
-          endDate: format(endOfMonth(now), 'yyyy-MM-dd'),
-        });
-        break;
-      case 'last-month':
-        const lastMonth = subMonths(now, 1);
-        setDateRange({
-          startDate: format(startOfMonth(lastMonth), 'yyyy-MM-dd'),
-          endDate: format(endOfMonth(lastMonth), 'yyyy-MM-dd'),
-        });
-        break;
-      case 'last-3-months':
-        setDateRange({
-          startDate: format(startOfMonth(subMonths(now, 2)), 'yyyy-MM-dd'),
-          endDate: format(endOfMonth(now), 'yyyy-MM-dd'),
-        });
-        break;
-    }
-  };
+/** Accounting: money is counted when an order is delivered, with the courier's real charge. */
+export default function Accounting() {
+  const [preset, setPreset] = useState('month');
+  const [range, setRange] = useState<FinanceRange>(PRESETS[2].range());
+  const { data: r, isLoading } = useFinanceReport(range, { withOrders: true });
+  const { data: trend, isLoading: trendLoading } = useFinanceTrend(6);
+  const margin = useMemo(() => (r && r.revenue ? (r.net_profit / r.revenue) * 100 : 0), [r]);
+
+  const pick = (key: string) => { const p = PRESETS.find((x) => x.key === key); if (p) { setPreset(key); setRange(p.range()); } };
+  const custom = (k: keyof FinanceRange, v: string) => { if (!v) return; setPreset('custom'); setRange((s) => ({ ...s, [k]: v })); };
 
   return (
     <AdminLayout>
-      <AdminPageHeader
-        title="Accounting Dashboard"
-        description="লাভ-লস এবং আর্থিক হিসাব"
-      />
+      <AdminPageHeader title="Accounting" description="Profit counted on delivery, with the courier's real charge" />
 
-      {/* Date Range Selector */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <Button 
-          variant="outline" 
-          size="sm"
-          onClick={() => handlePresetRange('today')}
-        >
-          Today
-        </Button>
-        <Button 
-          variant="outline" 
-          size="sm"
-          onClick={() => handlePresetRange('this-month')}
-        >
-          This Month
-        </Button>
-        <Button 
-          variant="outline" 
-          size="sm"
-          onClick={() => handlePresetRange('last-month')}
-        >
-          Last Month
-        </Button>
-        <Button 
-          variant="outline" 
-          size="sm"
-          onClick={() => handlePresetRange('last-3-months')}
-        >
-          Last 3 Months
-        </Button>
-        <div className="flex items-center gap-2 ml-auto text-sm text-muted-foreground">
-          <CalendarIcon className="h-4 w-4" />
-          {format(new Date(dateRange.startDate), 'dd MMM')} - {format(new Date(dateRange.endDate), 'dd MMM yyyy')}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {PRESETS.map((p) => (
+          <Button key={p.key} size="sm" variant={preset === p.key ? 'default' : 'outline'} className="h-8" onClick={() => pick(p.key)}>{p.label}</Button>
+        ))}
+        <div className="flex items-center gap-1.5 sm:ml-auto">
+          <Input type="date" aria-label="From" className="h-8 w-[140px]" value={range.startDate} onChange={(e) => custom('startDate', e.target.value)} />
+          <span className="text-muted-foreground">–</span>
+          <Input type="date" aria-label="To" className="h-8 w-[140px]" value={range.endDate} onChange={(e) => custom('endDate', e.target.value)} />
         </div>
       </div>
 
-      {/* Today's Quick Stats */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6">
-        <Card className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950 dark:to-green-900 border-green-200 dark:border-green-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-green-600 dark:text-green-400">Today's Profit</p>
-                <p className="text-2xl font-bold text-green-700 dark:text-green-300">
-                  ৳{todayStats?.netProfit?.toLocaleString() || 0}
-                </p>
-              </div>
-              <div className="p-3 bg-green-200 dark:bg-green-800 rounded-full">
-                <PiggyBank className="h-6 w-6 text-green-700 dark:text-green-300" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950 dark:to-blue-900 border-blue-200 dark:border-blue-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-blue-600 dark:text-blue-400">Today's Sales</p>
-                <p className="text-2xl font-bold text-blue-700 dark:text-blue-300">
-                  ৳{todayStats?.totalRevenue?.toLocaleString() || 0}
-                </p>
-              </div>
-              <div className="p-3 bg-blue-200 dark:bg-blue-800 rounded-full">
-                <ShoppingCart className="h-6 w-6 text-blue-700 dark:text-blue-300" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Today's Orders</p>
-                <p className="text-2xl font-bold">{todayStats?.orderCount || 0}</p>
-              </div>
-              <div className="p-3 bg-muted rounded-full">
-                <Receipt className="h-6 w-6" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Profit Margin</p>
-                <p className="text-2xl font-bold">{todayStats?.profitMargin?.toFixed(1) || 0}%</p>
-              </div>
-              <div className="p-3 bg-muted rounded-full">
-                <Calculator className="h-6 w-6" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Period Stats Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 mb-6">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Total Revenue</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className="text-2xl font-bold">৳{stats?.totalRevenue?.toLocaleString()}</p>
-              )}
-              <p className="text-xs text-muted-foreground">{stats?.orderCount || 0} orders</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Total Cost</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className="text-2xl font-bold text-red-600">৳{stats?.totalCost?.toLocaleString()}</p>
-              )}
-              <p className="text-xs text-muted-foreground">Product costs</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Gross Profit</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className={cn("text-2xl font-bold", stats?.grossProfit && stats.grossProfit >= 0 ? 'text-green-600' : 'text-red-600')}>
-                  ৳{stats?.grossProfit?.toLocaleString()}
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground">Revenue - Cost</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Other Income</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className="text-2xl font-bold text-blue-600">৳{stats?.otherIncome?.toLocaleString()}</p>
-              )}
-              <p className="text-xs text-muted-foreground">Extra earnings</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Total Expenses</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className="text-2xl font-bold text-orange-600">৳{stats?.totalExpenses?.toLocaleString()}</p>
-              )}
-              <p className="text-xs text-muted-foreground">Operational costs</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className={cn(
-          "border-2",
-          stats?.netProfit && stats.netProfit >= 0 
-            ? 'border-green-500 bg-green-50 dark:bg-green-950' 
-            : 'border-red-500 bg-red-50 dark:bg-red-950'
-        )}>
-          <CardContent className="pt-6">
-            <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Net Profit</p>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <div className="flex items-center gap-2">
-                  <p className={cn("text-2xl font-bold", stats?.netProfit && stats.netProfit >= 0 ? 'text-green-600' : 'text-red-600')}>
-                    ৳{stats?.netProfit?.toLocaleString()}
-                  </p>
-                  {stats?.netProfit && stats.netProfit >= 0 ? (
-                    <TrendingUp className="h-5 w-5 text-green-600" />
-                  ) : (
-                    <TrendingDown className="h-5 w-5 text-red-600" />
-                  )}
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">{stats?.profitMargin?.toFixed(1) || 0}% margin</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts */}
-      <div className="grid gap-6 md:grid-cols-2 mb-6">
-        {/* Profit Trend Chart */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Monthly Profit Trend</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {trendLoading ? (
-              <Skeleton className="h-[300px] w-full" />
-            ) : (
-              <ResponsiveContainer width="100%" height={300}>
-                <AreaChart data={trendData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `৳${(v / 1000).toFixed(0)}k`} />
-                  <Tooltip 
-                    formatter={(value: number) => `৳${value.toLocaleString()}`}
-                    labelStyle={{ fontWeight: 'bold' }}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="revenue" 
-                    stackId="1" 
-                    stroke="hsl(var(--chart-1))" 
-                    fill="hsl(var(--chart-1))" 
-                    fillOpacity={0.3}
-                    name="Revenue"
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="profit" 
-                    stackId="2" 
-                    stroke="hsl(var(--chart-2))" 
-                    fill="hsl(var(--chart-2))" 
-                    fillOpacity={0.6}
-                    name="Profit"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Expense Breakdown */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Expense Breakdown</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-[300px] w-full" />
-            ) : stats?.expensesByCategory && stats.expensesByCategory.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={stats.expensesByCategory}
-                    dataKey="amount"
-                    nameKey="category"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={100}
-                    label={({ category, percent }) => `${category}: ${(percent * 100).toFixed(0)}%`}
-                    labelLine={false}
-                  >
-                    {stats.expensesByCategory.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: number) => `৳${value.toLocaleString()}`} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-[300px] text-muted-foreground">
-                No expenses recorded for this period
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Expense Table */}
-      {stats?.expensesByCategory && stats.expensesByCategory.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Expense Summary by Category</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {stats.expensesByCategory.map((item, index) => (
-                <div key={item.category} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                  <div className="flex items-center gap-3">
-                    <div 
-                      className="w-3 h-3 rounded-full" 
-                      style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                    />
-                    <span className="font-medium">{item.category}</span>
-                  </div>
-                  <span className="font-semibold">৳{item.amount.toLocaleString()}</span>
-                </div>
-              ))}
-              <div className="flex items-center justify-between p-3 rounded-lg bg-primary/10 border-t-2">
-                <span className="font-bold">Total</span>
-                <span className="font-bold text-lg">৳{stats.totalExpenses.toLocaleString()}</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {r && (r.estimated_courier_orders > 0 || r.missing_cost_orders > 0) && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {r.estimated_courier_orders > 0 && <>{r.estimated_courier_orders} order{r.estimated_courier_orders === 1 ? ' uses' : 's use'} an estimated courier charge — upload the Steadfast payment file below to use the real one. </>}
+            {r.missing_cost_orders > 0 && <>{r.missing_cost_orders} order{r.missing_cost_orders === 1 ? ' has' : 's have'} a product without cost price.</>}
+          </p>
+        </div>
       )}
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="Delivered sales" icon={Banknote} loading={isLoading} value={taka(r?.revenue)} sub={`${r?.delivered_orders ?? 0} delivered orders`} />
+        <Tile label="Net profit" icon={PiggyBank} loading={isLoading} value={taka(r?.net_profit)} tone={(r?.net_profit ?? 0) < 0 ? 'bad' : 'good'} sub={`${margin.toFixed(1)}% of sales`} />
+        <Tile label="Courier charge" icon={Truck} loading={isLoading} value={taka(r?.courier_charge)}
+          sub={r ? (r.delivery_gap > 0 ? `${taka(r.delivery_gap)} paid by us` : 'Covered by customers') : undefined} />
+        <Tile label="On the way (not counted yet)" icon={Package} loading={isLoading} value={taka(r?.pipeline_value)} sub={`${r?.pipeline_orders ?? 0} confirmed / shipped`} />
+      </div>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <ProfitWaterfall report={r} loading={isLoading} />
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-base">Net profit by month</CardTitle></CardHeader>
+            <CardContent>
+              {trendLoading ? <Skeleton className="h-[220px] w-full" /> : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={trend} margin={{ left: -8, right: 4 }}>
+                    <CartesianGrid vertical={false} strokeOpacity={0.3} />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                    <Tooltip formatter={(v: number, name) => [taka(v), name === 'profit' ? 'Net profit' : 'Delivered sales']} cursor={{ fillOpacity: 0.08 }} />
+                    <Bar dataKey="profit" name="profit" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-base">Expenses</CardTitle>
+              <div className="flex gap-3 text-xs"><Link to="/admin/expenses" className="text-primary hover:underline">Expenses</Link><Link to="/admin/income" className="text-primary hover:underline">Income</Link></div>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? <Skeleton className="h-24 w-full" /> : !r?.expenses_by_category.length ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">No expenses in this period.</p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {r.expenses_by_category.map((e) => (
+                    <li key={e.category}>
+                      <div className="flex justify-between"><span>{e.category}</span><span className="tabular-nums">{taka(e.amount)}</span></div>
+                      <div className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary" style={{ width: `${r.expenses ? Math.max(2, (e.amount / r.expenses) * 100) : 0}%` }} /></div>
+                    </li>
+                  ))}
+                  <li className="flex justify-between border-t pt-2 font-semibold"><span>Total</span><span className="tabular-nums">{taka(r.expenses)}</span></li>
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <div className="mb-4"><FinanceOrdersTable orders={r?.orders} loading={isLoading} /></div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CourierStatementUpload />
+        <FinanceSettingsCard />
+      </div>
     </AdminLayout>
   );
-};
-
-export default Accounting;
+}
