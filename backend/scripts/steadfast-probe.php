@@ -1,21 +1,25 @@
 <?php
-// Read-only: what Steadfast really charges per parcel, by our delivery zone.
-// Exact charges only: single-parcel payouts, webhook messages, payment files. Plus the saved estimate setting.
+// Read-only: does Steadfast tell the delivery charge before delivery (pending / in review)?
+// Looks at stored webhook messages and the tracking history of parcels still on the way.
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
-echo "== finance_config: ".DB::table('site_settings')->where('key', 'finance_config')->value('value')."\n";
-$single = DB::table('courier_payments')->where('parcels', 1)->pluck('payment_id');
-$rows = DB::table('orders')->where('is_deleted', false)->whereNotNull('courier_charge')
-    ->where(fn ($q) => $q->whereIn('courier_payment_ref', $single)->orWhereIn('courier_charge_source', ['webhook', 'statement', 'manual']))
-    ->get(['order_number', 'shipping_zone', 'status', 'courier_charge', 'courier_charge_source', 'courier_payment_ref', 'shipping_cost', 'delivered_at']);
-echo "== exact charges: ".count($rows)."\n";
-foreach ($rows as $r) echo "  #$r->order_number zone=$r->shipping_zone status=$r->status charge=$r->courier_charge src=$r->courier_charge_source ref=$r->courier_payment_ref customer_paid=$r->shipping_cost delivered=$r->delivered_at\n";
-echo "== payouts where every parcel is one zone (charge per parcel = due_bills / parcels):\n";
-foreach (DB::table('courier_payments')->orderBy('paid_at')->get() as $p) {
-    $zones = DB::table('orders')->where('courier_payment_ref', $p->payment_id)->pluck('shipping_zone')->unique()->values()->all();
-    $per = $p->parcels ? round($p->due_bills / $p->parcels, 1) : 0;
-    echo "  $p->payment_id paid=".substr((string) $p->paid_at, 0, 10)." parcels=$p->parcels due=$p->due_bills per_parcel=$per zones=".implode('/', $zones)."\n";
+echo "== webhook messages since 30 Nov (status, charge fields present)\n";
+foreach (DB::table('webhook_logs')->where('created_at', '>=', '2026-11-30 13:00:00')->orderBy('created_at')->get() as $w) {
+    $p = json_decode((string) $w->payload, true);
+    $keys = is_array($p) ? implode(',', array_keys($p)) : '-';
+    $ch = is_array($p) ? json_encode(array_intersect_key($p, array_flip(['notification_type', 'status', 'delivery_charge', 'cod_amount', 'tracking_message']))) : '';
+    echo "  $w->created_at src=$w->source result=$w->processing_result status=$w->status_received keys=$keys $ch\n";
 }
-echo "== in transit / waiting now (charge still estimated):\n";
-foreach (DB::table('orders')->where('is_deleted', false)->whereIn('status', ['confirmed', 'shipped'])->orderBy('order_number')->get(['order_number', 'shipping_zone', 'status', 'consignment_id', 'shipping_cost', 'courier_charge']) as $o)
-    echo "  #$o->order_number $o->status zone=$o->shipping_zone cid=".($o->consignment_id ? 'yes' : 'no')." customer_paid=$o->shipping_cost charge=".($o->courier_charge ?? 'estimate')."\n";
+$c = DB::table('couriers')->where('code', 'steadfast')->first();
+$h = ['Api-Key' => $c->api_key, 'Secret-Key' => $c->api_secret, 'Accept' => 'application/json'];
+echo "== tracking history of parcels on the way\n";
+foreach (DB::table('orders')->where('is_deleted', false)->whereIn('status', ['shipped'])->whereNotNull('consignment_id')->orderBy('order_number')->limit(8)->get(['id', 'order_number', 'consignment_id']) as $o) {
+    $r = Http::withHeaders($h)->timeout(30)->get('https://portal.packzy.com/api/v1/trackings_by_invoice/'.rawurlencode($o->id));
+    echo "  #$o->order_number -> ".$r->status()."\n";
+    foreach ((array) ($r->json('tracking') ?? []) as $t) echo "     ".substr((string) ($t['created_at'] ?? ''), 0, 16)." type=".($t['tracking_type'] ?? '')." ".($t['text'] ?? '')."\n";
+    $s = Http::withHeaders($h)->timeout(30)->get('https://portal.packzy.com/api/v1/status_by_cid/'.rawurlencode($o->consignment_id));
+    echo "     status_by_cid: ".$s->body()."\n";
+}
+echo "== courier_tracking_messages (last 15)\n";
+foreach (DB::table('courier_tracking_messages')->orderByDesc('created_at')->limit(15)->get() as $m) echo "  ".json_encode(array_diff_key((array) $m, array_flip(['id', 'order_id'])), JSON_UNESCAPED_UNICODE)."\n";
