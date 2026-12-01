@@ -17,7 +17,7 @@ function ProductLine({ item }: { item: OrderProductPreview }) {
 export default function OrderProductSummary({ items, loading, error }: { items: OrderProductPreview[]; loading?: boolean; error?: boolean }) {
   if (loading && !items.length) return <span className="text-xs text-muted-foreground">Loading products…</span>;
   if (!items.length) return <span className="text-xs text-muted-foreground">{error ? 'Products unavailable' : 'No saved product details'}</span>;
-  return <div className="min-w-[180px] max-w-[280px] space-y-1">
+  return <div className="min-w-[150px] max-w-[240px] space-y-1">
     <ProductLine item={items[0]} />
     {items.length > 1 && <Popover><PopoverTrigger asChild><Button variant="link" size="sm" className="h-7 px-0 text-xs" aria-label={`View all ${items.length} products`}>+{items.length - 1} more</Button></PopoverTrigger>
       <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] max-h-80 overflow-y-auto space-y-3" align="start">

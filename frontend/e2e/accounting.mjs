@@ -89,6 +89,29 @@ await step('order page: profit panel and manual charge', async () => {
   if (r.status !== 200 || r.body.courier_charge_source !== 'manual') throw new Error(JSON.stringify(r));
 });
 
+for (const width of [1366, 1280, 1920]) {
+  await step(`orders list fits at ${width}px`, async () => {
+    await tab.setViewportSize({ width, height: 900 });
+    await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
+    await tab.locator('table').first().waitFor({ timeout: 20_000 });
+    await tab.getByText('Total for the orders on this page').waitFor({ timeout: 20_000 });
+    await tab.waitForTimeout(2500);
+    const m = await tab.evaluate(() => {
+      const t = document.querySelector('table');
+      const w = t.parentElement;
+      return { cols: [...t.querySelectorAll('thead th')].map((th) => `${(th.textContent || '').trim().slice(0, 12)}=${Math.round(th.getBoundingClientRect().width)}`).join(' '),
+        table: t.scrollWidth, box: w.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth,
+        profit: [...document.querySelectorAll('td')].filter((td) => /Profit/.test(td.textContent || '')).length };
+    });
+    console.log(`  ${width}: table ${m.table} / box ${m.box}, page overflow ${m.page}, rows with profit ${m.profit} | ${m.cols}`);
+    await tab.screenshot({ path: `${OUT}/orders-${width}.png` });
+    if (m.table > m.box + 2) throw new Error(`table wider than its box (${m.table} > ${m.box})`);
+    if (m.page > 2) throw new Error(`page scrolls sideways ${m.page}px`);
+    if (!m.profit) throw new Error('no profit shown in the list');
+  });
+}
+await tab.setViewportSize({ width: 1366, height: 900 });
+
 await step('product form: packaging field', async () => {
   const p = await api('/rest/v1/products?select=id&limit=1');
   await tab.goto(`${BASE}/admin/products/${p.body[0].id}/edit`, { waitUntil: 'networkidle' });
@@ -106,6 +129,16 @@ await step('reports P&L', async () => {
 await step('dashboard today profit', async () => {
   await tab.goto(BASE + '/admin', { waitUntil: 'networkidle' });
   await tab.getByText("Today's profit").waitFor({ timeout: 20_000 });
+});
+
+await step('orders list (mobile)', async () => {
+  await tab.setViewportSize({ width: 390, height: 844 });
+  await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
+  await tab.getByText('Total for the orders on this page').waitFor({ timeout: 20_000 });
+  await tab.waitForTimeout(2000);
+  const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 2) problems.push(`orders mobile overflow ${overflow}px`);
+  await tab.screenshot({ path: `${OUT}/orders-mobile.png` });
 });
 
 await step('accounting page (mobile)', async () => {

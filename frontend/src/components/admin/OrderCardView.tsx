@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { taka, type FinanceOrderRow } from '@/hooks/useFinance';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -88,6 +89,8 @@ interface OrderCardViewProps {
   productMap?: Map<string, OrderProductPreview[]>;
   productsLoading?: boolean;
   productsError?: boolean;
+  /** Accounting staff: money rows (cost, courier, COD fee, profit) by order id. */
+  financeMap?: Map<string, FinanceOrderRow>;
 }
 
 const OrderCardView = ({
@@ -110,6 +113,7 @@ const OrderCardView = ({
   productMap,
   productsLoading,
   productsError,
+  financeMap,
   statusCtx,
   busyOrderIds,
   onStatusAction,
@@ -180,6 +184,23 @@ const OrderCardView = ({
               </div>
 
               <OrderProductSummary items={productMap?.get(order.id) ?? []} loading={productsLoading} error={productsError} />
+
+              {(() => {
+                const f = financeMap?.get(order.id);
+                if (!f || f.kind === 'other') return null;
+                const p = f.profit ?? 0;
+                return (
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 rounded-md bg-muted/50 px-2 py-1.5 text-xs tabular-nums">
+                    {Number(order.shipping_cost) > 0 && <span>Delivery {taka(order.shipping_cost)}</span>}
+                    {f.kind !== 'returned' && <span>Cost −{taka(f.goods_cost + f.extra_cost)}</span>}
+                    {f.courier_charge != null && <span>Courier −{taka(f.courier_charge)}{f.courier_charge_known ? '' : '*'}</span>}
+                    {f.cod_charge > 0 && <span>COD −{taka(f.cod_charge)}</span>}
+                    <span className={cn('font-semibold', p < 0 ? 'text-red-600' : 'text-emerald-600')}>
+                      {f.kind === 'returned' ? 'Loss' : f.expected ? 'Profit (exp.)' : 'Profit'} {p < 0 ? '−' : ''}{taka(Math.abs(p))}
+                    </span>
+                  </div>
+                );
+              })()}
 
               {/* Advance payment badge */}
               {order.advance_payment_status !== 'not_required' && (
