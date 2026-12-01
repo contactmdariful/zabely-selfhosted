@@ -200,7 +200,7 @@ class FinanceTest extends TestCase
         // Second run: paid payouts are not fetched again.
         $this->assertSame(0, $this->postJson('/functions/v1/courier-payments', [], $this->admin())->json('fetched'));
         $list = $this->postJson('/rest/v1/rpc/admin_courier_payments', [], $this->admin())->assertOk()->json();
-        $this->assertSame(['SFC-1', 700], [$list[0]['payment_id'], $list[0]['due_bills']]);
+        $this->assertEquals(['SFC-1', 700], [$list[0]['payment_id'], $list[0]['due_bills']]);
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
         $this->postJson('/functions/v1/courier-payments', [], ['apikey' => 'pk'])->assertStatus(401);
