@@ -104,6 +104,13 @@ class FinanceTest extends TestCase
         $this->postJson('/rest/v1/rpc/staff_set_courier_charge', ['_order_id' => $id, '_courier_charge' => 190], $this->admin())
             ->assertOk()->assertJsonPath('courier_charge', 190.0)->assertJsonPath('courier_charge_source', 'manual');
         $this->postJson('/rest/v1/rpc/staff_set_courier_charge', ['_order_id' => $id, '_courier_charge' => -5], $this->admin())->assertStatus(400);
+        $ship = $this->order(['status' => 'shipped']);
+        $rows = collect($this->postJson('/rest/v1/rpc/admin_orders_finance', ['_order_ids' => [$id, $ship, 'x']], $this->admin())->assertOk()->json())->keyBy('id');
+        $this->assertCount(2, $rows);
+        $this->assertEquals(190, $rows[$id]['courier_charge']);
+        $this->assertTrue($rows[$ship]['expected']);
+        // 2999 − 2200 − 150 − 175 (estimate) − 1% of 2824
+        $this->assertEquals(445.76, $rows[$ship]['profit']);
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
         $this->postJson('/rest/v1/rpc/admin_finance_report', [], ['apikey' => 'pk'])->assertStatus(401);

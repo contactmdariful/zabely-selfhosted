@@ -78,6 +78,8 @@ import { clearFollowUp } from '@/lib/followUp';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import CourierRatingSummary from '@/components/admin/CourierRatingSummary';
 import { useAutoCourierRatings } from '@/hooks/useAutoCourierRatings';
+import OrderMoneyCell, { OrdersMoneySummary } from '@/components/admin/orders/OrderMoneyCell';
+import { useOrdersFinance } from '@/hooks/useFinance';
 import OrderProductSummary from '@/components/admin/OrderProductSummary';
 import { productsForOrder, type OrderProductPreview } from '@/lib/adminOrderProducts';
 import { COURIER_CACHE_COLUMNS, courierPhone } from '@/lib/adminCourier';
@@ -763,6 +765,9 @@ const Orders = () => {
   const pageCount = Math.max(1, Math.ceil(visibleCount / ORDER_CHUNK_SIZE));
   const currentPage = Math.min(displayPage, pageCount - 1);
   const displayedOrders = orderDisplayPage(filteredOrders ?? [], currentPage);
+  // Accounting staff see cost, courier charge, COD fee and profit per order (server-side, same rules as Accounting).
+  const showProfit = isSuperAdmin || hasPermission('accounting.view');
+  const { data: orderFinance, isLoading: orderFinanceLoading } = useOrdersFinance(displayedOrders.map((o) => o.id), showProfit && activeTab !== 'trash');
   const displayedAbandonedOrders = orderDisplayPage(abandonedOrders, currentPage);
   const visibleOrders = activeTab === 'abandoned' ? displayedAbandonedOrders : displayedOrders;
   const uniquePhones = useMemo(() => [...new Set(visibleOrders.map(o => courierPhone(o.customer_phone)))].sort(),
@@ -1182,11 +1187,12 @@ const Orders = () => {
               productMap={new Map(displayedOrders.map(order => [order.id, orderProducts(order)]))}
               productsLoading={productsLoading}
               productsError={!!productsError}
+              financeMap={showProfit ? orderFinance : undefined}
             />
           )
         ) : (
-        <div className="rounded-md border overflow-x-auto">
-          <Table>
+        <div className="rounded-md border">
+          <Table className="[&_td]:px-2.5 [&_th]:px-2.5">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">
@@ -1196,25 +1202,22 @@ const Orders = () => {
                     aria-label="Select all orders"
                   />
                 </TableHead>
-                <TableHead>Order #</TableHead>
+                <TableHead>Order</TableHead>
                 <TableHead>Product</TableHead>
                 <TableHead>Customer</TableHead>
-                <TableHead className="hidden md:table-cell">Zone</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead className="hidden lg:table-cell">Advance</TableHead>
+                <TableHead>{showProfit ? 'Money & profit' : 'Money'}</TableHead>
                 <TableHead>Status &amp; next step</TableHead>
-                <TableHead className="hidden sm:table-cell">Date</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {showSkeleton ? (
                 Array.from({ length: 5 }, (_, i) => <TableRow key={i}>
-                  {Array.from({ length: 10 }, (_, j) => <TableCell key={j}><Skeleton className="h-5 w-full" /></TableCell>)}
+                  {Array.from({ length: 7 }, (_, j) => <TableCell key={j}><Skeleton className="h-5 w-full" /></TableCell>)}
                 </TableRow>)
               ) : filteredOrders?.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                     No orders found
                   </TableCell>
                 </TableRow>
@@ -1239,8 +1242,8 @@ const Orders = () => {
                         aria-label={`Select order ${order.order_number}`}
                       />
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
+                    <TableCell className="align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">#{order.order_number}</span>
                         {isPendingAdvancePayment && (
                           <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
@@ -1255,43 +1258,34 @@ const Orders = () => {
                           <Truck className="h-4 w-4 text-purple-500" />
                         )}
                       </div>
+                      <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'dd MMM yyyy')}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'hh:mm a')}</div>
                     </TableCell>
-                    <TableCell><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
-                    <TableCell>
-                      <div className="min-w-[200px] max-w-[260px]">
+                    <TableCell className="align-top"><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
+                    <TableCell className="align-top">
+                      <div className="min-w-[170px] max-w-[230px]">
                         <div className="font-medium break-words">{order.customer_name}</div>
-                        <div className="text-sm text-muted-foreground">{order.customer_phone}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                          <span>{order.customer_phone}</span>
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal capitalize">{order.shipping_zone.replace('_', ' ')}</Badge>
+                        </div>
                         <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} />
                         {order.customer_address && (
-                          <div className="text-xs text-muted-foreground truncate max-w-[240px]" title={order.customer_address}>
+                          <div className="text-xs text-muted-foreground truncate max-w-[220px]" title={order.customer_address}>
                             {order.customer_address}
                           </div>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Badge variant="outline" className="capitalize">
-                        {order.shipping_zone.replace('_', ' ')}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>৳{order.total}</TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      <Badge 
-                        variant="outline" 
-                        className={cn("text-xs", advancePaymentStatusColors[order.advance_payment_status])}
-                      >
-                        {advancePaymentStatusLabels[order.advance_payment_status]}
-                      </Badge>
+                    <TableCell className="align-top">
+                      <OrderMoneyCell order={order} fin={orderFinance?.get(order.id)} finLoading={orderFinanceLoading} showProfit={showProfit} />
                     </TableCell>
                     <TableCell className="align-top">
                       <OrderStatusCell order={order as unknown as TransitionOrder} ctx={statusCtx} busy={busyOrderIds.has(order.id)} onAction={handleStatusAction}
                         courierDisplay={courierEvidence.data?.get(order.id)} courierLoading={courierEvidence.isLoading} courierError={courierEvidence.isError} />
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {format(new Date(order.created_at), 'MMM dd, yyyy')}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <TableCell className="align-top text-right">
+                      <div className="ml-auto grid w-max grid-cols-2 justify-items-end gap-0.5">
                         {isFailedAdvancePayment && (
                           <Button
                             variant="ghost"
@@ -1358,6 +1352,7 @@ const Orders = () => {
           </Table>
         </div>
         )}
+        <OrdersMoneySummary orders={displayedOrders} finance={orderFinance} showProfit={showProfit} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted-foreground">
             {hasNextPage ? 'Loading older orders…' : `${filteredOrders?.length ?? 0} orders`} · Page {currentPage + 1} of {pageCount}

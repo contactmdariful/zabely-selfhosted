@@ -111,6 +111,22 @@ export function useOrderFinance(orderId: string | undefined, enabled = true) {
   });
 }
 
+/** Money rows for the orders on one page of the order list (accounting staff only). */
+export function useOrdersFinance(orderIds: string[], enabled: boolean) {
+  const key = orderIds.join(',');
+  return useQuery({
+    queryKey: ['order-finance', 'list', key],
+    enabled: enabled && orderIds.length > 0,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_orders_finance' as never, { _order_ids: orderIds.slice(0, 200) } as never);
+      if (error) throw error;
+      return new Map(((data ?? []) as unknown as FinanceOrderRow[]).map((r) => [r.id, r]));
+    },
+  });
+}
+
 function useInvalidateFinance() {
   const client = useQueryClient();
   return () => {
