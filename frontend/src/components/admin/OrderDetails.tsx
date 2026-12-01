@@ -271,7 +271,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
     product_image?: string | null;
   }
 
-  const { data: orderItems, isLoading, refetch: refetchOrderItems } = useQuery({
+  const { data: orderItems, isLoading, isError: orderItemsError, refetch: refetchOrderItems } = useQuery({
     queryKey: orderItemsQueryKey(order),
     queryFn: async () => {
       const { data, error } = await supabase
@@ -1197,6 +1197,11 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
             <div className="space-y-2">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
+            </div>
+          ) : orderItemsError ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <span>Could not load the items of this order.</span>
+              <Button size="sm" variant="outline" onClick={() => refetchOrderItems()}>Retry</Button>
             </div>
           ) : (
             <div className="space-y-3">

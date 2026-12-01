@@ -57,10 +57,17 @@ final class QueryRunner
     public function relation(string $parent, array $embed): array
     {
         $child = $embed['name'];
+        $hint = $embed['hint'];
+        // PostgREST also embeds by the foreign-key column: order_items?select=products:product_id(...)
+        if (! isset(Policy::rules()[$child])) {
+            $byColumn = array_values(array_filter(TableMeta::foreignKeys($parent), fn ($f) => $f['column'] === $child));
+            if (count($byColumn) === 1) {
+                [$hint, $child] = [$child, $byColumn[0]['table']];
+            }
+        }
         if (! isset(Policy::rules()[$child])) {
             throw new RestError(400, 'PGRST200', "Could not find a relationship between '$parent' and '$child' in the schema cache");
         }
-        $hint = $embed['hint'];
         $m2o = array_filter(TableMeta::foreignKeys($parent), fn ($f) => $f['table'] === $child);
         $o2m = array_filter(TableMeta::foreignKeys($child), fn ($f) => $f['table'] === $parent);
         if ($hint) {
