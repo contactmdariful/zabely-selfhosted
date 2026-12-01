@@ -52,7 +52,7 @@ const label = (s: string) => STATUS_LABEL[s] ?? s;
 
 export type ActionKey =
   | 'confirm' | 'follow_up' | 'back_to_new' | 'prepare' | 'book' | 'resolve_booking' | 'refresh' | 'mark_delivered'
-  | 'mark_partial' | 'mark_returned' | 'record_return' | 'inspect_return' | 'receive_return' | 'cancel';
+  | 'mark_partial' | 'mark_returned' | 'record_return' | 'inspect_return' | 'receive_return' | 'cancel' | 'undo_delivery';
 
 export interface StatusAction {
   key: ActionKey;
@@ -63,7 +63,7 @@ export interface StatusAction {
   destructive?: boolean;
 }
 
-export interface ActionContext { lifecycle: boolean; courierOps: boolean; canEdit: boolean; /** Follow-up calls without the rest of Phase 3C-A. */ followUp?: boolean }
+export interface ActionContext { lifecycle: boolean; courierOps: boolean; canEdit: boolean; /** Follow-up calls without the rest of Phase 3C-A. */ followUp?: boolean; /** Admin: undo a delivery marked by mistake. */ canUndoDelivery?: boolean }
 
 /**
  * The parcel came back to the warehouse: Partial Delivered (customer paid only the delivery charge),
@@ -111,6 +111,7 @@ export function statusActions(o: TransitionOrder, ctx: ActionContext): StatusAct
     if (ok('delivered')) a.push({ key: 'mark_delivered', label: 'Mark Fully Delivered', to: 'delivered', confirm: 'Only when the courier confirms the rest was delivered.' });
     if (ok('returned')) a.push({ key: 'mark_returned', label: 'Record Return', to: 'returned', confirm: 'The undelivered part is coming back. Stock is only restored after inspection.', destructive: true });
   }
+  if (o.status === 'delivered' && ctx.canUndoDelivery) a.push({ key: 'undo_delivery', label: 'Not Delivered Yet — Undo', confirm: 'Use only if this was marked Delivered by mistake and the courier still has the parcel. The order goes back to its status before delivery, payment goes back to unpaid, and courier updates continue.', destructive: true });
   if (o.status === 'delivered' && ok('returned')) a.push({ key: 'mark_returned', label: 'Record Customer Return', to: 'returned', confirm: 'This reverses a completed delivery. Stock is only restored after inspection.', destructive: true });
   if (ok('cancelled')) a.push({ key: 'cancel', label: 'Cancel Order', to: 'cancelled', confirm: 'Cancel this order? A reason is required.', destructive: true });
   return a;

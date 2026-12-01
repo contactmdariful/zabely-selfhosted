@@ -74,7 +74,7 @@ import BulkShippingModal from '@/components/admin/BulkShippingModal';
 import BulkStatusModal from '@/components/admin/BulkStatusModal';
 import CreateOrderModal from '@/components/admin/CreateOrderModal';
 import FollowUpDialog from '@/components/admin/orders/FollowUpDialog';
-import { clearFollowUp } from '@/lib/followUp';
+import { undoDelivery, clearFollowUp } from '@/lib/followUp';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import CourierRatingSummary from '@/components/admin/CourierRatingSummary';
 import { useAutoCourierRatings } from '@/hooks/useAutoCourierRatings';
@@ -136,8 +136,8 @@ const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
 
 const Orders = () => {
   const { user } = useAuth();
-  const { hasPermission, isSuperAdmin } = usePermissions();
-  const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit'), followUp: FOLLOW_UP_ENABLED };
+  const { hasPermission, isSuperAdmin, userRoles } = usePermissions();
+  const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit'), followUp: FOLLOW_UP_ENABLED, canUndoDelivery: isSuperAdmin || userRoles.includes('admin') };
   const [followUpOrder, setFollowUpOrder] = useState<Order | null>(null);
   const [busyOrderIds, setBusyOrderIds] = useState<Set<string>>(new Set());
   const setBusy = (id: string, on: boolean) => setBusyOrderIds((prev) => { const n = new Set(prev); if (on) n.add(id); else n.delete(id); return n; });
@@ -474,6 +474,9 @@ const Orders = () => {
         return;
       case 'back_to_new':
         runOrderTask(order.id, () => clearFollowUp(order.id), 'Moved back to New');
+        return;
+      case 'undo_delivery':
+        runOrderTask(order.id, () => undoDelivery(order.id), 'Delivery undone — back to its status before delivery');
         return;
       case 'resolve_booking': case 'record_return': case 'inspect_return': case 'receive_return':
         if (full) setSelectedOrder(full);
