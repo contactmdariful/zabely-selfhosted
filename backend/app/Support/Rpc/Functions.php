@@ -356,7 +356,7 @@ final class Functions
                         ->where('pv.product_id', $item->product_id)
                         ->where(fn ($q) => $q->whereNull('pv.color_id')->when($color !== null, fn ($q) => $q->orWhereRaw('lower(c.name) = lower(?)', [$color])))
                         ->where(fn ($q) => $size === '' ? $q : $q->where('s.name', $size)->orWhereNull('pv.size_id'))
-                        ->orderByRaw($color !== null ? 'lower(c.name) = lower(?) desc' : '0', $color !== null ? [$color] : [])
+                        ->when($color !== null, fn ($q) => $q->orderByRaw('lower(c.name) = lower(?) desc', [$color]))
                         ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
                     if ($v) {
                         if ($diff > 0 && $v->stock < $diff) {
