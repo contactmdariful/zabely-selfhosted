@@ -102,7 +102,7 @@ class FinanceTest extends TestCase
     {
         $id = $this->order(['status' => 'delivered', 'delivered_at' => now('UTC')->format('Y-m-d H:i:s')]);
         $this->postJson('/rest/v1/rpc/staff_set_courier_charge', ['_order_id' => $id, '_courier_charge' => 190], $this->admin())
-            ->assertOk()->assertJsonPath('courier_charge', 190)->assertJsonPath('courier_charge_source', 'manual');
+            ->assertOk()->assertJsonPath('courier_charge', 190.0)->assertJsonPath('courier_charge_source', 'manual');
         $this->postJson('/rest/v1/rpc/staff_set_courier_charge', ['_order_id' => $id, '_courier_charge' => -5], $this->admin())->assertStatus(400);
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();

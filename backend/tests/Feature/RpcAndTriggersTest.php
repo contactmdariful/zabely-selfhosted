@@ -158,7 +158,7 @@ class RpcAndTriggersTest extends TestCase
         $this->assertSame([2, 1, 1, 3499, 1, 3499, 100], [$s['total'], $s['delivered'], $s['abandoned'], $s['totalRevenue'], $s['saleCount'], $s['aov'], $s['conversionRate']]);
 
         $this->rpc('staff_product_costs', [], $this->anon())->assertStatus(401)->assertJsonPath('code', '42501');
-        $this->rpc('staff_product_costs', ['_product_ids' => [$this->prod]], $this->staff())->assertExactJson([['product_id' => $this->prod, 'cost_price' => 2100]]);
+        $this->rpc('staff_product_costs', ['_product_ids' => [$this->prod]], $this->staff())->assertExactJson([['product_id' => $this->prod, 'cost_price' => 2100, 'extra_cost' => null]]);
         $this->rpc('admin_list_review_phones', [], $this->staff())->assertStatus(403);
         $this->rpc('admin_list_review_phones', [], $this->staff('admin'))->assertOk();
     }
