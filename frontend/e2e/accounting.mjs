@@ -89,6 +89,22 @@ await step('order page: profit panel and manual charge', async () => {
   if (r.status !== 200 || r.body.courier_charge_source !== 'manual') throw new Error(JSON.stringify(r));
 });
 
+await step('order page shows its items (embed by product_id)', async () => {
+  const r = await api('/rest/v1/order_items?select=*,products:product_id(product_images(image_url))&limit=1');
+  if (r.status !== 200 || !r.body?.length) throw new Error(JSON.stringify(r).slice(0, 200));
+  await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
+  await tab.locator('table tbody tr').first().waitFor({ timeout: 20_000 });
+  await tab.locator('table tbody tr').first().getByRole('button').filter({ has: tab.locator('svg.lucide-eye') }).first().click();
+  const dlg = tab.getByRole('dialog');
+  await dlg.getByText('Order Items').waitFor({ timeout: 15_000 });
+  await dlg.getByText(/Qty: \d+|^\d+$/).first().waitFor({ timeout: 15_000 }).catch(() => {});
+  const n = await dlg.locator('img, .lucide-package').count();
+  const text = await dlg.innerText();
+  if (/Could not load the items/.test(text)) throw new Error('items failed to load');
+  await tab.screenshot({ path: `${OUT}/order-items.png` });
+  await tab.keyboard.press('Escape');
+});
+
 await step('sidebar: Incomplete → All Orders → Trash → All Orders without reload', async () => {
   await tab.goto(BASE + '/admin/orders?tab=abandoned', { waitUntil: 'networkidle' });
   await tab.getByRole('heading', { name: 'Incomplete Orders' }).waitFor({ timeout: 20_000 });
