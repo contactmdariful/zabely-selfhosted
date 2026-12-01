@@ -198,6 +198,11 @@ class CourierSyncTest extends TestCase
         $hook(['notification_type' => 'delivery_status', 'consignment_id' => 555, 'status' => 'delivered', 'delivery_charge' => 175.0, 'cod_amount' => 2999], $ok)->assertOk();
         $this->assertSame(['175.00', '2999.00', 'webhook'], array_values((array) DB::table('orders')->where('id', $id)->first(['courier_charge', 'cod_collected', 'courier_charge_source'])));
         $this->assertNotNull(DB::table('orders')->where('id', $id)->value('delivered_at'));
+        // The charge is known as soon as the parcel is entered (pending), before delivery.
+        $early = $this->order('shipped', ['consignment_id' => '556']);
+        $hook(['notification_type' => 'delivery_status', 'consignment_id' => 556, 'status' => 'pending', 'delivery_charge' => 195, 'cod_amount' => 2999], $ok)->assertOk();
+        $this->assertSame(['shipped', '195.00', 'webhook'], array_values((array) DB::table('orders')->where('id', $early)->first(['status', 'courier_charge', 'courier_charge_source'])));
+        $this->assertEquals(195, json_decode(DB::table('webhook_logs')->where('order_id', $early)->value('payload'), true)['delivery_charge']);
         // A payment statement wins over later messages.
         DB::table('orders')->where('id', $id)->update(['courier_charge_source' => 'statement', 'courier_charge' => 160]);
         $hook(['notification_type' => 'delivery_status', 'consignment_id' => 555, 'status' => 'delivered', 'delivery_charge' => 175.0], $ok)->assertOk();
