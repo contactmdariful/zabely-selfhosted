@@ -129,6 +129,13 @@ class RestApiTest extends TestCase
         $this->assertSame(['name' => 'Steadfast'], $orders[0]['couriers']);
         $this->assertNull($orders[1]['couriers']);
         $this->assertSame([], $orders[1]['order_items']);
+
+        // Embedding by the foreign-key column, as the order page does (PostgREST allows it).
+        $items = $this->getJson($this->q('order_items', ['select' => '*,products:product_id(product_images(image_url))', 'order_id' => 'eq.'.$this->ids['o1']]), $this->staff())->assertOk()->json();
+        $this->assertSame('Rack', $items[0]['product_name']);
+        $this->assertContains('a.jpg', array_column($items[0]['products']['product_images'], 'image_url'));
+        $plain = $this->getJson($this->q('order_items', ['select' => 'product_name,product_id(name_en)', 'order_id' => 'eq.'.$this->ids['o1']]), $this->staff())->assertOk()->json(0);
+        $this->assertSame(['name_en' => 'স্টিলের র‍্যাক'], $plain['product_id']);
     }
 
     public function test_inner_join_filters_parents_and_embedded_limit_per_parent(): void

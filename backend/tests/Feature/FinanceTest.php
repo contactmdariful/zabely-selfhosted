@@ -212,4 +212,12 @@ class FinanceTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->postJson('/functions/v1/courier-payments', [], ['apikey' => 'pk'])->assertStatus(401);
     }
+
+    public function test_staff_can_add_an_item_without_size(): void
+    {
+        $id = $this->order(['status' => 'pending']);
+        $this->postJson('/rest/v1/order_items', ['order_id' => $id, 'product_id' => $this->prod, 'product_name' => 'Rack', 'product_price' => 2999,
+            'size' => null, 'color' => null, 'quantity' => 1, 'total' => 2999], $this->admin() + ['Prefer' => 'return=representation'])->assertCreated();
+        $this->assertSame(['', ''], DB::table('order_items')->where('order_id', $id)->pluck('size')->all());
+    }
 }

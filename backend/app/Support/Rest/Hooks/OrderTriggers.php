@@ -82,6 +82,10 @@ final class OrderTriggers
         };
         // Each sold item keeps the product's purchase cost and packaging/other cost at the time of sale.
         WriteHooks::on('order_items', 'beforeInsert', function (array &$row) {
+            // Products without sizes send size null; the column is NOT NULL with '' meaning "no size".
+            if (array_key_exists('size', $row) && $row['size'] === null) {
+                $row['size'] = '';
+            }
             if (empty($row['product_id']) || (array_key_exists('cost_price', $row) && $row['cost_price'] !== null && array_key_exists('extra_cost', $row) && $row['extra_cost'] !== null)) {
                 return;
             }
