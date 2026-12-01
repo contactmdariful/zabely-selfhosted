@@ -148,6 +148,10 @@ final class CourierWebhook extends EdgeFunction
                     }
                 }
 
+                if ($courier === 'steadfast') {
+                    self::recordCharges($order->id, $body);
+                }
+
                 return $this->json(['status' => 'success', 'message' => 'Tracking update received']);
             }
 
@@ -174,7 +178,8 @@ final class CourierWebhook extends EdgeFunction
                 }
             }
             $this->writeLog(['order_id' => $order->id, 'order_number' => $order->order_number, 'status_received' => $payload['status'],
-                'status_mapped' => $newStatus, 'processing_result' => $applied ? 'success' : 'no_change', 'response_success' => true]);
+                'status_mapped' => $newStatus, 'processing_result' => $applied ? 'success' : 'no_change', 'response_success' => true,
+                'delivery_charge' => is_numeric($body['delivery_charge'] ?? null) ? round((float) $body['delivery_charge'], 2) : null]);
 
             return $this->json(['success' => true, 'order_id' => $order->id, 'order_number' => $order->order_number,
                 'previous_status' => $order->status, 'new_status' => $newStatus, 'courier_status' => $payload['status'],
@@ -387,8 +392,9 @@ final class CourierWebhook extends EdgeFunction
             DB::table('webhook_logs')->insert([
                 'id' => (string) Str::uuid(),
                 'source' => $ctx['source'], 'courier_code' => $ctx['source'],
-                'payload' => json_encode(in_array($hint, self::AUTH_HINTS, true)
-                    ? ['authentication_outcome' => $ctx['auth'], 'auth_hint' => $hint] : ['authentication_outcome' => $ctx['auth']]),
+                'payload' => json_encode((in_array($hint, self::AUTH_HINTS, true)
+                    ? ['authentication_outcome' => $ctx['auth'], 'auth_hint' => $hint] : ['authentication_outcome' => $ctx['auth']])
+                    + (isset($d['delivery_charge']) ? ['delivery_charge' => $d['delivery_charge']] : [])),
                 'order_id' => is_string($orderId) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $orderId) ? $orderId : null,
                 'order_number' => is_string($number) && preg_match('/^[0-9]{1,20}$/', $number) ? $number : null,
                 'status_received' => CourierStatus::isProvider($ctx['source']) && CourierStatus::isKnown($ctx['source'], $d['status_received'] ?? null) ? $d['status_received'] : null,
