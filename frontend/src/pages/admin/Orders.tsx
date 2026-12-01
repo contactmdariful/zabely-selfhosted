@@ -281,8 +281,9 @@ const Orders = () => {
       setStatusFilter(status);
     }
     if (q !== null) setSearch(q);
-    const nextTab = tab && ['active', 'abandoned', 'trash'].includes(tab) ? tab : (stage || q !== null ? 'active' : null);
-    if (nextTab) setActiveTab(nextTab);
+    // The address decides the view: /admin/orders (no ?tab) is the active list, so leaving Incomplete or Trash
+    // through the sidebar or browser history switches back without a reload.
+    setActiveTab(tab && ['active', 'abandoned', 'trash'].includes(tab) ? tab : 'active');
     setStageFilter(stage && WORK_STAGES.some((s) => s.key === stage) ? stage : 'all');
 
     if (advancePayment || status || q !== null || create) {

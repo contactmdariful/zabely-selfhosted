@@ -89,6 +89,24 @@ await step('order page: profit panel and manual charge', async () => {
   if (r.status !== 200 || r.body.courier_charge_source !== 'manual') throw new Error(JSON.stringify(r));
 });
 
+await step('sidebar: Incomplete → All Orders → Trash → All Orders without reload', async () => {
+  await tab.goto(BASE + '/admin/orders?tab=abandoned', { waitUntil: 'networkidle' });
+  await tab.getByRole('heading', { name: 'Incomplete Orders' }).waitFor({ timeout: 20_000 });
+  const nav = tab.locator('aside, [data-sidebar="sidebar"]').first();
+  await nav.getByRole('link', { name: 'All Orders', exact: true }).click();
+  await tab.waitForURL((u) => u.pathname === '/admin/orders' && !u.search.includes('tab='), { timeout: 10_000 });
+  await tab.getByRole('heading', { name: 'Orders', exact: true }).waitFor({ timeout: 10_000 });
+  await nav.getByRole('link', { name: 'Trash', exact: true }).click();
+  await tab.waitForURL((u) => u.search.includes('tab=trash'), { timeout: 10_000 });
+  await tab.goBack();
+  await tab.getByRole('heading', { name: 'Orders', exact: true }).waitFor({ timeout: 10_000 });
+  await nav.getByRole('link', { name: 'Incomplete' }).click();
+  await tab.getByRole('heading', { name: 'Incomplete Orders' }).waitFor({ timeout: 10_000 });
+  await nav.getByRole('link', { name: 'New Orders', exact: true }).click();
+  await tab.waitForURL((u) => u.search.includes('stage=new'), { timeout: 10_000 });
+  await tab.getByRole('heading', { name: 'Orders', exact: true }).waitFor({ timeout: 10_000 });
+});
+
 for (const width of [1366, 1280, 1920]) {
   await step(`orders list fits at ${width}px`, async () => {
     await tab.setViewportSize({ width, height: 900 });
