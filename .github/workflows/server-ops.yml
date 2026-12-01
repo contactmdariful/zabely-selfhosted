@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-audit]
 
 jobs:
   run:
@@ -66,6 +66,26 @@ jobs:
           foreach (DB::table("sms_logs")->where("created_at",">=",$since)->where("status","<>","sent")->limit(5)->get(["phone","type","response","created_at"]) as $r) echo "   failed sms $r->type $r->created_at ".substr((string)$r->response,0,160).PHP_EOL;
           '
           echo "laravel errors (last 10):"; tail -n 400 storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep "production.ERROR" | tail -n 10 | cut -c1-220
+          SH
+              ;;
+            courier-audit)
+              # Read-only: courier webhooks, status updates, configured couriers (no secrets printed), item costs.
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          echo "== webhook_logs by courier/result (all time)".PHP_EOL;
+          foreach (DB::table("webhook_logs")->selectRaw("courier_code, processing_result, count(*) n, max(created_at) last")->groupBy("courier_code","processing_result")->get() as $r) echo "  $r->courier_code | $r->processing_result | $r->n | last $r->last".PHP_EOL;
+          echo "== webhook auth outcomes (last 20)".PHP_EOL;
+          foreach (DB::table("webhook_logs")->orderByDesc("created_at")->limit(20)->get(["created_at","courier_code","status_received","processing_result","error_message","payload"]) as $r) { $p = json_decode((string) $r->payload, true); echo "  $r->created_at | $r->courier_code | $r->status_received | $r->processing_result | ".substr((string) $r->error_message,0,60)." | keys: ".(is_array($p) ? implode(",", array_keys($p)) : "-").PHP_EOL; }
+          echo "== courier_status_events by source".PHP_EOL;
+          foreach (DB::table("courier_status_events")->selectRaw("source, count(*) n, max(created_at) last")->groupBy("source")->get() as $r) echo "  $r->source | $r->n | last $r->last".PHP_EOL;
+          echo "== couriers".PHP_EOL;
+          foreach (DB::table("couriers")->get() as $c) { $a=(array)$c; echo "  ".($a["name"] ?? "?")." code=".($a["code"] ?? "?")." active=".($a["is_active"] ?? "?")." api_key=".(empty($a["api_key"])?"no":"yes")." api_secret=".(empty($a["api_secret"])?"no":"yes")." cols=".implode(",", array_keys($a)).PHP_EOL; }
+          echo "== order_items cost: ".DB::table("order_items")->count()." items, ".DB::table("order_items")->whereNull("cost_price")->count()." without cost".PHP_EOL;
+          echo "== products without cost: ".DB::table("products")->whereNull("cost_price")->orWhere("cost_price",0)->count()." of ".DB::table("products")->count().PHP_EOL;
+          echo "== orders by status: ".DB::table("orders")->where("is_deleted",false)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")->toJson().PHP_EOL;
+          ' 2>&1 | grep -v "^$"
+          echo "== access log: courier webhook calls (last 300 lines)"
+          L=$(ls -t ~/access-logs/*zabely* ~/logs/*zabely* 2>/dev/null | head -1); [ -n "$L" ] && (zcat -f "$L" | grep -i "functions/v1/courier-webhook" | tail -5 | awk '{print $4, $6, $7, $9}') || echo "  no access log"
           SH
               ;;
             db-find)
