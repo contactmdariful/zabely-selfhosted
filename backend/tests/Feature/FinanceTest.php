@@ -87,12 +87,12 @@ class FinanceTest extends TestCase
         $this->assertEquals(300, $r['extra_cost']);
         $this->assertEquals(350, $r['courier_charge']);
         $this->assertEquals(220, $r['delivery_gap']);
-        $this->assertEquals(round(29.99 + 31.29, 2), $r['cod_charge']);
-        // 2999−2200−150−175−29.99 = 444.01 ; 2999+130−2200−150−175−31.29 = 572.71
-        $this->assertEquals(1016.72, $r['order_profit']);
+        $this->assertEquals(round(29.99 + 29.54, 2), $r['cod_charge']);
+        // 2999−2200−150−175−29.99 = 444.01 ; 2999+130−2200−150−175−29.54 (1% of 3129−175) = 574.46
+        $this->assertEquals(1018.47, $r['order_profit']);
         $this->assertSame(1, $r['returned_orders']);
         $this->assertEquals(-325, $r['return_loss']);
-        $this->assertEquals(691.72, $r['net_profit']);
+        $this->assertEquals(693.47, $r['net_profit']);
         $this->assertSame(1, $r['estimated_courier_orders']);
         $this->assertSame(2, $r['pipeline_orders']);
         $this->assertEquals(5998, $r['pipeline_value']);
@@ -153,5 +153,56 @@ class FinanceTest extends TestCase
         @unlink($tmp);
         $this->postJson('/functions/v1/courier-statement', $body, $this->admin())->assertOk()->assertJsonPath('applied', 1);
         $this->assertSame('175.00', (string) DB::table('orders')->where('id', $a)->value('courier_charge'));
+    }
+
+    public function test_steadfast_payouts_spread_real_charges_over_orders(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        DB::table('couriers')->insert(['id' => (string) Str::uuid(), 'name' => 'Steadfast', 'code' => 'steadfast', 'api_key' => 'K', 'api_secret' => 'S', 'is_active' => true]);
+        $a = $this->order(['status' => 'delivered', 'consignment_id' => '1001', 'shipping_zone' => 'outside_dhaka']);
+        $b = $this->order(['status' => 'delivered', 'consignment_id' => '1002', 'shipping_zone' => 'inside_dhaka']);
+        $c = $this->order(['status' => 'returned', 'consignment_id' => '1003']);
+        $w = $this->order(['status' => 'delivered', 'consignment_id' => '1004', 'courier_charge' => 195, 'courier_charge_source' => 'webhook']);
+        $one = $this->order(['status' => 'delivered', 'consignment_id' => '2001']);
+        $parcel = fn ($cid, $cod, $st) => ['consignment_id' => (int) $cid, 'invoice' => '', 'tracking_code' => 'T'.$cid, 'cod_amount' => $cod, 'status' => $st];
+        \Illuminate\Support\Facades\Http::fake([
+            'portal.packzy.com/api/v1/payments?page=1' => \Illuminate\Support\Facades\Http::response(['payments' => [
+                ['payment_id' => 'SFC-1', 'status_label' => 'paid'], ['payment_id' => 'SFC-2', 'status_label' => 'paid']]]),
+            'portal.packzy.com/api/v1/payments?page=2' => \Illuminate\Support\Facades\Http::response(['payments' => []]),
+            'portal.packzy.com/api/v1/payments/SFC-1' => \Illuminate\Support\Facades\Http::response(['payment' => [
+                'payment_id' => 'SFC-1', 'amount' => 8997, 'due_bills' => 700, 'charges' => 83, 'total' => 8214, 'status_label' => 'paid',
+                'paid_at' => '2026-11-29 11:42:11', 'method' => 'Bkash', 'consignments' => [
+                    $parcel('1001', 2999, 'delivered'), $parcel('1002', 2999, 'delivered'), $parcel('1003', 2999, 'cancelled'),
+                    $parcel('1004', 2999, 'delivered'), $parcel('9999', 100, 'delivered')]]]),
+            'portal.packzy.com/api/v1/payments/SFC-2' => \Illuminate\Support\Facades\Http::response(['payment' => [
+                'payment_id' => 'SFC-2', 'amount' => 3499, 'due_bills' => 175, 'charges' => 33, 'total' => 3291, 'status_label' => 'paid',
+                'paid_at' => '2026-11-25 10:27:40', 'consignments' => [$parcel('2001', 3499, 'delivered')]]]),
+        ]);
+
+        $s = $this->postJson('/functions/v1/courier-payments', [], $this->admin())->assertOk()->json();
+        $this->assertSame([2, 2, 6, 5, 1], [$s['payments'], $s['fetched'], $s['parcels'], $s['orders_updated'], $s['unmatched']]);
+        $o = fn ($id) => DB::table('orders')->where('id', $id)->first();
+        // One-parcel payout: exact.
+        $this->assertSame(['175.00', '33.00', '3499.00', 'payment', 'SFC-2'], [(string) $o($one)->courier_charge, (string) $o($one)->cod_charge,
+            (string) $o($one)->cod_collected, $o($one)->courier_charge_source, $o($one)->courier_payment_ref]);
+        $this->assertStringStartsWith('2026-11-25 04:27:40', (string) $o($one)->courier_paid_at);
+        // Webhook charge kept; the other 505 spread by zone 175:155:175:175 (the last share goes to the unmatched parcel).
+        $this->assertSame(['195.00', 'webhook'], [(string) $o($w)->courier_charge, $o($w)->courier_charge_source]);
+        $charges = [(float) $o($a)->courier_charge, (float) $o($b)->courier_charge, (float) $o($c)->courier_charge];
+        $this->assertEquals([130, 115, 130], $charges);
+        $this->assertSame('0.00', (string) $o($c)->cod_collected);
+        $this->assertSame('returned', $o($c)->status);
+        $fees = DB::table('orders')->whereIn('id', [$a, $b, $c, $w])->sum('cod_charge');
+        $this->assertGreaterThan(70, $fees);
+        $this->assertLessThanOrEqual(83, $fees);
+        $this->assertSame(2, DB::table('courier_payments')->count());
+
+        // Second run: paid payouts are not fetched again.
+        $this->assertSame(0, $this->postJson('/functions/v1/courier-payments', [], $this->admin())->json('fetched'));
+        $list = $this->postJson('/rest/v1/rpc/admin_courier_payments', [], $this->admin())->assertOk()->json();
+        $this->assertEquals(['SFC-1', 700], [$list[0]['payment_id'], $list[0]['due_bills']]);
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/functions/v1/courier-payments', [], ['apikey' => 'pk'])->assertStatus(401);
     }
 }

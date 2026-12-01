@@ -41,7 +41,7 @@ export default function CourierStatementUpload() {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base"><FileSpreadsheet className="h-4 w-4" />Courier payment file</CardTitle>
-        <CardDescription>Upload the Steadfast payment statement (xlsx or csv). The real delivery charge and COD fee are saved on each order.</CardDescription>
+        <CardDescription>Payouts come in automatically. Use this only for a payout file from another source (xlsx or csv) — its per-parcel delivery charge is saved on each order.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <input ref={input} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden"

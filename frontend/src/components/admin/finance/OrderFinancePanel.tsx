@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { usePermissions } from '@/hooks/usePermissions';
 import { taka, useOrderFinance, useSetCourierCharge } from '@/hooks/useFinance';
 
-const SOURCE_LABEL: Record<string, string> = { webhook: 'from Steadfast', statement: 'from payment file', manual: 'typed by staff' };
+const SOURCE_LABEL: Record<string, string> = { webhook: 'from Steadfast', payment: 'from Steadfast payout', statement: 'from payment file', manual: 'typed by staff' };
 const SHOWN_FOR = ['confirmed', 'shipped', 'delivered', 'partial_delivered', 'returned'];
 
 /** Order page: what this order earns (or loses) after cost, packaging, courier charge and COD fee. Accounting staff only. */
@@ -52,7 +52,7 @@ export default function OrderFinancePanel({ orderId, status }: { orderId: string
       <CardContent className="space-y-3 text-sm">
         {isLoading || !f ? <Loader2 className="h-4 w-4 animate-spin" /> : (
           <>
-            {!settled && <p className="text-xs text-muted-foreground">Counted when the parcel is delivered. Shown here as expected.</p>}
+            {!settled && <p className="text-xs text-muted-foreground">Expected — counted in accounts when the parcel is delivered.</p>}
             {f.missing_cost && <Badge variant="destructive">Product cost missing — add it in the product</Badge>}
             <dl className="divide-y">
               {rows.filter(([label, v]) => v !== 0 || label === 'Courier charge').map(([label, v, note]) => (
@@ -62,7 +62,7 @@ export default function OrderFinancePanel({ orderId, status }: { orderId: string
                 </div>
               ))}
               <div className="flex items-center justify-between gap-3 py-2 font-semibold">
-                <dt>{f.kind === 'returned' ? 'Loss on return' : 'Profit'}</dt>
+                <dt>{f.kind === 'returned' ? 'Loss on return' : f.expected ? 'Expected profit' : 'Profit'}</dt>
                 <dd className={cn('tabular-nums', (f.profit ?? 0) < 0 ? 'text-red-600' : 'text-emerald-600')}>
                   {f.profit == null ? '—' : `${f.profit < 0 ? '−' : ''}${taka(Math.abs(f.profit))}`}
                 </dd>

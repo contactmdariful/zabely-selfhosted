@@ -77,7 +77,8 @@ final class OrderFinance
             $customerShip = min($ship, $income);
             $sales = $income - $customerShip;
             $cash = $o['cod_collected'] !== null ? (float) $o['cod_collected'] : max(0.0, $income - $advancePaid);
-            $cod = $o['cod_charge'] !== null ? (float) $o['cod_charge'] : round($cash * $cfg['cod_fee_percent'] / 100, 2);
+            // Steadfast takes its fee on the cash left after the delivery charge.
+            $cod = $o['cod_charge'] !== null ? (float) $o['cod_charge'] : round(max(0.0, $cash - $courier) * $cfg['cod_fee_percent'] / 100, 2);
             $profit = $sales + $customerShip - $goods - $extra - $courier - $cod;
             $kind = 'earned';
         } elseif ($returned) {
@@ -87,18 +88,21 @@ final class OrderFinance
         } else {
             $sales = $total - $ship;
             $customerShip = $ship;
-            $cod = 0.0;
-            $profit = null;
             $kind = in_array($status, ['confirmed', 'shipped'], true) ? 'pipeline' : 'other';
+            // On the way: what it should earn once delivered (not counted in any total).
+            $cash = max(0.0, $total - $advancePaid);
+            $cod = $kind === 'pipeline' ? round(max(0.0, $cash - $courier) * $cfg['cod_fee_percent'] / 100, 2) : 0.0;
+            $profit = $kind === 'pipeline' ? $sales + $customerShip - $goods - $extra - $courier - $cod : null;
         }
 
         return [
             'id' => $o['id'], 'order_number' => $o['order_number'], 'status' => $status, 'kind' => $kind,
             'created_at' => $o['created_at'], 'delivered_at' => $o['delivered_at'],
             'sales' => $r($sales), 'customer_shipping' => $r($customerShip), 'goods_cost' => $r($goods), 'extra_cost' => $r($extra),
-            'courier_charge' => $kind === 'earned' || $kind === 'returned' ? $r($courier) : null,
+            'courier_charge' => $kind === 'other' ? null : $r($courier),
             'courier_charge_known' => $courierKnown, 'courier_charge_source' => $o['courier_charge_source'],
-            'cod_charge' => $r($cod), 'delivery_gap' => $kind === 'earned' ? $r($courier - $customerShip) : null,
+            'cod_charge' => $r($cod), 'delivery_gap' => $kind === 'earned' || $kind === 'pipeline' ? $r($courier - $customerShip) : null,
+            'expected' => $kind === 'pipeline',
             'profit' => $profit === null ? null : $r($profit), 'missing_cost' => (int) ($o['missing_cost'] ?? 0) > 0,
             'total' => $r($total),
         ];
