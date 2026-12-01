@@ -1235,7 +1235,7 @@ const Orders = () => {
                       isFailedAdvancePayment && 'bg-red-50 dark:bg-red-950/20 border-l-4 border-l-red-500'
                     )}
                   >
-                    <TableCell>
+                    <TableCell className="align-top pt-5">
                       <Checkbox
                         checked={selectedOrderIds.has(order.id)}
                         onCheckedChange={() => toggleOrderSelection(order.id)}
