@@ -110,7 +110,9 @@ final class OrderFinance
         $start = \Carbon\CarbonImmutable::parse("$from 00:00:00", 'Asia/Dhaka')->utc()->format('Y-m-d H:i:s.u');
         $end = \Carbon\CarbonImmutable::parse("$to 23:59:59.999999", 'Asia/Dhaka')->utc()->format('Y-m-d H:i:s.u');
 
-        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereBetween('o.delivered_at', [$start, $end]));
+        // Delivery day; an order that somehow has no delivered_at (e.g. copied in by an import) falls back to its last update.
+        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])
+            ->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end]));
         // Returns are counted on the day they were last updated (when the parcel came back).
         $returned = self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end]));
         $pipeline = self::rows(fn ($q) => $q->whereIn('o.status', ['confirmed', 'shipped']));
