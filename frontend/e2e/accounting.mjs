@@ -99,14 +99,15 @@ for (const width of [1366, 1280, 1920]) {
     const m = await tab.evaluate(() => {
       const t = document.querySelector('table');
       const w = t.parentElement;
-      return { table: t.scrollWidth, box: w.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth,
+      return { cols: [...t.querySelectorAll('thead th')].map((th) => `${(th.textContent || '').trim().slice(0, 12)}=${Math.round(th.getBoundingClientRect().width)}`).join(' '),
+        table: t.scrollWidth, box: w.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth,
         profit: [...document.querySelectorAll('td')].filter((td) => /Profit/.test(td.textContent || '')).length };
     });
-    console.log(`  ${width}: table ${m.table} / box ${m.box}, page overflow ${m.page}, rows with profit ${m.profit}`);
+    console.log(`  ${width}: table ${m.table} / box ${m.box}, page overflow ${m.page}, rows with profit ${m.profit} | ${m.cols}`);
+    await tab.screenshot({ path: `${OUT}/orders-${width}.png` });
     if (m.table > m.box + 2) throw new Error(`table wider than its box (${m.table} > ${m.box})`);
     if (m.page > 2) throw new Error(`page scrolls sideways ${m.page}px`);
     if (!m.profit) throw new Error('no profit shown in the list');
-    await tab.screenshot({ path: `${OUT}/orders-${width}.png` });
   });
 }
 await tab.setViewportSize({ width: 1366, height: 900 });

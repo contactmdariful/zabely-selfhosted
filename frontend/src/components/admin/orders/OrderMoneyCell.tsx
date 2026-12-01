@@ -35,7 +35,7 @@ export default function OrderMoneyCell({ order, fin, finLoading, showProfit }: {
   const adv = ADVANCE[order.advance_payment_status];
   const profit = fin?.profit;
   return (
-    <div className="w-[150px] space-y-0.5 text-xs">
+    <div className="w-[138px] space-y-0.5 text-xs">
       <div className="text-sm font-semibold tabular-nums">{taka(order.total)}</div>
       <Line label="Items" value={taka(order.subtotal)} />
       <Line label="Delivery" value={ship ? taka(ship) : 'Free'} />
@@ -51,7 +51,7 @@ export default function OrderMoneyCell({ order, fin, finLoading, showProfit }: {
             )}
             {fin.cod_charge > 0 && <Line label="COD fee" value={taka(fin.cod_charge)} minus />}
             <div className={cn('flex items-baseline justify-between gap-3 font-semibold', (profit ?? 0) < 0 ? 'text-red-600' : 'text-emerald-600')}>
-              <span>{fin.kind === 'returned' ? 'Loss' : fin.expected ? 'Profit (exp.)' : 'Profit'}</span>
+              <span>{fin.kind === 'returned' ? 'Loss' : fin.expected ? 'Exp. profit' : 'Profit'}</span>
               <span className="tabular-nums">{(profit ?? 0) < 0 ? '−' : ''}{taka(Math.abs(profit ?? 0))}</span>
             </div>
           </div>

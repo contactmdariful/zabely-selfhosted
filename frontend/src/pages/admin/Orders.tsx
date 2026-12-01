@@ -1192,10 +1192,10 @@ const Orders = () => {
           )
         ) : (
         <div className="rounded-md border">
-          <Table className="[&_td]:px-2.5 [&_th]:px-2.5">
+          <Table className="[&_td]:px-2 [&_th]:px-2">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12">
+                <TableHead className="w-8">
                   <Checkbox
                     checked={isAllSelected}
                     onCheckedChange={toggleSelectAll}
@@ -1258,12 +1258,12 @@ const Orders = () => {
                           <Truck className="h-4 w-4 text-purple-500" />
                         )}
                       </div>
-                      <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'dd MMM yyyy')}</div>
+                      <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'dd MMM yy')}</div>
                       <div className="whitespace-nowrap text-xs text-muted-foreground">{format(new Date(order.created_at), 'hh:mm a')}</div>
                     </TableCell>
                     <TableCell className="align-top"><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
                     <TableCell className="align-top">
-                      <div className="min-w-[170px] max-w-[230px]">
+                      <div className="min-w-[150px] max-w-[210px]">
                         <div className="font-medium break-words">{order.customer_name}</div>
                         <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
                           <span>{order.customer_phone}</span>
@@ -1271,7 +1271,7 @@ const Orders = () => {
                         </div>
                         <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} />
                         {order.customer_address && (
-                          <div className="text-xs text-muted-foreground truncate max-w-[220px]" title={order.customer_address}>
+                          <div className="text-xs text-muted-foreground truncate max-w-[200px]" title={order.customer_address}>
                             {order.customer_address}
                           </div>
                         )}
@@ -1281,8 +1281,10 @@ const Orders = () => {
                       <OrderMoneyCell order={order} fin={orderFinance?.get(order.id)} finLoading={orderFinanceLoading} showProfit={showProfit} />
                     </TableCell>
                     <TableCell className="align-top">
-                      <OrderStatusCell order={order as unknown as TransitionOrder} ctx={statusCtx} busy={busyOrderIds.has(order.id)} onAction={handleStatusAction}
-                        courierDisplay={courierEvidence.data?.get(order.id)} courierLoading={courierEvidence.isLoading} courierError={courierEvidence.isError} />
+                      <div className="max-w-[220px] break-words [&_*]:whitespace-normal">
+                        <OrderStatusCell order={order as unknown as TransitionOrder} ctx={statusCtx} busy={busyOrderIds.has(order.id)} onAction={handleStatusAction}
+                          courierDisplay={courierEvidence.data?.get(order.id)} courierLoading={courierEvidence.isLoading} courierError={courierEvidence.isError} />
+                      </div>
                     </TableCell>
                     <TableCell className="align-top text-right">
                       <div className="ml-auto grid w-max grid-cols-2 justify-items-end gap-0.5">
