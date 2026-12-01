@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -378,6 +378,60 @@ final class Functions
             WriteHooks::afterUpdate('orders', $old, $changes);
 
             return ['success' => true, 'subtotal' => round((float) $changes['subtotal'], 2)];
+        });
+    }
+
+    /**
+     * "Not delivered yet — undo": a parcel marked Delivered by mistake while the courier still has it.
+     * Admin only, within 7 days of the mistake. Puts back the status and payment status from before,
+     * clears the delivery date so earnings are not counted, and lets courier sync update the order again.
+     */
+    public function admin_undo_delivery(array $a): array
+    {
+        $acc = $this->user?->access();
+        if (! $acc || ! $acc->hasRole('super_admin', 'admin')) {
+            $this->fail('Only an admin can undo a delivery', '42501');
+        }
+        $reason = trim((string) ($a['_reason'] ?? ''));
+        if (mb_strlen($reason) > 300) {
+            $this->fail('Reason is too long (max 300 characters)');
+        }
+
+        return DB::transaction(function () use ($a, $reason) {
+            $id = (string) ($a['_order_id'] ?? '');
+            $o = Str::isUuid($id) ? DB::table('orders')->where('id', $id)->lockForUpdate()->first() : null;
+            if (! $o || $o->is_deleted) {
+                $this->fail('Order unavailable or in Trash');
+            }
+            if ($o->status !== 'delivered') {
+                $this->fail('Only a delivered order can be undone');
+            }
+            $ev = DB::table('order_events')->where('order_id', $o->id)->where('field', 'status')->where('new_value', 'delivered')
+                ->orderByDesc('created_at')->first(['old_value', 'created_at']);
+            if (! $ev || ! in_array($ev->old_value, ['shipped', 'partial_delivered'], true)) {
+                $this->fail('Cannot find the status before delivery');
+            }
+            if (\Carbon\CarbonImmutable::parse($ev->created_at, 'UTC')->lt(now('UTC')->subDays(7))) {
+                $this->fail('Delivery was recorded more than 7 days ago');
+            }
+            $pay = DB::table('order_events')->where('order_id', $o->id)->where('field', 'payment_status')->where('new_value', $o->payment_status)
+                ->where('created_at', '>=', \Carbon\CarbonImmutable::parse($ev->created_at, 'UTC')->subMinute()->format('Y-m-d H:i:s.u'))
+                ->orderByDesc('created_at')->value('old_value');
+            $changes = ['status' => $ev->old_value, 'delivered_at' => null, 'updated_at' => $this->now()];
+            if ($pay !== null) {
+                $changes['payment_status'] = $pay;
+            }
+            if ($o->courier_charge_source === null || $o->courier_charge_source === 'payment') {
+                $changes['cod_collected'] = null;
+            }
+            $old = (array) $o;
+            WriteHooks::beforeUpdate('orders', $old, $changes);
+            DB::table('orders')->where('id', $o->id)->update($changes);
+            WriteHooks::afterUpdate('orders', $old, $changes);
+            OrderTriggers::event($o->id, 'delivery_undone', 'status', 'delivered', $ev->old_value, 'admin', $this->user->id,
+                ['reason' => $reason !== '' ? $reason : 'Marked delivered by mistake', 'payment_status' => $changes['payment_status'] ?? $o->payment_status]);
+
+            return ['success' => true, 'status' => $ev->old_value, 'payment_status' => $changes['payment_status'] ?? $o->payment_status];
         });
     }
 

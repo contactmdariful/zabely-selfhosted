@@ -14,3 +14,9 @@ export async function clearFollowUp(orderId: string) {
   const { error } = await rpc('staff_set_follow_up', { _order_id: orderId, _clear: true });
   if (error) throw new Error(error.message);
 }
+
+/** Admin: a parcel marked Delivered by mistake goes back to its status before delivery. */
+export async function undoDelivery(orderId: string, reason?: string) {
+  const { error } = await rpc('admin_undo_delivery', { _order_id: orderId, _reason: reason ?? '' });
+  if (error) throw new Error(error.message);
+}

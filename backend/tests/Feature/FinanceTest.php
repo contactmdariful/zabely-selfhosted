@@ -243,4 +243,25 @@ class FinanceTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->postJson('/rest/v1/rpc/admin_update_order_item_quantity', ['_order_id' => $id, '_item_key' => $item, '_quantity' => 2], ['apikey' => 'pk'])->assertStatus(400);
     }
+
+    public function test_admin_can_undo_a_delivery_marked_by_mistake(): void
+    {
+        $id = $this->order(['status' => 'shipped', 'consignment_id' => '777', 'payment_status' => 'pending']);
+        $h = $this->admin();
+        $this->patchJson('/rest/v1/orders?id=eq.'.$id, ['status' => 'delivered'], $h)->assertSuccessful();
+        $o = DB::table('orders')->where('id', $id)->first();
+        $this->assertSame(['delivered', 'paid'], [$o->status, $o->payment_status]);
+        $this->assertNotNull($o->delivered_at);
+
+        $this->postJson('/rest/v1/rpc/admin_undo_delivery', ['_order_id' => $id], $h)->assertOk()
+            ->assertJsonPath('status', 'shipped')->assertJsonPath('payment_status', 'pending');
+        $o = DB::table('orders')->where('id', $id)->first();
+        $this->assertSame(['shipped', 'pending', null], [$o->status, $o->payment_status, $o->delivered_at]);
+        $this->assertTrue(DB::table('order_events')->where('order_id', $id)->where('event_type', 'delivery_undone')->exists());
+        // Only once: it is no longer delivered.
+        $this->postJson('/rest/v1/rpc/admin_undo_delivery', ['_order_id' => $id], $h)->assertStatus(400);
+        // Delivered again later by the courier works as usual.
+        $this->patchJson('/rest/v1/orders?id=eq.'.$id, ['status' => 'delivered'], $h)->assertSuccessful();
+        $this->assertNotNull(DB::table('orders')->where('id', $id)->value('delivered_at'));
+    }
 }
