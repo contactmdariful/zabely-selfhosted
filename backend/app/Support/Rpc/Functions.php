@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -172,8 +172,9 @@ final class Functions
         $this->requireStaff('not authorized', '42501');
         $ids = $a['_product_ids'] ?? null;
 
-        return DB::table('products')->when(is_array($ids), fn (Builder $q) => $q->whereIn('id', $ids))->get(['id', 'cost_price'])
-            ->map(fn ($p) => ['product_id' => $p->id, 'cost_price' => $p->cost_price === null ? null : Values::number((string) $p->cost_price)])->all();
+        return DB::table('products')->when(is_array($ids), fn (Builder $q) => $q->whereIn('id', $ids))->get(['id', 'cost_price', 'extra_cost'])
+            ->map(fn ($p) => ['product_id' => $p->id, 'cost_price' => $p->cost_price === null ? null : Values::number((string) $p->cost_price),
+                'extra_cost' => $p->extra_cost === null ? null : Values::number((string) $p->extra_cost)])->all();
     }
 
     public function admin_list_review_phones(array $a): array
@@ -269,7 +270,7 @@ final class Functions
                 }
                 $line = bcmul($price, (string) $qty, 2);
                 DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'product_id' => $p->id, 'product_name' => $p->name_en,
-                    'product_price' => $price, 'cost_price' => $p->cost_price, 'size' => $size, 'color' => $color, 'quantity' => $qty, 'total' => $line]);
+                    'product_price' => $price, 'cost_price' => $p->cost_price, 'extra_cost' => $p->extra_cost ?? null, 'size' => $size, 'color' => $color, 'quantity' => $qty, 'total' => $line]);
                 $subtotal = bcadd($subtotal, $line, 2);
             }
             WriteHooks::afterWrite('product_variants');
@@ -293,6 +294,75 @@ final class Functions
 
             return ['success' => true, 'idempotent' => false];
         });
+    }
+
+    private function requireAccounting(): void
+    {
+        $acc = $this->user?->access();
+        if (! $acc || ! ($acc->hasRole('super_admin', 'admin') || $acc->can('accounting.view'))) {
+            $this->fail('Not allowed to see accounts', '42501');
+        }
+    }
+
+    /** Profit for a Dhaka-day range: earned on delivery, real courier charges, returns as losses (OrderFinance). */
+    public function admin_finance_report(array $a): array
+    {
+        $this->requireAccounting();
+        $day = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+        $from = $day($a['_from'] ?? null) ?? now('Asia/Dhaka')->startOfMonth()->toDateString();
+        $to = $day($a['_to'] ?? null) ?? now('Asia/Dhaka')->toDateString();
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return \App\Support\Finance\OrderFinance::report($from, $to, (bool) ($a['_with_orders'] ?? false));
+    }
+
+    /** Money breakdown of one order (order details). */
+    public function admin_order_finance(array $a): array
+    {
+        $this->requireAccounting();
+        $rows = \App\Support\Finance\OrderFinance::rows(fn ($q) => $q->where('o.id', $a['_order_id'] ?? ''));
+        if (! $rows) {
+            $this->fail('Order not found');
+        }
+
+        return $rows[0];
+    }
+
+    /** Staff types the courier's actual charge (and optionally COD charge / cash collected) for one order. */
+    public function staff_set_courier_charge(array $a): array
+    {
+        $this->requireAccounting();
+        $num = function ($v, string $label) {
+            if ($v === null || $v === '') {
+                return null;
+            }
+            if (! is_numeric($v) || (float) $v < 0 || (float) $v > 100000) {
+                $this->fail("Invalid $label");
+            }
+
+            return round((float) $v, 2);
+        };
+        $o = DB::table('orders')->where('id', $a['_order_id'] ?? '')->first();
+        if (! $o || $o->is_deleted) {
+            $this->fail('Order unavailable or in Trash');
+        }
+        $changes = ['courier_charge' => $num($a['_courier_charge'] ?? null, 'courier charge'), 'courier_charge_source' => 'manual', 'updated_at' => $this->now()];
+        if ($changes['courier_charge'] === null) {
+            $changes['courier_charge_source'] = null;
+        }
+        if (array_key_exists('_cod_charge', $a)) {
+            $changes['cod_charge'] = $num($a['_cod_charge'], 'COD charge');
+        }
+        if (array_key_exists('_cod_collected', $a)) {
+            $changes['cod_collected'] = $num($a['_cod_collected'], 'collected amount');
+        }
+        DB::table('orders')->where('id', $o->id)->update($changes);
+        DB::table('order_events')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'event_type' => 'courier_charge_set', 'field' => 'courier_charge',
+            'old_value' => $o->courier_charge, 'new_value' => $changes['courier_charge'], 'source' => 'staff', 'actor_id' => $this->user->id, 'created_at' => $this->now()]);
+
+        return \App\Support\Finance\OrderFinance::rows(fn ($q) => $q->where('o.id', $o->id))[0];
     }
 
     /** Follow-up reasons staff can pick (the order stays Pending). */

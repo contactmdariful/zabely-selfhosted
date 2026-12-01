@@ -161,6 +161,9 @@ final class CourierWebhook extends EdgeFunction
             }
             $newStatus = $decision['status'] ?? $order->status;
             $applied = $decision['result'] === 'applied';
+            if ($courier === 'steadfast') {
+                self::recordCharges($order->id, $body);
+            }
 
             // Only a status the database actually applied is announced; duplicates/stale/ignored never notify.
             if ($applied && $newStatus !== 'partial_delivered') {
@@ -281,6 +284,36 @@ final class CourierWebhook extends EdgeFunction
     private static function safeEqual(string $a, string $b): bool
     {
         return $a !== '' && $b !== '' && strlen($a) === strlen($b) && hash_equals($a, $b);
+    }
+
+    /**
+     * Steadfast's delivery message carries the charge it actually took (after weighing) and the cash it
+     * collected. Kept on the order for profit; a payment statement or a staff entry is never overwritten.
+     */
+    private static function recordCharges(string $orderId, array $b): void
+    {
+        $num = fn ($v) => is_numeric($v) && (float) $v >= 0 && (float) $v < 1000000 ? round((float) $v, 2) : null;
+        $charge = $num($b['delivery_charge'] ?? null);
+        $cod = $num($b['cod_amount'] ?? null);
+        if ($charge === null && $cod === null) {
+            return;
+        }
+        try {
+            $o = DB::table('orders')->where('id', $orderId)->first(['courier_charge_source']);
+            if (! $o || in_array($o->courier_charge_source, ['statement', 'manual'], true)) {
+                return;
+            }
+            $changes = ['courier_charge_source' => 'webhook'];
+            if ($charge !== null) {
+                $changes['courier_charge'] = $charge;
+            }
+            if ($cod !== null) {
+                $changes['cod_collected'] = $cod;
+            }
+            DB::table('orders')->where('id', $orderId)->update($changes);
+        } catch (\Throwable) {
+            Log::error('COURIER_WEBHOOK_E15');
+        }
     }
 
     // --- payloads ----------------------------------------------------------------------------------

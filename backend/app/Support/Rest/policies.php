@@ -22,7 +22,7 @@ return [
     'categories' => $publicRead,
     'colors' => $publicRead,
     'sizes' => $publicRead,
-    'products' => $publicRead + ['hidden' => ['cost_price']],
+    'products' => $publicRead + ['hidden' => ['cost_price', 'extra_cost']],
     'product_categories' => $publicRead,
     'product_images' => $publicRead,
     'product_variants' => $publicRead,

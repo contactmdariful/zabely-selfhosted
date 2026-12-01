@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Functions\AbandonedCheckout;
 use App\Functions\BackfillStorageCache;
+use App\Functions\CourierStatement;
 use App\Functions\CustomerAuth;
 use App\Functions\GenerateProductFeed;
 use App\Functions\GenerateSitemap;
@@ -42,6 +43,7 @@ class FunctionsController extends Controller
         'check-duplicate-order' => CheckDuplicateOrder::class,
         'courier' => Courier::class,
         'courier-webhook' => CourierWebhook::class,
+        'courier-statement' => CourierStatement::class,
         'sync-courier-status' => SyncCourierStatus::class,
         'check-courier-history' => CheckCourierHistory::class,
         'meta-capi' => MetaCapiFunction::class,
