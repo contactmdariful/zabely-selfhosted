@@ -95,7 +95,7 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
 
   const saveCustomer = async () => {
     if (!name.trim() || !phone.trim() || !address.trim()) { toast({ title: 'সব ফিল্ড পূরণ করুন', variant: 'destructive' }); return; }
-    if (!/^01[3-9]\d{8}$/.test(phone.trim())) { toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX)', variant: 'destructive' }); return; }
+    if (!/^01[3-9]\d{8}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+?88(?=01)/, ''))) { toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX)', variant: 'destructive' }); return; }
     if (!zone) { toast({ title: 'Select a shipping zone', variant: 'destructive' }); return; }
     const shipping = Math.max(0, Number(ship) || 0);
     setSaving(true);
