@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -350,14 +350,7 @@ final class Functions
                 }
                 $diff = $qty - (int) $item->quantity;
                 if ($diff !== 0) {
-                    $color = $item->color ?: null;
-                    $size = (string) ($item->size ?? '');
-                    $v = DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
-                        ->where('pv.product_id', $item->product_id)
-                        ->where(fn ($q) => $q->whereNull('pv.color_id')->when($color !== null, fn ($q) => $q->orWhereRaw('lower(c.name) = lower(?)', [$color])))
-                        ->where(fn ($q) => $size === '' ? $q : $q->where('s.name', $size)->orWhereNull('pv.size_id'))
-                        ->when($color !== null, fn ($q) => $q->orderByRaw('lower(c.name) = lower(?) desc', [$color]))
-                        ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
+                    $v = $this->itemVariant($item);
                     if ($v) {
                         if ($diff > 0 && $v->stock < $diff) {
                             $this->fail("Only {$v->stock} in stock");
@@ -367,17 +360,105 @@ final class Functions
                     }
                     DB::table('order_items')->where('id', $item->id)->update(['quantity' => $qty, 'total' => bcmul((string) $item->product_price, (string) $qty, 2)]);
                 }
-                $sub = (string) DB::table('order_items')->where('order_id', $o->id)->sum('total');
-                $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
-                    ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
-                $ship = $allFree ? '0' : (string) $o->shipping_cost;
-                $changes = ['subtotal' => $sub, 'shipping_cost' => $ship, 'total' => $total($sub, $ship), 'updated_at' => $this->now()];
+
+                return $this->recalcOrderTotals($o);
             }
             WriteHooks::beforeUpdate('orders', $old, $changes);
             DB::table('orders')->where('id', $o->id)->update($changes);
             WriteHooks::afterUpdate('orders', $old, $changes);
 
             return ['success' => true, 'subtotal' => round((float) $changes['subtotal'], 2)];
+        });
+    }
+
+    /** Stock row an order item draws from (size/color match, else the product's plain variant), locked. */
+    private function itemVariant(object $item): ?object
+    {
+        $color = $item->color ?: null;
+        $size = (string) ($item->size ?? '');
+
+        return DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
+            ->where('pv.product_id', $item->product_id)
+            ->where(fn ($q) => $q->whereNull('pv.color_id')->when($color !== null, fn ($q) => $q->orWhereRaw('lower(c.name) = lower(?)', [$color])))
+            ->where(fn ($q) => $size === '' ? $q : $q->where('s.name', $size)->orWhereNull('pv.size_id'))
+            ->when($color !== null, fn ($q) => $q->orderByRaw('lower(c.name) = lower(?) desc', [$color]))
+            ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
+    }
+
+    /** Subtotal from the items, free delivery when every product ships free, total after discount. */
+    private function recalcOrderTotals(object $o): array
+    {
+        $old = (array) $o;
+        $sub = (string) DB::table('order_items')->where('order_id', $o->id)->sum('total');
+        $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
+            ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
+        $ship = $allFree ? '0' : (string) $o->shipping_cost;
+        $total = max(0.0, (float) bcsub(bcadd($sub, $ship, 2), (string) ($o->discount_amount ?? '0'), 2));
+        $changes = ['subtotal' => $sub, 'shipping_cost' => $ship, 'total' => $total, 'updated_at' => $this->now()];
+        WriteHooks::beforeUpdate('orders', $old, $changes);
+        DB::table('orders')->where('id', $o->id)->update($changes);
+        WriteHooks::afterUpdate('orders', $old, $changes);
+
+        return ['success' => true, 'subtotal' => round((float) $sub, 2), 'total' => $total];
+    }
+
+    /** Order item the staff may still change: order not deleted, not shipped, not booked with a courier. */
+    private function editableItem(array $a): array
+    {
+        $orderId = (string) ($a['_order_id'] ?? '');
+        $itemId = (string) ($a['_item_id'] ?? '');
+        $o = Str::isUuid($orderId) ? DB::table('orders')->where('id', $orderId)->lockForUpdate()->first() : null;
+        if (! $o || $o->is_deleted) {
+            $this->fail('Order unavailable');
+        }
+        if (! in_array($o->status, ['pending', 'confirmed'], true) || $o->consignment_id) {
+            $this->fail('Items can only be changed before the courier is booked');
+        }
+        $item = Str::isUuid($itemId) ? DB::table('order_items')->where('id', $itemId)->where('order_id', $o->id)->lockForUpdate()->first() : null;
+        if (! $item) {
+            $this->fail('Item not found');
+        }
+
+        return [$o, $item];
+    }
+
+    /** Quick edit: change one item's unit price (a special price for this customer). */
+    public function admin_update_order_item_price(array $a): array
+    {
+        $this->requireStaff();
+        $price = $a['_price'] ?? null;
+        if (! is_numeric($price) || (float) $price < 0 || (float) $price > 10000000) {
+            $this->fail('Invalid price');
+        }
+        $price = number_format((float) $price, 2, '.', '');
+
+        return DB::transaction(function () use ($a, $price) {
+            [$o, $item] = $this->editableItem($a);
+            DB::table('order_items')->where('id', $item->id)->update(['product_price' => $price, 'total' => bcmul($price, (string) $item->quantity, 2)]);
+            OrderTriggers::event($o->id, 'item_price_changed', 'product_price', $item->product_price, $price, 'admin', $this->user->id, ['item' => $item->product_name]);
+
+            return $this->recalcOrderTotals($o);
+        });
+    }
+
+    /** Quick edit: take an item off the order; its stock goes back. The last item cannot be removed. */
+    public function admin_remove_order_item(array $a): array
+    {
+        $this->requireStaff();
+
+        return DB::transaction(function () use ($a) {
+            [$o, $item] = $this->editableItem($a);
+            if (DB::table('order_items')->where('order_id', $o->id)->count() <= 1) {
+                $this->fail('An order needs at least one item');
+            }
+            if ($v = $this->itemVariant($item)) {
+                DB::table('product_variants')->where('id', $v->id)->update(['stock' => (int) $v->stock + (int) $item->quantity]);
+                WriteHooks::afterWrite('product_variants');
+            }
+            DB::table('order_items')->where('id', $item->id)->delete();
+            OrderTriggers::event($o->id, 'item_removed', null, $item->product_name.' x'.$item->quantity, null, 'admin', $this->user->id);
+
+            return $this->recalcOrderTotals($o);
         });
     }
 

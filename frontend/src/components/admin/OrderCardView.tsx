@@ -1,5 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { taka, type FinanceOrderRow } from '@/hooks/useFinance';
+import OrderActionsMenu from '@/components/admin/orders/OrderActionsMenu';
+import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,7 +15,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
 import { ALL_ORDER_STATUSES } from '@/lib/orderLifecycle';
-import { Eye, Trash2, CreditCard, AlertTriangle, Truck, Check, Send, Loader2, MessageCircle } from 'lucide-react';
+import { CreditCard, AlertTriangle, Truck, Check, Send, Loader2 } from 'lucide-react';
 import { format } from '@/lib/bdDate';
 import OrderProductSummary from './OrderProductSummary';
 import CourierRatingSummary from './CourierRatingSummary';
@@ -80,6 +82,10 @@ interface OrderCardViewProps {
   onResendRetryLink?: (order: Order) => void;
   onShippingConfirm?: (order: Order) => void;
   onWhatsAppShare?: (order: Order) => void;
+  /** ⋮ menu actions and the customer shortcut. */
+  onQuickEdit?: (order: Order) => void;
+  onPrintLabel?: (order: Order) => void;
+  onPrintInvoice?: (order: Order) => void;
   resendingRetryLink?: string | null;
   ratingMap?: Map<string, CourierCacheRow>;
   ratingsLoading?: boolean;
@@ -104,6 +110,9 @@ const OrderCardView = ({
   onResendRetryLink,
   onShippingConfirm,
   onWhatsAppShare,
+  onQuickEdit,
+  onPrintLabel,
+  onPrintInvoice,
   resendingRetryLink,
   ratingMap,
   ratingsLoading,
@@ -158,6 +167,7 @@ const OrderCardView = ({
                       {order.is_flagged && <AlertTriangle className="h-3.5 w-3.5 text-yellow-500" />}
                       {order.consignment_id && <Truck className="h-3.5 w-3.5 text-purple-500" />}
                     </div>
+                    {order.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {format(new Date(order.created_at), 'dd MMM yyyy, hh:mm a')}
                     </p>
@@ -169,10 +179,12 @@ const OrderCardView = ({
               {/* Customer info */}
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{order.customer_name}</p>
-                  <div className="text-xs text-muted-foreground">
-                    <span>{order.customer_phone}</span>
-                  </div>
+                  <button type="button" className="block max-w-full text-left" onClick={() => (onQuickEdit ?? onViewOrder)(order)} title="Quick edit">
+                    <p className="text-sm font-medium truncate hover:underline">{order.customer_name}</p>
+                    <div className="text-xs text-muted-foreground">
+                      <span>{order.customer_phone}</span>
+                    </div>
+                  </button>
                   <CourierRatingSummary row={fraud} loading={ratingLoadingFor ? ratingLoadingFor(order.customer_phone) : ratingsLoading} error={ratingsError} onDetails={() => onRatingDetails?.(order.customer_phone)} />
                   {order.customer_address && (
                     <p className="text-xs text-muted-foreground truncate">{order.customer_address}</p>
@@ -229,17 +241,10 @@ const OrderCardView = ({
                       <Check className="h-4 w-4" />
                     </Button>
                   )}
-                  {onWhatsAppShare && (
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" onClick={() => onWhatsAppShare(order)} title="Send invoice on WhatsApp">
-                      <MessageCircle className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onViewOrder(order)}>
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onDeleteOrder(order.id)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <OrderActionsMenu orderNumber={order.order_number} canLabel={!!order.consignment_id}
+                    onView={() => onViewOrder(order)} onQuickEdit={() => (onQuickEdit ?? onViewOrder)(order)}
+                    onWhatsApp={onWhatsAppShare ? () => onWhatsAppShare(order) : undefined}
+                    onLabel={() => onPrintLabel?.(order)} onInvoice={() => onPrintInvoice?.(order)} onDelete={() => onDeleteOrder(order.id)} />
                 </div>
               </div>
             </CardContent>

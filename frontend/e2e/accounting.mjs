@@ -105,6 +105,54 @@ await step('order page shows its items (embed by product_id)', async () => {
   await tab.keyboard.press('Escape');
 });
 
+await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
+  await tab.setViewportSize({ width: 1366, height: 900 });
+  await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
+  const row = tab.locator('table tbody tr').filter({ hasText: 'CID' }).first();
+  await row.waitFor({ timeout: 20_000 });
+  const cid = (await row.locator('button[title="Copy consignment ID"]').innerText()).trim();
+  // Quick edit from the customer name
+  await row.locator('button[title^="Quick edit"]').click();
+  const qe = tab.getByRole('dialog');
+  await qe.getByText(/Quick edit · #/).waitFor({ timeout: 10_000 });
+  await qe.getByText('Items').first().waitFor();
+  await tab.waitForTimeout(1500);
+  await tab.screenshot({ path: `${OUT}/quick-edit.png` });
+  await tab.keyboard.press('Escape');
+  // Label from the ⋮ menu
+  await row.getByRole('button', { name: /^Actions for order/ }).click();
+  await tab.getByRole('menuitem', { name: 'Print parcel label' }).click();
+  await tab.getByRole('dialog').getByText('60 × 70 mm').click();
+  const [label] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('dialog').getByRole('button', { name: /^Print label/ }).click()]);
+  await label.waitForFunction(() => document.querySelector('.label .barcode svg'), null, { timeout: 15_000 });
+  await label.evaluate(() => { window.print = () => {}; });
+  const txt = await label.innerText('body');
+  if (!txt.includes(cid)) throw new Error('label has no consignment ID');
+  if (!/x\d+/.test(txt)) throw new Error('label has no item quantity');
+  const fits = await label.evaluate(() => [...document.querySelectorAll('.label')].every((l) => l.querySelector('.fit').scrollHeight <= l.clientHeight));
+  if (!fits) throw new Error('label text overflows');
+  await label.screenshot({ path: `${OUT}/label-60x70.png`, fullPage: true });
+  await label.close();
+  // Bulk labels for two booked orders
+  const booked = tab.locator('table tbody tr').filter({ hasText: 'CID' });
+  await booked.nth(0).getByRole('checkbox').click();
+  await booked.nth(1).getByRole('checkbox').click();
+  await tab.getByRole('button', { name: 'Print Labels' }).click();
+  await tab.getByRole('dialog').getByText('2 × 3 in').click();
+  const [bulk] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('dialog').getByRole('button', { name: /^Print 2 labels/ }).click()]);
+  await bulk.waitForFunction(() => document.querySelectorAll('.label .barcode svg').length === 2, null, { timeout: 15_000 });
+  await bulk.evaluate(() => { window.print = () => {}; });
+  await bulk.screenshot({ path: `${OUT}/labels-bulk-2x3.png`, fullPage: true });
+  await bulk.close();
+  // Invoice from the menu
+  await row.getByRole('button', { name: /^Actions for order/ }).click();
+  const [inv] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('menuitem', { name: 'Print / download invoice' }).click()]);
+  await inv.waitForFunction(() => document.querySelector('.print-invoice'), null, { timeout: 15_000 });
+  await inv.evaluate(() => { window.print = () => {}; });
+  await inv.screenshot({ path: `${OUT}/invoice.png`, fullPage: true });
+  await inv.close();
+});
+
 await step('sidebar: Incomplete → All Orders → Trash → All Orders without reload', async () => {
   await tab.goto(BASE + '/admin/orders?tab=abandoned', { waitUntil: 'networkidle' });
   await tab.getByRole('heading', { name: 'Incomplete Orders' }).waitFor({ timeout: 20_000 });

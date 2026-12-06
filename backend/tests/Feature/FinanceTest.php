@@ -264,4 +264,26 @@ class FinanceTest extends TestCase
         $this->patchJson('/rest/v1/orders?id=eq.'.$id, ['status' => 'delivered'], $h)->assertSuccessful();
         $this->assertNotNull(DB::table('orders')->where('id', $id)->value('delivered_at'));
     }
+
+    public function test_quick_edit_price_and_remove_item_before_booking(): void
+    {
+        $variant = (string) Str::uuid();
+        DB::table('product_variants')->insert(['id' => $variant, 'product_id' => $this->prod, 'stock' => 5]);
+        $id = $this->order(['status' => 'confirmed', 'shipping_cost' => 130, 'total' => 3129]);
+        \App\Support\Db\Rows::insert('order_items', ['order_id' => $id, 'product_id' => $this->prod, 'product_name' => 'Rack 2', 'product_price' => 2999, 'quantity' => 2, 'total' => 5998]);
+        [$a, $b] = DB::table('order_items')->where('order_id', $id)->orderBy('product_name')->pluck('id')->all();
+        $h = $this->admin();
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_price', ['_order_id' => $id, '_item_id' => $a, '_price' => 2500], $h)->assertOk();
+        $this->assertSame(['2500.00', '2500.00'], [(string) DB::table('order_items')->where('id', $a)->value('product_price'), (string) DB::table('order_items')->where('id', $a)->value('total')]);
+        $this->assertSame(['8498.00', '8628.00'], array_values((array) DB::table('orders')->where('id', $id)->first(['subtotal', 'total'])));
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_price', ['_order_id' => $id, '_item_id' => $a, '_price' => -1], $h)->assertStatus(400);
+
+        $this->postJson('/rest/v1/rpc/admin_remove_order_item', ['_order_id' => $id, '_item_id' => $b], $h)->assertOk();
+        $this->assertSame(7, (int) DB::table('product_variants')->where('id', $variant)->value('stock'));
+        $this->assertSame(['2500.00', '2630.00'], array_values((array) DB::table('orders')->where('id', $id)->first(['subtotal', 'total'])));
+        $this->postJson('/rest/v1/rpc/admin_remove_order_item', ['_order_id' => $id, '_item_id' => $a], $h)->assertStatus(400);
+
+        DB::table('orders')->where('id', $id)->update(['consignment_id' => '999']);
+        $this->postJson('/rest/v1/rpc/admin_update_order_item_price', ['_order_id' => $id, '_item_id' => $a, '_price' => 2000], $h)->assertStatus(400);
+    }
 }

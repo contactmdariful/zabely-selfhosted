@@ -66,6 +66,7 @@ import TrackingModal from './TrackingModal';
 import PrintableInvoice from './PrintableInvoice';
 import WhatsAppInvoiceModal from './WhatsAppInvoiceModal';
 import AddOrderItemModal from './AddOrderItemModal';
+import { invoiceDocument } from '@/lib/invoicePrint';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
 import ReturnInspectionCard from './ReturnInspectionCard';
@@ -569,95 +570,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         const printContent = printRef.current.innerHTML;
         const printWindow = window.open('', '_blank');
         if (printWindow) {
-          printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <title>Invoice - ${order.order_number}</title>
-                <style>
-                  * { margin: 0; padding: 0; box-sizing: border-box; }
-                  body { font-family: system-ui, -apple-system, sans-serif; color: #1a1a1a; background: white; }
-                  .print-invoice { padding: 2rem; max-width: 800px; margin: 0 auto; }
-                  .flex { display: flex; }
-                  .justify-between { justify-content: space-between; }
-                  .justify-end { justify-content: flex-end; }
-                  .items-start { align-items: flex-start; }
-                  .text-right { text-align: right; }
-                  .text-center { text-align: center; }
-                  .text-left { text-align: left; }
-                  .font-bold { font-weight: 700; }
-                  .font-semibold { font-weight: 600; }
-                  .font-medium { font-weight: 500; }
-                  .text-2xl { font-size: 1.5rem; }
-                  .text-xl { font-size: 1.25rem; }
-                  .text-lg { font-size: 1.125rem; }
-                  .text-sm { font-size: 0.875rem; }
-                  .text-muted-foreground { color: #666; }
-                  .uppercase { text-transform: uppercase; }
-                  .capitalize { text-transform: capitalize; }
-                  .border-b { border-bottom: 1px solid #e5e5e5; }
-                  .border-b-2 { border-bottom: 2px solid #1a1a1a; }
-                  .border-t { border-top: 1px solid #e5e5e5; }
-                  .border-t-2 { border-top: 2px solid #1a1a1a; }
-                  .border-foreground { border-color: #1a1a1a; }
-                  .border-border { border-color: #e5e5e5; }
-                  .pb-4 { padding-bottom: 1rem; }
-                  .pt-4 { padding-top: 1rem; }
-                  .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-                  .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
-                  .mb-6 { margin-bottom: 1.5rem; }
-                  .mt-1 { margin-top: 0.25rem; }
-                  .mt-2 { margin-top: 0.5rem; }
-                  .mt-4 { margin-top: 1rem; }
-                  .mt-6 { margin-top: 1.5rem; }
-                  .mt-8 { margin-top: 2rem; }
-                  .mb-1 { margin-bottom: 0.25rem; }
-                  .mb-2 { margin-bottom: 0.5rem; }
-                  .p-3 { padding: 0.75rem; }
-                  .gap-8 { gap: 2rem; }
-                  .grid { display: grid; }
-                  .grid-cols-2 { grid-template-columns: repeat(2, 1fr); }
-                  .w-full { width: 100%; }
-                  .w-64 { width: 16rem; }
-                  .w-16 { width: 4rem; }
-                  .w-12 { width: 3rem; }
-                  .h-12 { height: 3rem; }
-                  .whitespace-pre-wrap { white-space: pre-wrap; }
-                  .bg-muted { background-color: #f5f5f5; }
-                  .bg-gray-100 { background-color: #f3f4f6; }
-                  .bg-gray-50 { background-color: #f9fafb; }
-                  .bg-gray-900 { background-color: #111827; }
-                  .text-white { color: #fff; }
-                  .rounded { border-radius: 0.25rem; }
-                  .object-cover { object-fit: cover; }
-                  .flex-shrink-0 { flex-shrink: 0; }
-                  .space-y-1 > * + * { margin-top: 0.25rem; }
-                  .border { border: 1px solid #d1d5db; }
-                  .border-gray-300 { border-color: #d1d5db; }
-                  .border-gray-200 { border-color: #e5e7eb; }
-                  .border-gray-900 { border-color: #111827; }
-                  .border-l-4 { border-left: 4px solid; }
-                  table { width: 100%; border-collapse: collapse; }
-                  hr { border: none; border-top: 1px solid #d1d5db; }
-                  svg { max-width: 160px; }
-                  img { max-width: 100%; }
-                  .invoice-logo { height: 56px; max-width: 180px; width: auto; object-fit: contain; display: block; }
-                  .payment-badge { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
-                  .payment-badge-paid { background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
-                  .payment-badge-cod { background-color: #fef9c3; color: #854d0e; border: 1px solid #fde68a; }
-                  .parcel-highlight { background-color: #111827 !important; color: #fff !important; padding: 1rem; border-radius: 0.25rem; border: 2px solid #111827; margin-top: 1rem; }
-                  .parcel-highlight p { color: #fff !important; }
-                  .parcel-highlight .text-gray-400 { color: #9ca3af !important; }
-                  @media print {
-                    body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-                  }
-                </style>
-              </head>
-              <body>
-                ${printContent}
-              </body>
-            </html>
-          `);
+          printWindow.document.write(invoiceDocument(printContent, `Invoice - ${order.order_number}`));
           printWindow.document.close();
           printWindow.focus();
           setTimeout(() => {
