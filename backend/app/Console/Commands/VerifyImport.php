@@ -143,7 +143,8 @@ class VerifyImport extends Command
 
     private function deepTable(string $table, $source, $target, ValueConverter $converter, RowComparator $cmp): void
     {
-        $cols = $this->columns($table);
+        // Columns added after the move (never in Supabase) are not compared.
+        $cols = array_diff_key($this->columns($table), array_flip(\App\Support\Import\SupabaseImportPlan::localOnlyColumns()[$table] ?? []));
         $pk = $this->primaryKey($table);
         $key = fn ($row) => implode('|', array_map(fn ($k) => (string) $row->{$k}, $pk));
 
