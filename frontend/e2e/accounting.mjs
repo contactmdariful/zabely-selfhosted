@@ -26,7 +26,10 @@ tab.on('response', async (r) => {
 });
 async function step(name, fn) {
   let res = 'ok';
-  try { await fn(); } catch (e) { res = 'FAIL ' + String(e.message).split('\n')[0].slice(0, 220); problems.push(`[${name}] ${res}`); }
+  try { await fn(); } catch (e) {
+    res = 'FAIL ' + String(e.message).split('\n').slice(0, 3).join(' | ').slice(0, 400); problems.push(`[${name}] ${res}`);
+    await tab.screenshot({ path: `${OUT}/fail-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png`, fullPage: true }).catch(() => {});
+  }
   await tab.waitForTimeout(800);
   console.log(`STEP ${name}: ${res}`);
 }
@@ -94,7 +97,8 @@ await step('order page shows its items (embed by product_id)', async () => {
   if (r.status !== 200 || !r.body?.length) throw new Error(JSON.stringify(r).slice(0, 200));
   await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
   await tab.locator('table tbody tr').first().waitFor({ timeout: 20_000 });
-  await tab.locator('table tbody tr').first().getByRole('button').filter({ has: tab.locator('svg.lucide-eye') }).first().click();
+  await tab.locator('table tbody tr').first().getByRole('button', { name: /^More actions for order/ }).click();
+  await tab.getByRole('menuitem', { name: 'View details' }).click();
   const dlg = tab.getByRole('dialog');
   await dlg.getByText('Order Items').waitFor({ timeout: 15_000 });
   await dlg.getByText(/Qty: \d+|^\d+$/).first().waitFor({ timeout: 15_000 }).catch(() => {});
@@ -120,7 +124,7 @@ await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
   await tab.screenshot({ path: `${OUT}/quick-edit.png` });
   await tab.keyboard.press('Escape');
   // Label from the ⋮ menu
-  await row.getByRole('button', { name: /^Actions for order/ }).click();
+  await row.getByRole('button', { name: /^More actions for order/ }).click();
   await tab.getByRole('menuitem', { name: 'Print parcel label' }).click();
   await tab.getByRole('dialog').getByText('60 × 70 mm').click();
   const [label] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('dialog').getByRole('button', { name: /^Print label/ }).click()]);
@@ -145,7 +149,7 @@ await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
   await bulk.screenshot({ path: `${OUT}/labels-bulk-2x3.png`, fullPage: true });
   await bulk.close();
   // Invoice from the menu
-  await row.getByRole('button', { name: /^Actions for order/ }).click();
+  await row.getByRole('button', { name: /^More actions for order/ }).click();
   const [inv] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('menuitem', { name: 'Print / download invoice' }).click()]);
   await inv.waitForFunction(() => document.querySelector('.print-invoice'), null, { timeout: 15_000 });
   await inv.evaluate(() => { window.print = () => {}; });

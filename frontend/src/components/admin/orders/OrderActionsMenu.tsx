@@ -18,7 +18,7 @@ export default function OrderActionsMenu({ orderNumber, canLabel, onView, onQuic
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for order ${orderNumber}`}><MoreVertical className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`More actions for order ${orderNumber}`}><MoreVertical className="h-4 w-4" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Order #{orderNumber}</DropdownMenuLabel>
