@@ -65,7 +65,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useSendOrderNotification } from '@/hooks/useSmsNotification';
-import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, PhoneCall, Clock, Unlock, TrendingUp, MessageCircle } from 'lucide-react';
+import { Search, Eye, AlertTriangle, Loader2, Truck, X, RefreshCw, Plus, Download, CalendarIcon, CreditCard, Check, Send, Trash2, RotateCcw, PhoneCall, Clock, Unlock, TrendingUp, MessageCircle, Printer } from 'lucide-react';
 import { format, subDays, startOfMonth } from '@/lib/bdDate';
 import { cn, getPublicOrigin } from '@/lib/utils';
 import { Order, OrderStatus, AdvancePaymentStatus } from '@/types/database';
@@ -78,6 +78,13 @@ import { undoDelivery, clearFollowUp } from '@/lib/followUp';
 import CustomerCourierRating from '@/components/admin/CustomerCourierRating';
 import CourierRatingSummary from '@/components/admin/CourierRatingSummary';
 import { useAutoCourierRatings } from '@/hooks/useAutoCourierRatings';
+import OrderActionsMenu from '@/components/admin/orders/OrderActionsMenu';
+import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
+import LabelPrintDialog from '@/components/admin/orders/LabelPrintDialog';
+import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
+import { openPrintWindow } from '@/lib/printWindow';
+import { printOrderInvoice } from '@/lib/invoicePrint';
+import { useSiteInfo } from '@/hooks/useSettings';
 import OrderMoneyCell, { OrdersMoneySummary } from '@/components/admin/orders/OrderMoneyCell';
 import { useOrdersFinance } from '@/hooks/useFinance';
 import OrderProductSummary from '@/components/admin/OrderProductSummary';
@@ -160,6 +167,8 @@ const Orders = () => {
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [confirmPaymentOrder, setConfirmPaymentOrder] = useState<Order | null>(null);
   const [deleteOrderId, setDeleteOrderId] = useState<string | null>(null);
+  const [quickEditOrder, setQuickEditOrder] = useState<Order | null>(null);
+  const [labelOrders, setLabelOrders] = useState<Order[] | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [resendingRetryLink, setResendingRetryLink] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(() => {
@@ -174,6 +183,13 @@ const Orders = () => {
   const [shippingConfirmOrder, setShippingConfirmOrder] = useState<Order | null>(null);
   const [whatsappOrder, setWhatsappOrder] = useState<Order | null>(null);
   const { toast } = useToast();
+  const { data: siteInfo } = useSiteInfo();
+  // Invoice from the list: open the window in the click, fill it after the items load (pop-up blockers).
+  const printInvoiceFor = (order: Order) => {
+    const w = openPrintWindow(`Invoice - ${order.order_number}`);
+    if (!w) { toast({ title: 'Allow pop-ups for this site to print', variant: 'destructive' }); return; }
+    printOrderInvoice(w, order, siteInfo as never).catch((e: Error) => { w.close(); toast({ title: 'Could not make the invoice', description: e.message, variant: 'destructive' }); });
+  };
   const queryClient = useQueryClient();
   const sendNotification = useSendOrderNotification();
 
@@ -1138,6 +1154,15 @@ const Orders = () => {
               </Button>
               <Button
                 size="sm"
+                variant="outline"
+                onClick={() => setLabelOrders((orders ?? []).filter((o) => selectedOrderIds.has(o.id)))}
+                title="Print parcel labels for the selected booked orders"
+              >
+                <Printer className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Print Labels</span>
+              </Button>
+              <Button
+                size="sm"
                 onClick={() => setBulkShippingOpen(true)}
               >
                 <Truck className="h-4 w-4 sm:mr-2" />
@@ -1168,6 +1193,9 @@ const Orders = () => {
               onToggleSelection={toggleOrderSelection}
               onViewOrder={setSelectedOrder}
               onWhatsAppShare={setWhatsappOrder}
+              onQuickEdit={setQuickEditOrder}
+              onPrintLabel={(o) => setLabelOrders([o])}
+              onPrintInvoice={printInvoiceFor}
               onDeleteOrder={setDeleteOrderId}
               onStatusChange={(id, status) => requestStatusChange({ id, status })}
               statusCtx={statusCtx}
@@ -1268,7 +1296,8 @@ const Orders = () => {
                     <TableCell className="align-top"><OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} /></TableCell>
                     <TableCell className="align-top">
                       <div className="min-w-[150px] max-w-[210px]">
-                        <div className="font-medium break-words">{order.customer_name}</div>
+                        <button type="button" onClick={() => setQuickEditOrder(order)} title="Quick edit — customer, items, price"
+                          className="text-left font-medium break-words hover:text-primary hover:underline">{order.customer_name}</button>
                         <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
                           <span>{order.customer_phone}</span>
                           <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal capitalize">{order.shipping_zone.replace('_', ' ')}</Badge>
@@ -1288,10 +1317,11 @@ const Orders = () => {
                       <div className="max-w-[220px] break-words [&_*]:whitespace-normal">
                         <OrderStatusCell order={order as unknown as TransitionOrder} ctx={statusCtx} busy={busyOrderIds.has(order.id)} onAction={handleStatusAction}
                           courierDisplay={courierEvidence.data?.get(order.id)} courierLoading={courierEvidence.isLoading} courierError={courierEvidence.isError} />
+                        {order.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
                       </div>
                     </TableCell>
                     <TableCell className="align-top text-right">
-                      <div className="ml-auto grid w-max grid-cols-2 justify-items-end gap-0.5">
+                      <div className="ml-auto flex w-max items-start justify-end gap-0.5">
                         {isFailedAdvancePayment && (
                           <Button
                             variant="ghost"
@@ -1323,31 +1353,10 @@ const Orders = () => {
                             <Check className="h-4 w-4" />
                           </Button>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                          onClick={() => setWhatsappOrder(order)}
-                          title="Send invoice on WhatsApp"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setSelectedOrder(order)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => setDeleteOrderId(order.id)}
-                          title="Delete Order"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <OrderActionsMenu orderNumber={order.order_number} canLabel={!!order.consignment_id}
+                          onView={() => setSelectedOrder(order)} onQuickEdit={() => setQuickEditOrder(order)}
+                          onWhatsApp={() => setWhatsappOrder(order)} onLabel={() => setLabelOrders([order])}
+                          onInvoice={() => printInvoiceFor(order)} onDelete={() => setDeleteOrderId(order.id)} />
                       </div>
                     </TableCell>
                   </TableRow>
@@ -1706,6 +1715,9 @@ const Orders = () => {
       </AlertDialog>
 
       {/* Single Order Delete Dialog */}
+      <OrderQuickEdit order={quickEditOrder} open={!!quickEditOrder} onOpenChange={(v) => { if (!v) setQuickEditOrder(null); }} onOpenDetails={setSelectedOrder} />
+      <LabelPrintDialog orders={labelOrders ?? []} open={!!labelOrders} onOpenChange={(v) => { if (!v) setLabelOrders(null); }} />
+
       <AlertDialog open={!!deleteOrderId} onOpenChange={() => setDeleteOrderId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
