@@ -1,9 +1,11 @@
 <?php
-// Read-only: did Steadfast send the delivery charge before delivery (pending) today?
+// Read-only: which visitor IP does the server see? (masked to /16)
 use Illuminate\Support\Facades\DB;
-foreach (DB::table('webhook_logs')->where('created_at', '>=', '2026-12-01 07:30:00')->orderBy('created_at')->get(['created_at', 'order_id', 'status_received', 'processing_result', 'payload']) as $w) {
-    $n = $w->order_id ? DB::table('orders')->where('id', $w->order_id)->value('order_number') : null;
-    echo "hook $w->created_at #$n status=$w->status_received result=$w->processing_result $w->payload\n";
-}
-foreach (DB::table('orders')->whereIn('order_number', ['259', '261', '263', '266', '268', '192', '195', '197', '198'])->orderBy('order_number')->get(['order_number', 'status', 'courier_charge', 'courier_charge_source', 'updated_at']) as $o) echo "order ".json_encode($o)."\n";
-foreach (DB::table('courier_status_events')->where('created_at', '>=', '2026-12-01 07:30:00')->orderBy('created_at')->get() as $e) { $e = (array) $e; echo "cse ".json_encode(array_intersect_key($e, array_flip(['created_at', 'source', 'raw_status', 'mapped_status', 'status', 'order_id'])))."\n"; }
+$m = fn ($ip) => $ip ? preg_replace('/^(\d+\.\d+)\.\d+\.\d+$/', '$1.x.x', preg_replace('/^([0-9a-f]+:[0-9a-f]+):.*$/i', '$1:…', $ip)) : null;
+echo "trust_cloudflare=".var_export(config('services.trust_cloudflare'), true)."\n";
+$ips = DB::table('orders')->where('created_at', '>=', now()->subDays(7))->whereNotNull('ip_address')->pluck('ip_address');
+echo "orders 7d: ".count($ips)." distinct=".count($ips->unique())."\n";
+foreach ($ips->countBy()->sortDesc()->take(5) as $ip => $n) echo "  ".$m($ip)." x$n\n";
+foreach (['meta_event_logs', 'meta_capi_logs', 'meta_event_queue'] as $t) if (DB::getSchemaBuilder()->hasTable($t)) echo "$t cols: ".implode(',', DB::getSchemaBuilder()->getColumnListing($t))."\n";
+echo "server: ".gethostname()."\n";
+echo "headers seen: ".json_encode(array_keys(array_filter($_SERVER, fn($k)=>str_starts_with($k,'HTTP_X')||str_starts_with($k,'HTTP_CF'), ARRAY_FILTER_USE_KEY)))."\n";
