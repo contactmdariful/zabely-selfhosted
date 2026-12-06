@@ -133,7 +133,7 @@ await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
   const txt = await label.innerText('body');
   if (!txt.includes(cid)) throw new Error('label has no consignment ID');
   if (!/x\d+/.test(txt)) throw new Error('label has no item quantity');
-  const fits = await label.evaluate(() => [...document.querySelectorAll('.label')].every((l) => l.querySelector('.fit').scrollHeight <= l.clientHeight));
+  const fits = await label.evaluate(() => [...document.querySelectorAll('.label')].every((l) => l.dataset.fit === '1'));
   if (!fits) throw new Error('label text overflows');
   await label.screenshot({ path: `${OUT}/label-60x70.png`, fullPage: true });
   await label.close();
@@ -146,6 +146,7 @@ await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
   const [bulk] = await Promise.all([ctx.waitForEvent('page'), tab.getByRole('dialog').getByRole('button', { name: /^Print 2 labels/ }).click()]);
   await bulk.waitForFunction(() => document.querySelectorAll('.label .barcode svg').length === 2, null, { timeout: 15_000 });
   await bulk.evaluate(() => { window.print = () => {}; });
+  if (!(await bulk.evaluate(() => [...document.querySelectorAll('.label')].every((l) => l.dataset.fit === '1')))) throw new Error('bulk label text overflows');
   await bulk.screenshot({ path: `${OUT}/labels-bulk-2x3.png`, fullPage: true });
   await bulk.close();
   // Invoice from the menu

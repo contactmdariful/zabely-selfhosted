@@ -135,7 +135,7 @@ async function labelHtml(o: LabelOrder, items: LabelItem[], courier: { name: str
 function labelCss(size: LabelSize): string {
   const w = `${size.w}${size.unit}`, h = `${size.h}${size.unit}`;
   const widthIn = size.unit === 'in' ? size.w : size.w / 25.4;
-  const base = Math.min(14, Math.max(7, widthIn * 3.9));
+  const base = Math.min(16, Math.max(8, widthIn * 4.8)); // start large; FIT_SCRIPT shrinks to fit
   return `@page { size: ${w} ${h}; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: #fff; color: #000; font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
@@ -167,8 +167,8 @@ function labelCss(size: LabelSize): string {
   @media screen { body { background: #e5e7eb; padding: 12px; } .label { background: #fff; margin: 0 auto 12px; box-shadow: 0 1px 3px rgba(0,0,0,.25); } }`;
 }
 
-/** Shrinks each label's text until it fits its sticker (long addresses, many items). */
-const FIT_SCRIPT = `<script>(function(){document.querySelectorAll('.label').forEach(function(l){var f=l.querySelector('.fit');var s=parseFloat(getComputedStyle(f).fontSize);var n=0;while(f.scrollHeight>l.clientHeight-2&&s>4.5&&n<60){s-=0.25;f.style.fontSize=s+'px';n++;}});})();</script>`;
+/** Shrinks each label's text until it fits inside the sticker's padding (long addresses, many items). */
+const FIT_SCRIPT = `<script>(function(){document.querySelectorAll('.label').forEach(function(l){var f=l.querySelector('.fit');var cs=getComputedStyle(l);var room=l.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-1;var s=parseFloat(getComputedStyle(f).fontSize);var n=0;while(f.scrollHeight>room&&s>4.5&&n<120){s-=0.25;f.style.fontSize=s+'px';n++;}l.dataset.fit=f.scrollHeight<=room?'1':'0';});})();</script>`;
 
 /**
  * Builds and prints labels for the given booked orders (skips any without a consignment ID).
