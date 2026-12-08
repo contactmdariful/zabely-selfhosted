@@ -10,7 +10,7 @@ import { markOrderPacked } from '@/lib/lifecycleActions';
 import { usePermissions } from '@/hooks/usePermissions';
 import { customerNote } from "@/lib/orderNotes";
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { orderChunkRange, nextOrderChunk, orderDisplayPage, ORDER_CHUNK_SIZE } from '@/lib/orderLoading';
@@ -151,6 +151,7 @@ const Orders = () => {
   const [displayPage, setDisplayPage] = useState(0);
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [stageFilter, setStageFilter] = useState<string>(() => {
@@ -160,7 +161,8 @@ const Orders = () => {
   const [advancePaymentFilter, setAdvancePaymentFilter] = useState<string>('all');
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  // Full order page; the old pop-up is gone.
+  const openOrder = (o: { id: string } | null) => { if (o) navigate(`/admin/orders/${o.id}`); };
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [bulkShippingOpen, setBulkShippingOpen] = useState(false);
   const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
@@ -486,7 +488,7 @@ const Orders = () => {
     switch (action.key) {
       case 'follow_up':
         if (!LIFECYCLE_3C_ENABLED) { if (full) setFollowUpOrder(full); return; }
-        if (full) setSelectedOrder(full);
+        if (full) openOrder(full);
         return;
       case 'back_to_new':
         runOrderTask(order.id, () => clearFollowUp(order.id), 'Moved back to New');
@@ -495,7 +497,7 @@ const Orders = () => {
         runOrderTask(order.id, () => undoDelivery(order.id), 'Delivery undone — back to its status before delivery');
         return;
       case 'resolve_booking': case 'record_return': case 'inspect_return': case 'receive_return':
-        if (full) setSelectedOrder(full);
+        if (full) openOrder(full);
         return;
       case 'book':
         if (full) setShippingConfirmOrder(full);
@@ -1191,7 +1193,7 @@ const Orders = () => {
               orders={displayedOrders}
               selectedOrderIds={selectedOrderIds}
               onToggleSelection={toggleOrderSelection}
-              onViewOrder={setSelectedOrder}
+              onViewOrder={openOrder}
               onWhatsAppShare={setWhatsappOrder}
               onQuickEdit={setQuickEditOrder}
               onPrintLabel={(o) => setLabelOrders([o])}
@@ -1354,7 +1356,7 @@ const Orders = () => {
                           </Button>
                         )}
                         <OrderActionsMenu orderNumber={order.order_number} canLabel={!!order.consignment_id}
-                          onView={() => setSelectedOrder(order)} onQuickEdit={() => setQuickEditOrder(order)}
+                          onView={() => openOrder(order)} onQuickEdit={() => setQuickEditOrder(order)}
                           onWhatsApp={() => setWhatsappOrder(order)} onLabel={() => setLabelOrders([order])}
                           onInvoice={() => printInvoiceFor(order)} onDelete={() => setDeleteOrderId(order.id)} />
                       </div>
@@ -1399,7 +1401,7 @@ const Orders = () => {
                     <Button size="sm" onClick={() => confirmAbandonedOrder(order)} disabled={confirmingAbandonedId === order.id}><Check className="h-4 w-4 mr-1" />Confirm</Button>
                     <Button size="sm" variant="outline" onClick={() => requestStatusChange({ id: order.id, status: 'cancelled' })} disabled={updateStatusMutation.isPending}><X className="h-4 w-4 mr-1" />Cancel</Button>
                     <Button size="sm" variant="outline" onClick={() => resetOrderLimit(order.customer_phone)} disabled={resettingLimitPhone === order.customer_phone}><Unlock className="h-4 w-4 mr-1" />Reset limit</Button>
-                    <Button size="icon" variant="ghost" aria-label="View incomplete order" onClick={() => setSelectedOrder(order)}><Eye className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" aria-label="View incomplete order" onClick={() => openOrder(order)}><Eye className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" className="text-destructive" aria-label="Delete incomplete order" onClick={() => setPermanentDeleteOrderId(order.id)}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                 </div>)}
@@ -1484,7 +1486,7 @@ const Orders = () => {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                onClick={() => setSelectedOrder(order)}
+                                onClick={() => openOrder(order)}
                               >
                                 <Eye className="h-4 w-4" />
                               </Button>
@@ -1632,19 +1634,6 @@ const Orders = () => {
         </Tabs>
       </div>
 
-      <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
-          <DialogHeader>
-            <DialogTitle>Order Details - {selectedOrder?.order_number}</DialogTitle>
-          </DialogHeader>
-          {selectedOrder && (
-            <OrderDetails
-              order={(orders?.find((o) => o.id === selectedOrder.id) as Order | undefined) || selectedOrder}
-              onClose={() => setSelectedOrder(null)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
 
       <BulkShippingModal
         open={bulkShippingOpen}
@@ -1715,7 +1704,7 @@ const Orders = () => {
       </AlertDialog>
 
       {/* Single Order Delete Dialog */}
-      <OrderQuickEdit order={quickEditOrder} open={!!quickEditOrder} onOpenChange={(v) => { if (!v) setQuickEditOrder(null); }} onOpenDetails={setSelectedOrder} />
+      <OrderQuickEdit order={quickEditOrder} open={!!quickEditOrder} onOpenChange={(v) => { if (!v) setQuickEditOrder(null); }} onOpenDetails={openOrder} />
       <LabelPrintDialog orders={labelOrders ?? []} open={!!labelOrders} onOpenChange={(v) => { if (!v) setLabelOrders(null); }} />
 
       <AlertDialog open={!!deleteOrderId} onOpenChange={() => setDeleteOrderId(null)}>

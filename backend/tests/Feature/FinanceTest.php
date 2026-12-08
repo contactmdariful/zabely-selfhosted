@@ -286,4 +286,17 @@ class FinanceTest extends TestCase
         DB::table('orders')->where('id', $id)->update(['consignment_id' => '999']);
         $this->postJson('/rest/v1/rpc/admin_update_order_item_price', ['_order_id' => $id, '_item_id' => $a, '_price' => 2000], $h)->assertStatus(400);
     }
+
+    public function test_items_keep_the_regular_price_for_the_invoice(): void
+    {
+        DB::table('products')->where('id', $this->prod)->update(['compare_price' => 3500]);
+        $id = $this->order(['status' => 'pending', 'order_number' => '901']);
+        $this->assertSame('3500.00', (string) DB::table('order_items')->where('order_id', $id)->value('regular_price'));
+        $r = $this->postJson('/rest/v1/rpc/public_order_lookup_secure', ['_order_number' => '901', '_access_key' => $id], ['apikey' => 'pk'])->assertOk();
+        $this->assertEquals(3500, $r->json('items.0.regular_price'));
+        // No offer: no regular price.
+        DB::table('products')->where('id', $this->prod)->update(['compare_price' => 2000]);
+        $id2 = $this->order(['status' => 'pending', 'order_number' => '902']);
+        $this->assertNull(DB::table('order_items')->where('order_id', $id2)->value('regular_price'));
+    }
 }

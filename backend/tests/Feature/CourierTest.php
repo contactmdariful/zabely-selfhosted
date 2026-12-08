@@ -66,6 +66,14 @@ class CourierTest extends TestCase
         $this->assertTrue(DB::table('order_events')->where('order_id', $this->order)->exists()); // status change logged by the trigger port
     }
 
+    public function test_cod_is_the_saved_total_minus_a_paid_advance(): void
+    {
+        DB::table('orders')->where('id', $this->order)->update(['advance_payment_status' => 'paid', 'advance_payment_amount' => 60]);
+        Http::fake(['portal.packzy.com/*' => Http::response(['consignment' => ['consignment_id' => 2, 'tracking_code' => 'T2']])]);
+        $this->book(['amount_to_collect' => 99999])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => $r['cod_amount'] === 1000);
+    }
+
     public function test_incomplete_recovery_notes_never_reach_the_courier(): void
     {
         DB::table('orders')->where('id', $this->order)->update(['notes' => json_encode(['cart_data' => [], 'source' => 'abandoned_checkout', 'customer_note' => ' Gate 2 '])]);

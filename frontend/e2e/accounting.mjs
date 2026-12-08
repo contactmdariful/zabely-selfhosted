@@ -92,21 +92,35 @@ await step('order page: profit panel and manual charge', async () => {
   if (r.status !== 200 || r.body.courier_charge_source !== 'manual') throw new Error(JSON.stringify(r));
 });
 
-await step('order page shows its items (embed by product_id)', async () => {
+await step('order page opens as a full page with customer, items and bill first', async () => {
   const r = await api('/rest/v1/order_items?select=*,products:product_id(product_images(image_url))&limit=1');
   if (r.status !== 200 || !r.body?.length) throw new Error(JSON.stringify(r).slice(0, 200));
+  await tab.setViewportSize({ width: 1366, height: 900 });
   await tab.goto(BASE + '/admin/orders', { waitUntil: 'networkidle' });
   await tab.locator('table tbody tr').first().waitFor({ timeout: 20_000 });
   await tab.locator('table tbody tr').first().getByRole('button', { name: /^More actions for order/ }).click();
   await tab.getByRole('menuitem', { name: 'View details' }).click();
-  const dlg = tab.getByRole('dialog');
-  await dlg.getByText('Order Items').waitFor({ timeout: 15_000 });
-  await dlg.getByText(/Qty: \d+|^\d+$/).first().waitFor({ timeout: 15_000 }).catch(() => {});
-  const n = await dlg.locator('img, .lucide-package').count();
-  const text = await dlg.innerText();
+  await tab.waitForURL(/\/admin\/orders\/[0-9a-f-]{36}$/, { timeout: 10_000 });
+  await tab.getByRole('heading', { name: /^Order #/ }).waitFor({ timeout: 15_000 });
+  await tab.getByText('Order Items').first().waitFor({ timeout: 15_000 });
+  await tab.waitForTimeout(2500);
+  const text = await tab.locator('main').innerText();
   if (/Could not load the items/.test(text)) throw new Error('items failed to load');
-  await tab.screenshot({ path: `${OUT}/order-items.png` });
-  await tab.keyboard.press('Escape');
+  const pos = (t) => text.indexOf(t);
+  const order = ['Customer', 'Order Items', 'Order Summary'].map(pos);
+  if (order.some((p) => p < 0)) throw new Error('missing a section: ' + order.join(','));
+  await tab.screenshot({ path: `${OUT}/order-page-desktop.png`, fullPage: true });
+  // Reload works (a real page, not a pop-up), back returns to the list.
+  await tab.reload({ waitUntil: 'networkidle' });
+  await tab.getByRole('heading', { name: /^Order #/ }).waitFor({ timeout: 15_000 });
+  await tab.setViewportSize({ width: 390, height: 844 });
+  await tab.waitForTimeout(1500);
+  const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 2) throw new Error(`order page mobile overflow ${overflow}px`);
+  await tab.screenshot({ path: `${OUT}/order-page-mobile.png`, fullPage: true });
+  await tab.setViewportSize({ width: 1366, height: 900 });
+  await tab.getByRole('button', { name: 'Back to orders' }).click();
+  await tab.waitForURL((u) => u.pathname === '/admin/orders', { timeout: 10_000 });
 });
 
 await step('orders: ⋮ menu, quick edit, label and invoice', async () => {

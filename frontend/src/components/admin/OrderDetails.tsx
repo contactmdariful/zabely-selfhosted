@@ -61,7 +61,7 @@ import {
 import { useCreateConsignment } from '@/hooks/useCourier';
 import { useToast } from '@/hooks/use-toast';
 import { useSendOrderNotification } from '@/hooks/useSmsNotification';
-import { useSiteInfo } from '@/hooks/useSettings';
+import { useSiteInfo, useShippingRates } from '@/hooks/useSettings';
 import TrackingModal from './TrackingModal';
 import PrintableInvoice from './PrintableInvoice';
 import WhatsAppInvoiceModal from './WhatsAppInvoiceModal';
@@ -83,6 +83,8 @@ interface Courier {
 interface OrderDetailsProps {
   order: Order;
   onClose?: () => void;
+  /** 'page': full order page (/admin/orders/:id) with customer, items and bill first. */
+  layout?: 'dialog' | 'page';
 }
 
 // Inline sub-component for block/unblock toggle (device or IP)
@@ -141,7 +143,7 @@ const BlockToggle = ({ type, value, orderNumber, icon: Icon, label }: { type: 'd
   );
 };
 
-const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
+const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -185,6 +187,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
   const printRef = useRef<HTMLDivElement>(null);
   const createConsignment = useCreateConsignment();
   const { data: siteInfo } = useSiteInfo();
+  const { data: shippingRates } = useShippingRates();
   const sendNotification = useSendOrderNotification();
 
   // Fetch courier rating for this customer
@@ -691,8 +694,9 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
     }
   };
 
-  return (
-    <div className="space-y-6 min-w-0 w-full [overflow-wrap:anywhere]">
+  // Each block once; the dialog keeps the old order, the full page puts customer, items and bill first.
+  const s_header = (
+    <>
       {/* Order Status */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4 flex-wrap">
@@ -744,6 +748,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
           </Button>
         </div>
       </div>
+    </>
+  );
+  const s_advance = (
+    <>
       {/* Advance Payment Info */}
       {order.requires_advance_payment && (
         <Card className={
@@ -831,6 +839,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </Card>
       )}
 
+    </>
+  );
+  const s_workflow = (
+    <>
       {/* Facebook Purchase Event Status */}
       {LIFECYCLE_3C_ENABLED && order.status === 'pending' && <CallWorkflowPanel order={order as unknown as LifecycleOrder & { id: string }} />}
       {LIFECYCLE_3C_ENABLED && order.status === 'confirmed' && <BookingIssuePanel orderId={order.id} />}
@@ -838,8 +850,16 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         <CourierOperationsPanel orderId={order.id} orderTotal={Number(order.total)} orderStatus={order.status} />
       )}
       <PurchaseStatus orderId={order.id} status={order.status} createdAt={order.created_at} version={order.updated_at} />
+    </>
+  );
+  const s_finance = (
+    <>
       <OrderFinancePanel orderId={order.id} status={order.status} />
 
+    </>
+  );
+  const s_courier = (
+    <>
       {/* Courier Assignment */}
       <Card>
         <CardHeader className="pb-3">
@@ -924,12 +944,24 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </CardContent>
       </Card>
 
+    </>
+  );
+  const s_returns = (
+    <>
       {canReceiveReturn(order) && orderItems && orderItems.length > 0 && (
         <ReturnInspectionCard orderId={order.id} status={order.status} items={(orderItems as any[]).filter((i) => !i._fromCart)} />
       )}
 
+    </>
+  );
+  const s_timeline = (
+    <>
       <OrderTimeline orderId={order.id} />
 
+    </>
+  );
+  const s_customer = (
+    <>
       {/* Customer Info */}
       <Card>
         <CardHeader className="pb-3">
@@ -1079,9 +1111,17 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </CardContent>
       </Card>
 
+    </>
+  );
+  const s_rating = (
+    <>
       {/* Customer Courier Rating */}
       <CustomerCourierRating phone={order.customer_phone} />
 
+    </>
+  );
+  const s_items = (
+    <>
       {/* Order Items */}
       <Card>
         <CardHeader className="pb-3">
@@ -1231,6 +1271,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </CardContent>
       </Card>
 
+    </>
+  );
+  const s_summary = (
+    <>
       {/* Order Summary */}
       <Card>
         <CardHeader className="pb-3">
@@ -1277,6 +1321,10 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </CardContent>
       </Card>
 
+    </>
+  );
+  const s_notes = (
+    <>
       {/* Notes */}
       {(customerNote(order.notes) || order.admin_notes) && (
         <Card>
@@ -1304,12 +1352,20 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         </Card>
       )}
 
+    </>
+  );
+  const s_meta = (
+    <>
       {/* Meta Info */}
       <div className="text-sm text-muted-foreground">
         <div>Order placed: {format(new Date(order.created_at), 'PPpp')}</div>
         <div>Last updated: {format(new Date(order.updated_at), 'PPpp')}</div>
       </div>
 
+    </>
+  );
+  const s_modals = (
+    <>
       {/* Tracking Modal */}
       {assignedCourier && order.consignment_id && (
         <TrackingModal
@@ -1370,6 +1426,7 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
               orderItems={orderItems}
               siteInfo={siteInfo}
               courierName={assignedCourier?.name}
+              regularDelivery={order.shipping_zone === 'outside_dhaka' ? Number(shippingRates?.outside_dhaka || 0) : Number(shippingRates?.inside_dhaka || 0)}
             />
           )}
         </DialogContent>
@@ -1401,6 +1458,52 @@ const OrderDetails = ({ order, onClose }: OrderDetailsProps) => {
         open={whatsappModalOpen}
         onOpenChange={setWhatsappModalOpen}
       />
+    </>
+  );
+
+  if (layout === 'page') {
+    return (
+      <div className="min-w-0 w-full space-y-6 [overflow-wrap:anywhere]">
+        {s_header}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            {s_customer}
+            {s_items}
+            {s_summary}
+            {s_advance}
+            {s_notes}
+          </div>
+          <div className="min-w-0 space-y-6">
+            {s_workflow}
+            {s_courier}
+            {s_finance}
+            {s_returns}
+            {s_rating}
+            {s_timeline}
+            {s_meta}
+          </div>
+        </div>
+        {s_modals}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 min-w-0 w-full [overflow-wrap:anywhere]">
+      {s_header}
+      {s_advance}
+      {s_workflow}
+      {s_finance}
+      {s_courier}
+      {s_returns}
+      {s_timeline}
+      {s_customer}
+      {s_rating}
+      {s_items}
+      {s_summary}
+      {s_notes}
+      {s_meta}
+      {s_modals}
     </div>
   );
 };
