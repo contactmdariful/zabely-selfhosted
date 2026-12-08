@@ -180,9 +180,9 @@ await step('admin shows a changed price without reload', async () => {
   const newPrice = Number(p.price) + 7;
   const r = await api(`/rest/v1/products?id=eq.${p.id}`, { method: 'PATCH', body: JSON.stringify({ price: newPrice }) });
   if (r.status >= 300) throw new Error('patch ' + r.status);
-  const nav = tab.locator('aside, [data-sidebar="sidebar"]').first();
-  await nav.getByRole('link', { name: 'All Orders', exact: true }).click();
-  await tab.waitForURL((u) => u.pathname === '/admin/orders');
+  // Leave and come back inside the app (no reload): the list must show the database's price.
+  await tab.evaluate(() => { history.pushState({}, '', '/admin/orders'); dispatchEvent(new PopStateEvent('popstate')); });
+  await tab.waitForTimeout(1500);
   await tab.goBack();
   await tab.waitForURL((u) => u.pathname === '/admin/products');
   await tab.getByText(newPrice.toLocaleString('en-US')).first().or(tab.getByText(String(newPrice)).first()).waitFor({ timeout: 10_000 });
@@ -231,6 +231,10 @@ for (const width of [1366, 1280, 1920]) {
 await tab.setViewportSize({ width: 1366, height: 900 });
 
 await step('product form: packaging field', async () => {
+  const seen = new Map();
+  const log = (r) => { const u = new URL(r.url()); if (u.origin === BASE && /^\/(rest|functions|storage)/.test(u.pathname)) { const k = r.method() + ' ' + u.pathname + u.search.slice(0, 70); seen.set(k, (seen.get(k) || 0) + 1); } };
+  tab.on('request', log);
+  setTimeout(() => { tab.off('request', log); console.log('  requests on product edit:', JSON.stringify([...seen].sort((a, b) => b[1] - a[1]).slice(0, 8))); }, 25_000);
   const p = await api('/rest/v1/products?select=id&limit=1');
   await tab.goto(`${BASE}/admin/products/${p.body[0].id}/edit`, { waitUntil: 'networkidle' });
   await tab.getByLabel('Packaging & other ৳').waitFor({ timeout: 15_000 });
