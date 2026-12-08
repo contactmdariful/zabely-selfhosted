@@ -1,3 +1,4 @@
+import { noteBackendResponse } from '@/lib/adminFreshness';
 // Where the self-hosted Laravel backend lives. It answers the same URLs as Supabase did
 // (/auth/v1, /rest/v1, /storage/v1, /functions/v1), so the rest of the app is unchanged.
 //
@@ -20,10 +21,16 @@ export const BACKEND_PUBLIC_KEY: string =
  */
 export const backendFetch: typeof fetch = (input, init) => {
   const body = init?.body;
+  let req: Promise<Response>;
   if (typeof FormData !== 'undefined' && body instanceof FormData && body.has('')) {
     const fixed = new FormData();
     body.forEach((value, key) => fixed.append(key === '' ? 'file' : key, value));
-    return fetch(input, { ...init, body: fixed });
+    req = fetch(input, { ...init, body: fixed });
+  } else {
+    req = fetch(input, init);
   }
-  return fetch(input, init);
+  // Admin: a saved change refreshes the data on screen (no browser reload needed).
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET');
+  return req.then((res) => { noteBackendResponse(url, method, res.ok); return res; });
 };

@@ -128,13 +128,13 @@ const ProtectedRoute = lazyRetry(() => import("./components/admin/ProtectedRoute
 // - refetchOnWindowFocus=false: tab-switch does not trigger a background
 //   fetch storm — the perceived latency win outweighs the small freshness
 //   loss for a storefront.
+import { freshQueryDefaults, setupAdminFreshness } from "@/lib/adminFreshness";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000,
+      // Storefront: 5 min, no refetch on mount/focus. Admin: 15 s, re-check on open and tab return.
+      ...freshQueryDefaults,
       gcTime: 30 * 60 * 1000,
-      refetchOnWindowFocus: false,
-      refetchOnMount: false,
       refetchOnReconnect: 'always',
       retry: 1,
     },
@@ -148,6 +148,7 @@ const queryClient = new QueryClient({
 import { seedHomepageQueries, seedProductQueries } from "@/lib/homepageBootstrap";
 import { setupQueryPersistence } from "@/lib/queryPersist";
 import { setupAdminChangeBroadcast, setupStorefrontRevision } from "@/lib/storefrontRevision";
+
 import { startStorefrontBoot } from "@/lib/storefrontBoot";
 // One combined request for first-paint public data, started before any component mounts.
 startStorefrontBoot();
@@ -156,6 +157,7 @@ seedProductQueries(queryClient);
 setupQueryPersistence(queryClient);
 setupStorefrontRevision(queryClient);
 setupAdminChangeBroadcast(queryClient);
+setupAdminFreshness(queryClient);
 
 // Expose the client for the prerender script to snapshot (harmless in prod;
 // used only when Puppeteer captures the hydrated homepage cache).
