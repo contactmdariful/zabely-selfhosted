@@ -16,3 +16,18 @@ describe('isBackendWrite', () => {
     expect(isBackendWrite('/auth/v1/token?grant_type=refresh_token', 'POST')).toBe(false);
   });
 });
+
+describe('admin freshness guards', () => {
+  it('storage list/sign are reads', async () => {
+    const { isBackendWrite } = await import('./adminFreshness');
+    expect(isBackendWrite('/storage/v1/object/list/product-images', 'POST')).toBe(false);
+    expect(isBackendWrite('/storage/v1/object/sign/x/y.png', 'POST')).toBe(false);
+    expect(isBackendWrite('/storage/v1/object/product-images/a.webp', 'POST')).toBe(true);
+  });
+  it('needs a recent click or key press', async () => {
+    const { noteUserInput, recentUserInput } = await import('./adminFreshness');
+    noteUserInput(1_000);
+    expect(recentUserInput(10_000)).toBe(true);
+    expect(recentUserInput(20_000)).toBe(false);
+  });
+});
