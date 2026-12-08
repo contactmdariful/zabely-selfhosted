@@ -172,6 +172,24 @@ await step('orders: ⋮ menu, quick edit, label and invoice', async () => {
   await inv.close();
 });
 
+await step('admin shows a changed price without reload', async () => {
+  const p = (await api('/rest/v1/products?select=id,name_en,price&is_active=eq.true&order=created_at.desc&limit=1')).body[0];
+  await tab.setViewportSize({ width: 1366, height: 900 });
+  await tab.goto(BASE + '/admin/products', { waitUntil: 'networkidle' });
+  await tab.waitForTimeout(1500);
+  const newPrice = Number(p.price) + 7;
+  const r = await api(`/rest/v1/products?id=eq.${p.id}`, { method: 'PATCH', body: JSON.stringify({ price: newPrice }) });
+  if (r.status >= 300) throw new Error('patch ' + r.status);
+  await tab.waitForTimeout(6000); // older than the admin cache window (5 s)
+  // Leave and come back inside the app (no reload): the list must show the database's price.
+  await tab.evaluate(() => { history.pushState({}, '', '/admin/orders'); dispatchEvent(new PopStateEvent('popstate')); });
+  await tab.waitForTimeout(1500);
+  await tab.goBack();
+  await tab.waitForURL((u) => u.pathname === '/admin/products');
+  await tab.getByText(newPrice.toLocaleString('en-US')).first().or(tab.getByText(String(newPrice)).first()).waitFor({ timeout: 10_000 });
+  await api(`/rest/v1/products?id=eq.${p.id}`, { method: 'PATCH', body: JSON.stringify({ price: p.price }) });
+});
+
 await step('sidebar: Incomplete → All Orders → Trash → All Orders without reload', async () => {
   await tab.goto(BASE + '/admin/orders?tab=abandoned', { waitUntil: 'networkidle' });
   await tab.getByRole('heading', { name: 'Incomplete Orders' }).waitFor({ timeout: 20_000 });
