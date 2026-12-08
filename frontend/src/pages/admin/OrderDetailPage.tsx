@@ -1,0 +1,71 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import AdminLayout from '@/components/admin/AdminLayout';
+import OrderDetails from '@/components/admin/OrderDetails';
+import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
+import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
+import { Button } from '@/components/ui/button';
+import { supabase } from '@/integrations/supabase/client';
+import { format } from '@/lib/bdDate';
+import type { Order } from '@/types/database';
+
+/**
+ * Full order page (/admin/orders/:id): customer, items and the bill first; courier, profit,
+ * timeline and the rest beside/below. Same editing as before — only the place changed.
+ */
+export default function OrderDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [quickEdit, setQuickEdit] = useState(false);
+  // Under 'admin-orders' so every save that refreshes the list refreshes this page too.
+  const { data: order, isLoading, error } = useQuery({
+    queryKey: ['admin-orders', 'detail', id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('orders').select('*').eq('id', id!).maybeSingle();
+      if (error) throw error;
+      return data as unknown as Order | null;
+    },
+  });
+
+  return (
+    <AdminLayout hideBreadcrumb>
+      <div className="mx-auto w-full max-w-7xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button variant="outline" size="icon" className="shrink-0" aria-label="Back to orders"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/admin/orders'))}>
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold tracking-tight">Order #{order?.order_number ?? '…'}</h1>
+              {order && (
+                <p className="text-sm text-muted-foreground">
+                  {format(new Date(order.created_at), 'dd MMM yyyy, hh:mm a')} · {order.customer_name}
+                </p>
+              )}
+              {order?.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
+            </div>
+          </div>
+          {order && !order.is_deleted && (
+            <Button variant="outline" className="gap-1.5" onClick={() => setQuickEdit(true)}><Pencil className="h-4 w-4" />Quick edit</Button>
+          )}
+        </div>
+
+        {isLoading ? (
+          <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        ) : error || !order ? (
+          <div className="rounded-lg border p-10 text-center">
+            <p className="font-medium">{error ? 'Could not load this order.' : 'Order not found.'}</p>
+            <Link to="/admin/orders" className="mt-2 inline-block text-sm text-primary hover:underline">Back to orders</Link>
+          </div>
+        ) : (
+          <OrderDetails order={order} layout="page" />
+        )}
+      </div>
+      <OrderQuickEdit order={order ?? null} open={quickEdit} onOpenChange={setQuickEdit} onOpenDetails={() => setQuickEdit(false)} />
+    </AdminLayout>
+  );
+}

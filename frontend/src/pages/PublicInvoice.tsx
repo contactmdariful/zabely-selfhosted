@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Download, Printer, ArrowLeft, Loader2 } from 'lucide-react';
 import PrintableInvoice from '@/components/admin/PrintableInvoice';
-import { useSiteInfo } from '@/hooks/useSettings';
+import { useSiteInfo, useShippingRates } from '@/hooks/useSettings';
 import { Order, OrderItem } from '@/types/database';
 import SEOHead from '@/components/common/SEOHead';
 
@@ -19,6 +19,7 @@ const PublicInvoice = () => {
   const accessKey = searchParams.get('k');
   const printRef = useRef<HTMLDivElement>(null);
   const { data: siteInfo } = useSiteInfo();
+  const { data: rates } = useShippingRates();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['public-invoice', orderNumber, accessKey],
@@ -110,6 +111,7 @@ const PublicInvoice = () => {
             orderItems={data.orderItems}
             siteInfo={siteInfo}
             courierName={data.courierName}
+            regularDelivery={data.order.shipping_zone === 'outside_dhaka' ? Number(rates?.outside_dhaka || 0) : Number(rates?.inside_dhaka || 0)}
           />
         </div>
       </div>

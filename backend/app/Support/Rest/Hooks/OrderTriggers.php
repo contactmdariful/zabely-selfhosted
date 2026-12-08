@@ -86,13 +86,18 @@ final class OrderTriggers
             if (array_key_exists('size', $row) && $row['size'] === null) {
                 $row['size'] = '';
             }
-            if (empty($row['product_id']) || (array_key_exists('cost_price', $row) && $row['cost_price'] !== null && array_key_exists('extra_cost', $row) && $row['extra_cost'] !== null)) {
+            if (empty($row['product_id'])) {
                 return;
             }
-            $p = DB::table('products')->where('id', $row['product_id'])->first(['cost_price', 'extra_cost']);
+            $p = DB::table('products')->where('id', $row['product_id'])->first(['cost_price', 'extra_cost', 'compare_price']);
             if ($p) {
                 $row['cost_price'] = $row['cost_price'] ?? $p->cost_price;
                 $row['extra_cost'] = $row['extra_cost'] ?? $p->extra_cost;
+                // Regular price for the invoice ("regular ৳3,500, offer ৳2,999"), kept as it was at order time.
+                if (! array_key_exists('regular_price', $row) && $p->compare_price !== null
+                    && (float) $p->compare_price > (float) ($row['product_price'] ?? 0)) {
+                    $row['regular_price'] = $p->compare_price;
+                }
             }
         });
         // A review is from a verified buyer when its phone has a delivered order containing the product.

@@ -86,6 +86,13 @@ final class Courier extends EdgeFunction
         }
         $note = mb_substr($note, 0, 500);
         $body['special_instruction'] = $note !== '' ? $note : null;
+        // Cash the rider collects = order total minus an advance the customer already paid (from the saved order).
+        $saved = is_string($orderId) ? DB::table('orders')->where('id', $orderId)->first(['total', 'advance_payment_status', 'advance_payment_amount']) : null;
+        if ($saved) {
+            $advance = $saved->advance_payment_status === 'paid' ? (float) $saved->advance_payment_amount : 0.0;
+            $amount = round(max(0.0, (float) $saved->total - $advance), 2);
+            $body['amount_to_collect'] = floor($amount) == $amount ? (int) $amount : $amount;
+        }
 
         $courier = DB::table('couriers')->where('code', strtolower($code))->where('is_active', 1)->first();
         if (! $courier) {

@@ -198,7 +198,7 @@ final class Functions
             return null;
         }
         $items = DB::table('order_items as oi')->where('oi.order_id', $o->id)->orderBy('oi.created_at')->get()
-            ->map(fn ($oi) => $this->json('order_items', $oi, ['id', 'product_id', 'product_name', 'product_price', 'size', 'color', 'quantity', 'total', 'created_at'])
+            ->map(fn ($oi) => $this->json('order_items', $oi, ['id', 'product_id', 'product_name', 'product_price', 'regular_price', 'size', 'color', 'quantity', 'total', 'created_at'])
                 + ['product_image' => DB::table('product_images')->where('product_id', $oi->product_id)->orderBy('sort_order')->value('image_url')])->all();
 
         return [
@@ -270,7 +270,8 @@ final class Functions
                 }
                 $line = bcmul($price, (string) $qty, 2);
                 DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $o->id, 'product_id' => $p->id, 'product_name' => $p->name_en,
-                    'product_price' => $price, 'cost_price' => $p->cost_price, 'extra_cost' => $p->extra_cost ?? null, 'size' => $size, 'color' => $color, 'quantity' => $qty, 'total' => $line]);
+                    'product_price' => $price, 'cost_price' => $p->cost_price, 'extra_cost' => $p->extra_cost ?? null,
+                    'regular_price' => ($p->compare_price ?? null) !== null && (float) $p->compare_price > (float) $price ? $p->compare_price : null, 'size' => $size, 'color' => $color, 'quantity' => $qty, 'total' => $line]);
                 $subtotal = bcadd($subtotal, $line, 2);
             }
             WriteHooks::afterWrite('product_variants');
