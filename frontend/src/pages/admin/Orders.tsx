@@ -2,6 +2,7 @@ import { WORK_STAGES } from '@/lib/workStages';
 import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 import { bookingToast, cancelOrderWithReason, type BookingResponse } from '@/lib/lifecycleActions';
+import CancelReasonDialog from '@/components/admin/orders/CancelReasonDialog';
 import CancelOrderDialog from '@/components/admin/orders/CancelOrderDialog';
 import { COURIER_OPS_ENABLED, FOLLOW_UP_ENABLED } from '@/lib/lifecycleFeature';
 import OrderStatusCell from '@/components/admin/orders/OrderStatusCell';
@@ -413,7 +414,7 @@ const Orders = () => {
   const showSkeleton = !pageReady;
 
   const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: OrderStatus }) => {
+    mutationFn: async ({ id, status, reason }: { id: string; status: OrderStatus; reason?: string }) => {
       // Compare-and-set against the status staff saw; the server guard re-validates the move.
       let current = (orders ?? []).find((o) => o.id === id) as unknown as TransitionOrder | undefined;
       if (!current) {
@@ -423,7 +424,8 @@ const Orders = () => {
       }
       await applyStatusChange({
         update: async (oid, from, to) => {
-          const { data, error } = await supabase.from('orders').update({ status: to as OrderStatus }).eq('id', oid).eq('status', from as OrderStatus).select('id');
+          const patch = { status: to as OrderStatus, ...(to === 'cancelled' && reason ? { cancel_reason: reason } : {}) };
+          const { data, error } = await supabase.from('orders').update(patch as never).eq('id', oid).eq('status', from as OrderStatus).select('id');
           return { rows: data?.length ?? 0, error };
         },
       }, current, status as Status, { lifecycle: LIFECYCLE_3C_ENABLED });
@@ -454,6 +456,8 @@ const Orders = () => {
 
   // Phase 3C-A: cancellations go through the reason-recording server action.
   const [cancelTarget, setCancelTarget] = useState<{ id: string; booked: boolean } | null>(null);
+  // Every cancellation records why (see CancelReasonDialog).
+  const [reasonCancelId, setReasonCancelId] = useState<string | null>(null);
   const cancelWithReason = useMutation({
     mutationFn: async ({ id, reason, courierCancelled }: { id: string; reason: string; courierCancelled: boolean }) => {
       await cancelOrderWithReason(id, reason, courierCancelled);
@@ -519,6 +523,7 @@ const Orders = () => {
       setCancelTarget({ id, booked: !!o && (o.booking_status === 'booked' || !!o.consignment_id) });
       return;
     }
+    if (status === 'cancelled') { setReasonCancelId(id); return; }
     updateStatusMutation.mutate({ id, status });
   };
 
@@ -1936,6 +1941,9 @@ const Orders = () => {
         open={!!whatsappOrder}
         onOpenChange={(open) => !open && setWhatsappOrder(null)}
       />
+      <CancelReasonDialog open={!!reasonCancelId} busy={updateStatusMutation.isPending}
+        onClose={() => setReasonCancelId(null)}
+        onCancel={(reason) => { if (reasonCancelId) updateStatusMutation.mutate({ id: reasonCancelId, status: 'cancelled', reason }); setReasonCancelId(null); }} />
     </AdminLayout>
   );
 };

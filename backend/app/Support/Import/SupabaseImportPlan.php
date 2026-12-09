@@ -46,7 +46,7 @@ final class SupabaseImportPlan
         return [
             'team_profiles' => ['designation', 'address', 'emergency_contact', 'notes'],
             'orders' => ['call_status', 'follow_up_at', 'follow_up_note', 'delivered_at', 'courier_charge', 'cod_charge', 'cod_collected',
-                'courier_charge_source', 'courier_payment_ref', 'courier_paid_at'],
+                'courier_charge_source', 'courier_payment_ref', 'courier_paid_at', 'cancel_reason'],
             'products' => ['offer_ends_at', 'warranty_text', 'warranty_terms', 'faqs', 'extra_cost', 'highlights', 'quantity_tiers', 'cross_sell_ids'],
             'order_items' => ['extra_cost', 'regular_price'],
             'product_reviews' => ['is_verified', 'district', 'image_url'],

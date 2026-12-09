@@ -107,6 +107,7 @@ jobs:
           echo "incomplete by hour to now (Dhaka):".PHP_EOL;
           foreach ((clone $ab)->selectRaw("hour(date_add(created_at, interval 6 hour)) h, count(*) n")->groupBy("h")->orderBy("h")->get() as $r) echo "   $r->h:00 $r->n".PHP_EOL;
           $cx = DB::table("orders")->where("created_at",">=",$since)->where("status","cancelled");
+          echo "cancelled by reason: ".(clone $cx)->selectRaw("coalesce(cancel_reason, concat(char(45))) c, count(*) n")->groupBy("c")->pluck("n","c")->toJson().PHP_EOL;
           echo "cancelled by call status: ".(clone $cx)->selectRaw("coalesce(call_status, concat(char(45))) c, count(*) n")->groupBy("c")->pluck("n","c")->toJson().PHP_EOL;
           echo "cancelled after courier booking: ".(clone $cx)->whereNotNull("consignment_id")->count().PHP_EOL;
           echo "cancelled where the same phone has another real order: ".(clone $cx)->whereExists(fn($q)=>$q->from("orders as o2")->whereColumn("o2.customer_phone","orders.customer_phone")->whereColumn("o2.id","<>","orders.id")->whereNotIn("o2.status",["abandoned","cancelled"]))->count().PHP_EOL;
