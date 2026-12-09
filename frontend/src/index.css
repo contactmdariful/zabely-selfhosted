@@ -370,6 +370,9 @@ h1, h2, h3, h4, h5, h6 {
   }
   .order-nudge {
     animation: order-nudge 3s ease-in-out 1.5s infinite;
+    /* The Button's own `duration-200` class (tailwindcss-animate) sets animation-duration: 0.2s, which made
+       the 3 s hint replay every 0.2 s — a constant vibration. Keep the hint at 3 s. */
+    animation-duration: 3s !important;
   }
   .order-nudge:hover, .order-nudge:focus-visible, .order-nudge:disabled { animation-play-state: paused; }
   @media (prefers-reduced-motion: reduce) {
