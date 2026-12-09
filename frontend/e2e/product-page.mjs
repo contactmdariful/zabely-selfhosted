@@ -215,8 +215,10 @@ await step(admin.tab, 'settings: free delivery off', async () => {
   const { ctx, tab } = await ctxFor(PHONE);
   await openProduct(tab);
   await step(tab, 'free delivery off: page, FAQ and checkout follow', async () => {
-    const text = await tab.evaluate(() => document.body.innerText);
-    if (text.includes('ফ্রি ডেলিভারি')) throw new Error('page still says free delivery');
+    // (The product's own description text is the owner's; badges, trust row, order bar and FAQ come from Settings.)
+    const shown = await tab.evaluate(() => [document.querySelector('[data-product-sticky-bar]'), ...document.querySelectorAll('[data-order-source="badge"]'), document.querySelector('[aria-label="অর্ডারের নিশ্চয়তা"]')]
+      .map((el) => el?.textContent || '').join(' | '));
+    if (shown.includes('ফ্রি')) throw new Error('badge / order bar still say free delivery: ' + shown);
     for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(150); }
     await tab.getByRole('button', { name: 'ডেলিভারি চার্জ কত?' }).click();
     await tab.getByText('ঢাকার ভিতরে ৳৮০, ঢাকার বাইরে ৳১৩০').first().waitFor({ timeout: 4000 });

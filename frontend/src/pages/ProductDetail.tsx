@@ -184,6 +184,12 @@ const ProductDetail = () => {
     if (isAdding) return;
     if (hasColors && !selectedColor) { toast.error('Please select a color'); return; }
     const existing = findExistingInCart();
+    // Already in the cart and no larger quantity chosen: straight to the order form (a tap on the offer,
+    // price or order bar must always open it, even the second time).
+    if (existing && quantity <= existing.quantity) {
+      setCheckoutOpen(true);
+      return;
+    }
     if (existing && !singleQuantityMode) {
       setDuplicatePrompt({ existingQty: existing.quantity, mode: 'buy' });
       return;
