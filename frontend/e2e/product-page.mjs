@@ -118,6 +118,15 @@ async function closeCheckout(tab) {
     if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
     if (!(r.price <= r.barTop)) throw new Error('price below the fold');
     if (!(r.trust <= r.barTop + 2)) throw new Error('trust row below the fold');
+    // Nothing in the order bar is cut off (every line fully inside the bar).
+    const clipped = await tab.evaluate(() => {
+      const bar = document.querySelector('[data-product-sticky-bar]');
+      const b = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('span, p, button')].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.right > b.right + 1 || el.scrollWidth > el.clientWidth + 1); }).map((el) => el.textContent.trim().slice(0, 30));
+    });
+    if (clipped.length) throw new Error('order bar cuts off: ' + clipped.join(' | '));
+    const floating = await tab.evaluate(() => [...document.querySelectorAll('[data-floating]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.getAttribute('aria-label')));
+    if (floating.length) throw new Error('floating button covers the first screen: ' + floating.join(', '));
   });
   await step(tab, 'phone: Bangla price and savings', async () => {
     const t = await tab.locator('[data-order-source="price_box"]').innerText();
@@ -153,8 +162,13 @@ async function closeCheckout(tab) {
     const dialog = tab.getByRole('dialog');
     await dialog.waitFor({ timeout: 4000 });
     if (await dialog.getByRole('button', { name: 'পরের ছবি' }).count()) {
+      const counter = dialog.getByText(/^\d+ \/ \d+$/);
+      const before = await counter.innerText();
       await dialog.getByRole('button', { name: 'পরের ছবি' }).click();
-      await dialog.getByText(/^2 \//).waitFor({ timeout: 3000 });
+      await tab.waitForTimeout(300);
+      const after = await counter.innerText();
+      console.log('  gallery:', before, '→', after);
+      if (before === after) throw new Error('next photo did not change');
     }
     await tab.screenshot({ path: `${OUT}/phone-gallery.png` });
     await closeCheckout(tab);
