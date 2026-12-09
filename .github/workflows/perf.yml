@@ -59,3 +59,24 @@ jobs:
           echo "== js entry files: $js"
           for a in $js; do echo "== $a $(T https://zabely.com$a)  enc=$(curl -s -o /dev/null -H 'Accept-Encoding: br, gzip' -w '%{size_download}' https://zabely.com$a) bytes-compressed"; done
           echo "== headers of a JS file:"; curl -sI -H 'Accept-Encoding: br, gzip' "https://zabely.com$(echo "$js" | head -1)" | grep -iE '^(content-encoding|cache-control|cf-cache-status|content-length)'
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: PageSpeed-style mobile test (Lighthouse, slow 4G simulated)
+        run: |
+          npm i -g lighthouse@12 >/dev/null 2>&1
+          for url in "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack" "https://zabely.com/"; do
+            for i in 1 2 3; do
+              lighthouse "$url" --quiet --only-categories=performance --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=/tmp/lh.json >/dev/null 2>&1 || { echo "lighthouse failed"; continue; }
+              node -e '
+                const r=require("/tmp/lh.json"),a=r.audits,n=k=>a[k]?.numericValue;
+                const lcpEl=a["largest-contentful-paint-element"]?.details?.items?.[0]?.items?.[0]?.node?.snippet||"";
+                const br=a["lcp-breakdown-insight"]?.details?.items?.[0]?.items||a["largest-contentful-paint-element"]?.details?.items?.[1]?.items||[];
+                console.log(process.argv[1], "score="+Math.round(r.categories.performance.score*100), "FCP="+Math.round(n("first-contentful-paint")), "LCP="+Math.round(n("largest-contentful-paint")), "TBT="+Math.round(n("total-blocking-time")), "CLS="+n("cumulative-layout-shift")?.toFixed(3), "SI="+Math.round(n("speed-index")), "JS="+Math.round((a["resource-summary"]?.details?.items||[]).find(x=>x.resourceType==="script")?.transferSize/1024)+"KB");
+                console.log("   LCP element:", lcpEl.slice(0,160));
+                console.log("   LCP phases:", JSON.stringify(br).slice(0,300));
+              ' "$url #$i"
+            done
+          done
