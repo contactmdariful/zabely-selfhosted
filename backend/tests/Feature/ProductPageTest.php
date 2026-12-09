@@ -83,4 +83,31 @@ class ProductPageTest extends TestCase
             $this->assertStringContainsString('<div id="root"></div>', $html);
         }
     }
+
+    public function test_first_screen_snapshot_only_while_it_matches_the_product(): void
+    {
+        preg_match('#__PRODUCT_BOOTSTRAP__" type="application/json">(.*?)</script>#s', $this->get('/product/shoe-rack')->getContent(), $m);
+        $row = json_decode($m[1], true)['row'];
+        mkdir($this->dir.'/__snapshots/product', 0777, true);
+        file_put_contents($this->dir.'/__snapshots/product/shoe-rack.json', json_encode([
+            'html' => '<main data-snap>SNAP</main>',
+            'basis' => \App\Http\Controllers\ProductPageController::basis($row, []),
+        ], JSON_UNESCAPED_UNICODE));
+
+        $html = $this->get('/product/shoe-rack')->getContent();
+        $this->assertStringContainsString('<div id="root"><main data-snap>SNAP</main></div>', $html);
+        $this->assertStringContainsString('<html data-prerender-path="/product/shoe-rack" lang="bn">', $html);
+
+        // Price changed since the snapshot: no snapshot (the page loads as before), never an old price.
+        DB::table('products')->where('slug', 'shoe-rack')->update(['price' => 2799]);
+        DB::table('storefront_revision')->where('id', 1)->update(['rev' => 3]);
+        $html = $this->get('/product/shoe-rack')->getContent();
+        $this->assertStringNotContainsString('SNAP', $html);
+        $this->assertStringContainsString('<div id="root"></div>', $html);
+
+        // Back to the price the snapshot shows: it is used again.
+        DB::table('products')->where('slug', 'shoe-rack')->update(['price' => 2999]);
+        DB::table('storefront_revision')->where('id', 1)->update(['rev' => 4]);
+        $this->assertStringContainsString('SNAP', $this->get('/product/shoe-rack')->getContent());
+    }
 }
