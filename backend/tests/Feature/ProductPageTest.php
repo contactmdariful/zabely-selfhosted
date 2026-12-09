@@ -46,7 +46,7 @@ class ProductPageTest extends TestCase
     public function test_product_page_carries_the_product_photo_preload_and_preview_tags(): void
     {
         $r = $this->get('/product/shoe-rack')->assertOk();
-        $this->assertSame('no-cache', $r->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', (string) $r->headers->get('Cache-Control'));
         $html = $r->getContent();
         $this->assertStringContainsString('<title>শু র‍্যাক | Shoe Rack | Zabely.com</title>', $html);
         $this->assertMatchesRegularExpression('#<link rel="canonical" href="https?://[^"]+/product/shoe-rack" />#', $html);

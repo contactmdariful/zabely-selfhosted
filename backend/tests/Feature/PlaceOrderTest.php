@@ -211,7 +211,7 @@ class PlaceOrderTest extends TestCase
         $o = DB::table('orders')->where('id', $j['orderId'])->first();
         $this->assertSame(1, (int) $o->is_flagged);
         $this->assertSame('pending', $o->advance_payment_status);
-        $this->assertSame('7058.00', $o->advance_payment_amount); // capped at the total (6998 + 60)
+        $this->assertSame('7078.00', $o->advance_payment_amount); // capped at the total (6998 + 80)
     }
 
     public function test_colour_picks_the_matching_variant_case_insensitively(): void

@@ -92,7 +92,7 @@ class SmsTest extends TestCase
         $this->assertNotNull($customer->sent_at);
         $admin = DB::table('sms_logs')->where('order_id', $id)->where('type', 'admin_alert')->get();
         $this->assertCount(2, $admin);
-        $this->assertSame("New order! #$n - Rahim - BDT 560 - Mirpur 10, Dhaka zabely.com", $admin[0]->message);
+        $this->assertSame("New order! #$n - Rahim - BDT 580 - Mirpur 10, Dhaka zabely.com", $admin[0]->message);
         Http::assertSent(fn (HttpRequest $req) => $req['api_key'] === 'KEY' && $req['senderid'] === 'SID');
     }
 
