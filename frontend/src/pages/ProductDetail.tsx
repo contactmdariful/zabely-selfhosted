@@ -164,7 +164,7 @@ const ProductDetail = () => {
   const performAdd = () => {
     if (!product) return;
     addItem({
-      productId: product.id, productName: product.name_en, price: product.price,
+      productId: product.id, productName: product.name_en, price: product.price, comparePrice: product.compare_price,
       color: selectedColor || undefined, colorHex: selectedColorData?.hex_code,
       quantity, imageUrl: productImages[0]?.image_url, tiers: product.quantity_tiers || [],
     });

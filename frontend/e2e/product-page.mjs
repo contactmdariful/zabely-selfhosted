@@ -201,6 +201,13 @@ async function closeCheckout(tab) {
   }
   await step(tab, 'phone: form errors in Bangla, Bangla digits accepted', async () => {
     await tab.locator('[data-order-source="price_box"]').click();
+    if (product.compare_price > product.price) {
+      // The order summary shows the regular price, the offer discount and what the customer saves.
+      const summary = await tab.locator('[data-order-summary]').innerText();
+      console.log('  summary:', summary.replace(/\n/g, ' | '));
+      const save = `৳${Math.round(product.compare_price - product.price).toLocaleString('en-US')}`;
+      if (!summary.includes('নিয়মিত মূল্য') || !summary.includes(save)) throw new Error('order summary lacks regular price / discount ' + save);
+    }
     await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
     await tab.getByText('আপনার নাম লিখুন').waitFor({ timeout: 4000 });
     await tab.getByText(/সঠিক মোবাইল নম্বর দিন/).waitFor({ timeout: 4000 });
@@ -339,7 +346,7 @@ await step(admin.tab, 'settings: free delivery off', async () => {
     await btn.waitFor({ timeout: 5000 });
     const label = await btn.innerText();
     console.log('  confirm button:', label);
-    if (!label.includes(String(product.price + 130))) throw new Error('outside-Dhaka total should include ৳130');
+    if (!label.replace(/,/g, '').includes(String(product.price + 130))) throw new Error('outside-Dhaka total should include ৳130');
     await tab.screenshot({ path: `${OUT}/phone-checkout-charged.png` });
     await closeCheckout(tab);
   });

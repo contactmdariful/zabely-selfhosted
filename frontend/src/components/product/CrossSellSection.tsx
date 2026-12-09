@@ -68,7 +68,7 @@ export default function CrossSellSection({ ids }: { ids?: string[] | null }) {
                 </p>
               </div>
               <button type="button" disabled={inCart} data-cross-sell={p.id}
-                onClick={() => addItem({ productId: p.id, productName: p.name_en, price: p.price, quantity: 1, imageUrl: p.image ?? undefined, tiers: normalizeTiers(p.quantity_tiers) })}
+                onClick={() => addItem({ productId: p.id, productName: p.name_en, price: p.price, comparePrice: p.compare_price, quantity: 1, imageUrl: p.image ?? undefined, tiers: normalizeTiers(p.quantity_tiers) })}
                 className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-primary px-3 text-sm font-semibold text-primary disabled:border-emerald-600 disabled:text-emerald-700 touch-manipulation">
                 {inCart ? <><Check className="h-4 w-4" />যোগ হয়েছে</> : <><Plus className="h-4 w-4" />যোগ করুন</>}
               </button>
