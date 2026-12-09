@@ -66,7 +66,7 @@ const MobileBottomNav = () => {
       className="fixed inset-x-3 z-50 lg:hidden"
       style={{ bottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      <div className="flex h-16 items-center gap-1 rounded-2xl border border-border/70 bg-background/95 px-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] backdrop-blur-md">
+      <div className="flex h-16 items-center gap-1 rounded-2xl border border-border/70 bg-background px-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] backdrop-blur-md">
         {side.map(tab)}
 
         <Link
