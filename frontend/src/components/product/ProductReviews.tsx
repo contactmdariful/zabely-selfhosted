@@ -12,13 +12,15 @@ import ReviewForm from './ReviewForm';
 
 interface ProductReviewsProps {
   productId: string;
+  /** Inside the product page's "Customer Reviews" panel: no own heading. */
+  embedded?: boolean;
 }
 
 /**
  * Customer reviews: always shown, so the first buyer can write one. Only approved reviews are listed;
  * "যাচাইকৃত ক্রেতা" when the reviewer's phone has a delivered order of this product (set by the server).
  */
-const ProductReviews = ({ productId }: ProductReviewsProps) => {
+const ProductReviews = ({ productId, embedded = false }: ProductReviewsProps) => {
   const { data: reviews, isLoading: reviewsLoading } = useProductReviews(productId);
   const { data: stats, isLoading: statsLoading } = useReviewStats(productId);
   const [open, setOpen] = useState(false);
@@ -43,8 +45,8 @@ const ProductReviews = ({ productId }: ProductReviewsProps) => {
 
   return (
     <section className="font-bangla" id="reviews" aria-labelledby="reviews-title">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id="reviews-title" className="text-xl font-bold md:text-2xl">ক্রেতাদের রিভিউ</h2>
+      <div className={embedded ? 'mb-4 flex justify-end' : 'mb-4 flex items-center justify-between gap-3'}>
+        <h2 id="reviews-title" className={embedded ? 'sr-only' : 'text-xl font-bold md:text-2xl'}>ক্রেতাদের রিভিউ</h2>
         {writeButton}
       </div>
 

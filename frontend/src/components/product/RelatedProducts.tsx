@@ -38,7 +38,7 @@ const RelatedProducts = ({ productId, categoryIds }: RelatedProductsProps) => {
   // Two columns on phones, four on desktop; each card has its own "Add to Cart" (owner, Dec 2026).
   return (
     <section className="border-t pt-8">
-      <h2 className="mb-4 font-bangla text-lg font-semibold md:text-2xl">আরও পণ্য</h2>
+      <h2 className="mb-4 text-lg font-semibold md:text-2xl">Related Products</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
         {products.map((product) => (
           <ProductCard key={product.id} product={product} ratingData={getRating(product.id)} cartOnly />

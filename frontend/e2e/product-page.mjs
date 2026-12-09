@@ -147,15 +147,20 @@ async function closeCheckout(tab) {
   await tab.waitForTimeout(1500);
   await tab.screenshot({ path: `${OUT}/phone-first-screen.png` });
 
-  await step(tab, 'phone: price and the order button on the first screen, bar hidden until scrolled', async () => {
+  await step(tab, 'phone: price, order bar and bottom menu on the first screen', async () => {
     const r = await tab.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
-      return { price: box('[data-order-source="price_box"]')?.bottom, order: box('[data-order-source="inline"]')?.bottom, bar: document.querySelector('[data-product-sticky-bar]')?.getAttribute('data-visible'), h: innerHeight };
+      const bar = box('[data-product-sticky-bar]');
+      const nav = [...document.querySelectorAll('nav')].map((n) => n.getBoundingClientRect()).find((n) => n.bottom >= innerHeight - 1 && n.height > 0);
+      return { price: box('[data-order-source="price_box"]')?.bottom, barTop: bar?.top, barBottom: bar?.bottom, navTop: nav?.top, h: innerHeight };
     });
     console.log('  first screen:', JSON.stringify(r));
-    if (!(r.price <= r.h)) throw new Error('price below the fold');
-    if (!(r.order <= r.h)) throw new Error('order button below the fold');
-    if (r.bar !== 'false') throw new Error('order bar shown before scrolling');
+    if (!r.navTop) throw new Error('bottom menu missing');
+    if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
+    if (r.barBottom > r.navTop + 1) throw new Error('order bar covers the bottom menu');
+    if (!(r.price <= r.barTop)) throw new Error('price below the fold');
+    const thumbs = await tab.locator('button[aria-label^="Show product image"]:visible').count();
+    if (thumbs < 2) throw new Error('gallery thumbnails missing on the phone');
     const floating = await tab.evaluate(() => [...document.querySelectorAll('[data-floating]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.getAttribute('aria-label')));
     if (floating.length) throw new Error('floating button covers the first screen: ' + floating.join(', '));
   });
@@ -171,10 +176,6 @@ async function closeCheckout(tab) {
   for (const [name, sel] of [['offer badge', '[data-order-source="badge"]'], ['price box', '[data-order-source="price_box"]'], ['order button', '[data-order-source="inline"]'], ['order bar', '[data-order-source="sticky_bar"]']]) {
     await step(tab, `phone: ${name} opens the order form`, async () => {
       if (sel.includes('sticky_bar')) {
-        // The bar appears only after the main order button has scrolled away.
-        await tab.evaluate(() => window.scrollTo(0, document.querySelector('[data-order-source="inline"]').getBoundingClientRect().bottom + scrollY + 200));
-        await tab.locator('[data-product-sticky-bar][data-visible="true"]').waitFor({ timeout: 4000 });
-        await tab.waitForTimeout(400);
         const clipped = await tab.evaluate(() => {
           const bar = document.querySelector('[data-product-sticky-bar]');
           const b = bar.getBoundingClientRect();
@@ -229,13 +230,18 @@ async function closeCheckout(tab) {
     for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(200); }
     await tab.waitForTimeout(1500);
     const text = await tab.evaluate(() => document.body.innerText);
-    for (const want of ['ক্রেতাদের রিভিউ', 'গাজীপুর']) {
-      if (!text.includes(want)) throw new Error(`missing "${want}"`);
-    }
-    // Owner, Dec 2026: no benefits / FAQ / long description / trust row on the page.
-    for (const gone of ['মূল সুবিধা', 'সাধারণ প্রশ্ন', 'অর্ডারের নিশ্চয়তা']) {
-      if (text.includes(gone)) throw new Error(`"${gone}" should be gone`);
-    }
+    // Details / delivery / reviews: one panel open at a time, content from Admin and Settings.
+    const panel = (id) => tab.locator(`[data-panel="${id}"]`);
+    await panel('details').getByRole('button').click();
+    await panel('details').getByText('মরিচা ধরে না').first().waitFor({ timeout: 4000 });
+    await panel('delivery').getByRole('button').click();
+    await tab.waitForTimeout(300);
+    if (await panel('details').getAttribute('data-state') !== 'closed') throw new Error('details stayed open when delivery opened');
+    await panel('delivery').getByText('ডেলিভারির সময় পণ্য দেখে নিন').waitFor({ timeout: 4000 });
+    await panel('reviews').getByRole('button').first().click();
+    await panel('reviews').getByText('গাজীপুর').waitFor({ timeout: 8000 });
+    await tab.screenshot({ path: `${OUT}/phone-info-panels.png`, fullPage: true });
+    if (text.includes('অর্ডারের নিশ্চয়তা')) throw new Error('trust row should be gone');
     if (/মাসের মধ্যে|দিনের মধ্যে ফেরত/.test(text)) throw new Error('a return period in days is promised');
     const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (overflow > 2) throw new Error(`page ${overflow}px wider than the screen`);
@@ -318,6 +324,8 @@ await step(admin.tab, 'settings: free delivery off', async () => {
     const shown = await tab.evaluate(() => [document.querySelector('[data-product-sticky-bar]'), ...document.querySelectorAll('[data-order-source="badge"]')]
       .map((el) => el?.textContent || '').join(' | '));
     if (shown.includes('ফ্রি')) throw new Error('badge / order bar still say free delivery: ' + shown);
+    await tab.locator('[data-panel="delivery"]').getByRole('button').click();
+    await tab.getByText('ঢাকার ভিতরে ৳80, ঢাকার বাইরে ৳130').first().waitFor({ timeout: 4000 });
     await tab.locator('[data-order-source="inline"]').click();
     const btn = tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ });
     await btn.waitFor({ timeout: 5000 });
