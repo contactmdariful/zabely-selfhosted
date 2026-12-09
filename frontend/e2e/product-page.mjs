@@ -91,6 +91,27 @@ let product;
   });
 }
 
+let other;
+await step(admin.tab, 'admin: quantity offer and a suggested product', async () => {
+  const { tab } = admin;
+  other = await tab.evaluate(async (id) => (await (await fetch(`/rest/v1/products?select=id,slug,name_en,price&is_active=eq.true&id=neq.${id}&order=price.asc&limit=1`, { headers: { apikey: 'x' } })).json())[0], product.id);
+  await tab.goto(`${BASE}/admin/products/${product.id}/edit`, { waitUntil: 'load' });
+  await tab.waitForSelector('[data-quantity-tiers-editor]', { timeout: 20_000 });
+  // the benefits saved earlier must still be in the form (loading must not blank them)
+  if (!(await tab.inputValue('#highlights')).includes('স্টেইনলেস')) throw new Error('benefits not loaded into the form');
+  await tab.getByRole('button', { name: 'Add offer' }).click();
+  await tab.getByLabel('From quantity').fill('2');
+  await tab.getByLabel('Price for each item').fill(String(product.price - 200));
+  await tab.getByLabel('Search products to suggest').fill(other.name_en.slice(0, 12));
+  await tab.getByRole('checkbox', { name: other.name_en }).click();
+  await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
+  await tab.locator('button[type=submit]').first().click();
+  await tab.waitForTimeout(4000);
+  const r = await authed(tab, `/rest/v1/products?select=quantity_tiers,cross_sell_ids,highlights&id=eq.${product.id}`);
+  console.log('  saved:', JSON.stringify(r.body));
+  if (r.body?.[0]?.quantity_tiers?.[0]?.qty !== 2 || r.body?.[0]?.cross_sell_ids?.[0] !== other.id || (r.body?.[0]?.highlights || []).length !== 3) throw new Error('offer not saved');
+});
+
 const PHONE = { width: 375, height: 812 };
 async function openProduct(tab) {
   await tab.goto(`${BASE}/product/${product.slug}`, { waitUntil: 'networkidle' });
@@ -192,6 +213,40 @@ async function closeCheckout(tab) {
     const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (overflow > 2) throw new Error(`page ${overflow}px wider than the screen`);
     await tab.screenshot({ path: `${OUT}/phone-full.png`, fullPage: true });
+  });
+  await ctx.close();
+}
+
+// ---- quantity offer, suggestion, and adding to the order just placed
+{
+  const { ctx, tab } = await ctxFor(PHONE);
+  await openProduct(tab);
+  await step(tab, 'phone: quantity offer, suggestion, order and add after ordering', async () => {
+    await tab.locator('[data-quantity-offer="2"]').click();
+    for (let y = 0; y < 8; y++) { await tab.mouse.wheel(0, 500); await tab.waitForTimeout(150); }
+    await tab.locator(`[data-cross-sell="${other.id}"]`).waitFor({ timeout: 8000 }); // suggestion shown
+    await tab.screenshot({ path: `${OUT}/phone-offer-and-suggestion.png`, fullPage: true });
+    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.getByPlaceholder('আপনার নাম লিখুন').fill('অফার পরীক্ষা');
+    await tab.getByPlaceholder('01XXXXXXXXX').fill('01712345671');
+    await tab.getByPlaceholder('বাসা, রোড, এলাকা, জেলা').fill('বাসা ৫, রোড ২, উত্তরা, ঢাকা');
+    await tab.getByRole('radio', { name: 'ঢাকার ভিতরে' }).click();
+    const label = await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).innerText();
+    console.log('  confirm:', label);
+    await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
+    await tab.waitForURL((u) => u.pathname.startsWith('/order-success'), { timeout: 30_000 });
+    const order = await authed(admin.tab, '/rest/v1/orders?select=id,subtotal,total,order_items(product_id,quantity,product_price)&customer_name=eq.' + encodeURIComponent('অফার পরীক্ষা'));
+    const o = order.body?.[0];
+    console.log('  order:', JSON.stringify(o));
+    const main = o.order_items.find((i) => i.product_id === product.id);
+    if (main.quantity !== 2 || Number(main.product_price) !== product.price - 200) throw new Error('quantity offer price not used');
+    // Right after ordering: add the suggested product to the same order.
+    await tab.locator(`[data-after-order="${other.id}"]`).click();
+    await tab.getByText('যোগ হয়েছে').first().waitFor({ timeout: 10_000 });
+    await tab.screenshot({ path: `${OUT}/phone-order-success.png`, fullPage: true });
+    const after = (await authed(admin.tab, `/rest/v1/orders?select=total,order_items(product_id)&id=eq.${o.id}`)).body?.[0];
+    console.log('  after adding:', JSON.stringify(after));
+    if (!after.order_items.some((i) => i.product_id === other.id) || !(Number(after.total) > Number(o.total))) throw new Error('not added to the order');
   });
   await ctx.close();
 }

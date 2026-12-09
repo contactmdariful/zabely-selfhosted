@@ -6,6 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { lineTotal } from '@/lib/quantityTiers';
 import { useCart } from '@/contexts/CartContext';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 
@@ -100,7 +101,7 @@ const CartPopoverPanel = ({ defaultOpen = false }: { defaultOpen?: boolean }) =>
                           </Button>
                         </div>
                         <span className="text-sm font-semibold text-primary">
-                          ৳{item.price * item.quantity}
+                          ৳{lineTotal(item)}
                         </span>
                       </div>
                     </div>

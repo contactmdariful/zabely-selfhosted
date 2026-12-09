@@ -182,7 +182,7 @@ final class PlaceStorefrontOrder
             if (! $product) {
                 throw new OrderRejected('A cart product is unavailable');
             }
-            $subtotal += self::paisa($product->price) * $qty;
+            $subtotal += QuantityPricing::unitPaisa(self::paisa($product->price), $product->quantity_tiers, $qty) * $qty;
         }
 
         $shipping = self::paisa(Shipping::rate($v['zone']));
@@ -231,11 +231,12 @@ final class PlaceStorefrontOrder
                 Rows::update('product_variants', ['id' => $variant->id], ['stock' => (int) $variant->stock - $qty]);
             }
 
+            $unit = QuantityPricing::unitPaisa(self::paisa($product->price), $product->quantity_tiers, $qty);
             Rows::insert('order_items', [
                 'order_id' => $order['id'], 'product_id' => $product->id, 'product_name' => $product->name_en,
-                'product_price' => $product->price, 'cost_price' => $product->cost_price, 'extra_cost' => $product->extra_cost,
+                'product_price' => self::money($unit), 'cost_price' => $product->cost_price, 'extra_cost' => $product->extra_cost,
                 'size' => $size, 'color' => $color, 'quantity' => $qty,
-                'total' => self::money(self::paisa($product->price) * $qty),
+                'total' => self::money($unit * $qty),
             ]);
         }
 
@@ -278,7 +279,7 @@ final class PlaceStorefrontOrder
             $q->sharedLock();
         }
 
-        return $q->first(['id', 'name_en', 'price', 'cost_price', 'extra_cost']);
+        return $q->first(['id', 'name_en', 'price', 'cost_price', 'extra_cost', 'quantity_tiers']);
     }
 
     private static function setting(string $key, mixed $missing = []): mixed

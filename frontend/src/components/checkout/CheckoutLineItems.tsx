@@ -1,3 +1,4 @@
+import { lineTotal, unitPrice } from '@/lib/quantityTiers';
 import { Minus, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCart, CartItem } from '@/contexts/CartContext';
@@ -41,7 +42,7 @@ const CheckoutLineItems = ({ compact = false }: Props) => {
       <div className="divide-y rounded-lg border bg-card">
         {items.map((item: CartItem) => {
           const key = `${item.productId}-${item.size || ''}-${item.color || ''}`;
-          const subtotal = item.price * item.quantity;
+          const subtotal = lineTotal(item);
           const disableInc = singleQuantityMode && item.quantity >= 1;
           return (
             <div key={key} className={`flex items-center gap-3 ${compact ? 'p-2.5' : 'p-3'}`}>
@@ -63,7 +64,7 @@ const CheckoutLineItems = ({ compact = false }: Props) => {
                 <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
                   {item.color && <span>{item.color}</span>}
                   {item.size && <span>· {item.size}</span>}
-                  <span>· ৳{item.price}</span>
+                  <span>· ৳{unitPrice(item.price, item.tiers, item.quantity)}</span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <Button

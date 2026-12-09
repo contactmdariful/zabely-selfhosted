@@ -1,4 +1,5 @@
 import { isValidCheckoutPhone, normalizeCheckoutPhone, resolveShippingZone } from './checkoutValidation';
+import { unitPrice } from '@/lib/quantityTiers';
 import type { CartItem } from '@/contexts/CartContext';
 
 export const DRAFT_DEBOUNCE_MS = 1500;
@@ -16,7 +17,7 @@ export function draftPayload(snapshot: DraftSnapshot, draftId: string, deviceId:
     phone: normalizeCheckoutPhone(snapshot.phone), name: snapshot.name || '', address: snapshot.address || '',
     shipping_zone: resolveShippingZone(snapshot.shippingZone),
     cart_data: snapshot.items.map(item => ({ productId: item.productId, productName: item.productName,
-      price: item.price, quantity: item.quantity, size: item.size, color: item.color || null })) };
+      price: unitPrice(item.price, item.tiers, item.quantity), quantity: item.quantity, size: item.size, color: item.color || null })) };
 }
 
 type Payload = NonNullable<ReturnType<typeof draftPayload>>;

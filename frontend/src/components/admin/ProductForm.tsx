@@ -28,6 +28,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 const ProductDescriptionEditor = lazy(() => import('./description/ProductDescriptionEditor'));
 import { descriptionHtmlUpdate } from '@/lib/richDescription';
 import { productFormSnapshot } from '@/lib/productFormSnapshot';
+import { normalizeTiers } from '@/lib/quantityTiers';
+import type { Json } from '@/integrations/supabase/types';
+import { CrossSellPicker, QuantityTiersEditor } from './ProductOffersFields';
 
 interface ProductFormProps {
   product?: ProductWithDetails | null;
@@ -62,6 +65,8 @@ function initialFormData(product?: ProductWithDetails | null) {
     warranty_terms: product?.warranty_terms || '',
     faqs: (product?.faqs || []).map((f) => ({ q: f.q || '', a: f.a || '' })),
     highlights: (product?.highlights || []).join('\n'),
+    quantity_tiers: (product?.quantity_tiers || []).map((t) => ({ qty: String(t.qty), price: String(t.price) })),
+    cross_sell_ids: product?.cross_sell_ids || [],
   };
 }
 
@@ -237,6 +242,9 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         warranty_terms: formData.warranty_terms.trim() || null,
         faqs: formData.faqs.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q && f.a),
         highlights: formData.highlights.split('\n').map((h) => h.trim()).filter(Boolean).slice(0, 8),
+        quantity_tiers: normalizeTiers(formData.quantity_tiers.map((t) => ({ qty: Number(t.qty), price: Number(t.price) })))
+          .filter((t) => t.price < (parseFloat(formData.price) || Infinity)) as unknown as Json,
+        cross_sell_ids: formData.cross_sell_ids.filter((x) => x !== product?.id).slice(0, 6),
       };
 
       let productId = product?.id;
@@ -463,6 +471,10 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             onChange={(e) => setFormData({ ...formData, highlights: e.target.value })} />
           <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
         </div>
+        <QuantityTiersEditor tiers={formData.quantity_tiers} basePrice={parseFloat(formData.price) || 0}
+          onChange={(quantity_tiers) => setFormData({ ...formData, quantity_tiers })} />
+        <CrossSellPicker selected={formData.cross_sell_ids} excludeId={product?.id}
+          onChange={(cross_sell_ids) => setFormData({ ...formData, cross_sell_ids })} />
         <div className="space-y-1.5">
           <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
           <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}

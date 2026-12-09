@@ -1,4 +1,5 @@
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
+import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -280,7 +281,7 @@ const CheckoutModal = () => {
     // Store order data in sessionStorage for the success page
     const successData = {
       orderNumber, orderId: saved.orderId, customerName: data.name, customerPhone: data.phone, customerAddress: data.address,
-      items: items.map((item) => ({ productName: item.productName, size: item.size, quantity: item.quantity, price: item.price })),
+      items: items.map((item) => ({ productId: item.productId, productName: item.productName, size: item.size, quantity: item.quantity, price: unitPrice(item.price, item.tiers, item.quantity) })),
       subtotal:saved.subtotal, shippingCost:saved.shippingCost, total:saved.total, shippingZone: resolveShippingZone(shippingZone),
     };
     cacheCheckoutSuccess(orderNumber, successData);

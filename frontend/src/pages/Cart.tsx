@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ShoppingCart, Trash2, Plus, Minus, ShoppingBag, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { lineTotal } from '@/lib/quantityTiers';
 import { useCart } from '@/contexts/CartContext';
 import Layout from '@/components/layout/Layout';
 import SEOHead from '@/components/common/SEOHead';
@@ -87,7 +88,7 @@ const Cart = () => {
                           <Plus className="h-3 w-3" />
                         </Button>
                       </div>
-                      <span className="font-bold text-primary">৳{item.price * item.quantity}</span>
+                      <span className="font-bold text-primary">৳{lineTotal(item)}</span>
                     </div>
                   </div>
 

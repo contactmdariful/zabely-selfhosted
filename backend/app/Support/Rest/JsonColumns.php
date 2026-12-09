@@ -19,7 +19,7 @@ final class JsonColumns
         'order_events' => ['details'],
         'orders' => ['recovery_metadata'],
         'payments' => ['gateway_response'],
-        'products' => ['faqs', 'highlights'],
+        'products' => ['faqs', 'highlights', 'quantity_tiers', 'cross_sell_ids'],
         'site_settings' => ['value'],
         'sms_logs' => ['response', 'provider_response'],
         'theme_settings' => ['config'],
