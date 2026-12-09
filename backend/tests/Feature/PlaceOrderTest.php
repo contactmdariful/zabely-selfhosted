@@ -249,7 +249,7 @@ class PlaceOrderTest extends TestCase
         $this->assertSame('6598.00', $item->total);
 
         // One rack: normal price; a "tier" above the normal price is ignored.
-        $j = $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1]]]))->assertOk()->json();
+        $j = $this->place($this->body(['phone' => '01722-442366', 'device_id' => 'dev-2', 'items' => [['product_id' => $this->rack, 'quantity' => 1]]]))->assertOk()->json();
         $this->assertSame(3499, $j['subtotal']);
         $this->assertSame(3199 * 3, \App\Support\Orders\QuantityPricing::unitPaisa(349900, '[{"qty":2,"price":3299},{"qty":3,"price":3199},{"qty":4,"price":3600}]', 4) / 100 * 3);
     }
@@ -292,7 +292,7 @@ class PlaceOrderTest extends TestCase
         $this->assertSame(1, (int) DB::table('coupons')->value('used_count'));
 
         // Used up: the order still goes through, without a discount.
-        $j = $this->place($this->body(['coupon_code' => 'EID10']))->assertOk()->json();
+        $j = $this->place($this->body(['coupon_code' => 'EID10', 'phone' => '01722-442367', 'device_id' => 'dev-3']))->assertOk()->json();
         $this->assertSame(0, $j['discount']);
         $this->assertNull(DB::table('orders')->where('id', $j['orderId'])->value('discount_amount'));
         $this->assertFalse($this->postJson('/rest/v1/rpc/public_coupon_quote', ['_code' => 'EID10', '_subtotal' => 3499], ['apikey' => 'pk'])->json('valid'));
