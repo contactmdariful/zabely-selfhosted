@@ -84,7 +84,7 @@ export function ShortDescription({ text }: { text: string }) {
   };
   return (
     <div className="font-bangla">
-      <p ref={ref} className={cn('whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground md:text-base', !open && 'line-clamp-3')}>
+      <p ref={ref} className={cn('whitespace-pre-line text-[15px] font-medium leading-relaxed text-foreground md:text-base', !open && 'line-clamp-3')}>
         {text}
       </p>
       {(long || open) && (
