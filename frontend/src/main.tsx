@@ -1,7 +1,7 @@
 import { mountApplication } from "./lib/mountApplication";
 import App, { preloadRouteForPath } from "./App.tsx";
 import "./index.css";
-import { applyBangladeshTimeForDisplay } from "./lib/bdDate";
+import { applyBangladeshTimeForDisplay } from "./lib/bdDisplayTime";
 import { prepareSnapshotHandoff } from "./lib/snapshotHandoff";
 
 applyBangladeshTimeForDisplay();

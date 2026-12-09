@@ -6,7 +6,12 @@ import { useSiteInfo } from '@/hooks/useSettings';
 import { useFooterSettings, useFooterLinks, useNewsletterSubscribe } from '@/hooks/useFooterSettings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { toast } from 'sonner';
+// sonner loads only when a message is shown (keeps it off every page's first load).
+const toast = {
+  error: (m: string) => void import('sonner').then(({ toast: t }) => t.error(m)),
+  success: (m: string) => void import('sonner').then(({ toast: t }) => t.success(m)),
+  info: (m: string) => void import('sonner').then(({ toast: t }) => t.info(m)),
+};
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 
 const FALLBACK_LINKS: Record<string, { title: string; url: string }[]> = {
