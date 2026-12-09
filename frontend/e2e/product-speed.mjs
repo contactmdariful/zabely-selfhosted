@@ -30,13 +30,15 @@ await step('HTML carries product, photo preload and snapshot', async () => {
   console.log('  html KB:', Math.round(html.length / 1024));
 });
 
-await step('JavaScript off: the first screen is there', async () => {
-  const ctx = await browser.newContext({ ...phone, javaScriptEnabled: false });
+await step('Before the app code arrives: the first screen is there', async () => {
+  // Real phones have JavaScript on; what matters is the time before the app's files arrive.
+  const ctx = await browser.newContext(phone);
+  await ctx.route((u) => /\/assets\/.*\.js$/.test(new URL(u).pathname), (r) => r.abort());
   const tab = await ctx.newPage();
   await tab.goto(URL_, { waitUntil: 'load' });
   await tab.screenshot({ path: `${OUT}/no-js-first-screen.png` });
   const price = await tab.locator('[data-order-source="price_box"]').innerText();
-  console.log('  price without JS:', price.replace(/\n/g, ' '));
+  console.log('  price before app code:', price.replace(/\n/g, ' '));
   const layout = await tab.evaluate(() => {
     const out = [];
     const walk = (el, depth) => { for (const c of el.children) { const r = c.getBoundingClientRect(); if (r.height > 30 && r.top < 1200) { out.push(`${'  '.repeat(depth)}${c.tagName.toLowerCase()}.${String(c.className).slice(0, 50)} top=${Math.round(r.top)} h=${Math.round(r.height)}`); if (depth < 4) walk(c, depth + 1); } } };
