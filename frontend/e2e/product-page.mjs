@@ -172,6 +172,30 @@ async function closeCheckout(tab) {
     const floating = await tab.evaluate(() => [...document.querySelectorAll('[data-floating]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.getAttribute('aria-label')));
     if (floating.length) throw new Error('floating button covers the first screen: ' + floating.join(', '));
   });
+  await step(tab, 'phone: order bar fits on every phone width', async () => {
+    for (const width of [320, 360, 375, 390, 412, 430]) {
+      await tab.setViewportSize({ width, height: 800 });
+      await tab.waitForTimeout(300);
+      const bad = await tab.evaluate(() => {
+        const bar = document.querySelector('[data-product-sticky-bar]');
+        const btn = bar.querySelector('[data-order-source="sticky_bar"]').getBoundingClientRect();
+        const b = bar.getBoundingClientRect();
+        const out = [];
+        for (const el of bar.querySelectorAll('span, img')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || el.closest('button')) continue;
+          if (r.right > btn.left - 2) out.push(`${el.textContent.trim() || el.tagName} runs under the button`);
+          if (r.left < b.left - 1) out.push(`${el.textContent.trim() || el.tagName} cut on the left`);
+        }
+        const label = bar.querySelector('[data-order-source="sticky_bar"]');
+        if (label.scrollWidth > label.clientWidth + 1 || btn.right > b.right + 1) out.push('button text cut');
+        return out;
+      });
+      if (bad.length) throw new Error(`${width}px: ${bad.join(', ')}`);
+      if (width === 360) await tab.screenshot({ path: `${OUT}/phone-360-bar.png` });
+    }
+    await tab.setViewportSize(PHONE);
+  });
   await step(tab, 'phone: price and savings in English digits', async () => {
     const t = await tab.locator('[data-order-source="price_box"]').innerText();
     console.log('  price box:', t.replace(/\n/g, ' '));

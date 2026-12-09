@@ -56,13 +56,14 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef
       <div className="mx-auto flex max-w-4xl items-center gap-3 px-3 py-2 lg:rounded-2xl lg:border lg:border-border lg:bg-background lg:px-4 lg:py-3 lg:shadow-[0_8px_32px_rgba(15,23,42,0.16)]">
         {imageUrl && (
           <img src={getOptimizedImageUrl(imageUrl, 120)} alt="" width={56} height={56} loading="lazy" decoding="async"
-            className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover lg:h-14 lg:w-14" />
+            className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover max-[359px]:hidden lg:h-14 lg:w-14" />
         )}
         <div className="min-w-0 flex-1 leading-tight">
           {name && <p className="hidden font-bangla text-[15px] font-semibold leading-snug text-foreground lg:block"><span className="line-clamp-2">{name}</span></p>}
-          <div className="flex items-baseline gap-1.5 whitespace-nowrap lg:hidden">
-            <span className="text-xl font-bold text-primary">{bnTaka(price)}</span>
-            {hasDiscount && <span className="text-[13px] text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
+          {/* Phones: price on top, the regular price under it — never side by side, so nothing runs under the button. */}
+          <div className="flex flex-col lg:hidden">
+            <span className="whitespace-nowrap text-xl font-bold leading-none text-primary">{bnTaka(price)}</span>
+            {hasDiscount && <span className="mt-1 whitespace-nowrap text-[13px] font-medium leading-none text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
           </div>
         </div>
         <div className="hidden shrink-0 items-baseline gap-2 whitespace-nowrap lg:flex">
@@ -70,7 +71,7 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef
           {hasDiscount && <span className="text-sm text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
         </div>
         <Button
-          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-[17px] font-bold shadow-md shadow-primary/25 lg:px-10 lg:text-lg"
+          className="h-12 min-w-0 shrink rounded-lg px-4 font-bangla text-base font-bold shadow-md shadow-primary/25 min-[400px]:px-6 min-[400px]:text-[17px] lg:shrink-0 lg:px-10 lg:text-lg"
           onClick={() => { trackOrderButton('sticky_bar'); onBuyNow(); }}
           data-order-source="sticky_bar"
           disabled={disabled || isAdding}
