@@ -82,19 +82,3 @@ jobs:
               ' "$url #$i"
             done
           done
-
-  snapshot-check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Product snapshots against the live site (read-only, not uploaded)
-        working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund >/dev/null
-          npx vite build >/dev/null
-          npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null
-          SITE_ORIGIN=https://zabely.com SNAPSHOT_FROM_LIVE=1 SNAPSHOT_BUDGET_MS=90000 timeout 120 node scripts/snapshot-products.mjs || true
