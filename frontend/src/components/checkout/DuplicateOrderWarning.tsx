@@ -60,7 +60,7 @@ const DuplicateOrderWarning = ({ duplicateProducts }: Props) => {
                     </a>
                   </Button>
                   <Button type="button" variant="outline" size="sm" className="border-green-400 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/50 text-xs h-8" asChild>
-                    <a href={`https://wa.me/${waNumber}?text=${waMessage}`} target="_blank" rel="noopener noreferrer">
+                    <a href={`https://wa.me/${waNumber}?text=${waMessage}`} rel="noopener">
                       <MessageCircle className="h-3.5 w-3.5 mr-1.5" />
                       WhatsApp
                     </a>

@@ -16,6 +16,7 @@
  * roundtrip is the dominant bottleneck.
  */
 import type { QueryClient } from "@tanstack/react-query";
+import { toProductWithDetails } from "@/lib/productDetailQuery";
 
 interface HomepageBootstrapPayload {
   banners?: unknown[];
@@ -92,6 +93,8 @@ const PRODUCT_BOOTSTRAP_ELEMENT_ID = "__PRODUCT_BOOTSTRAP__";
 interface ProductBootstrapPayload {
   slug?: string;
   product?: { id?: string } | null;
+  /** Server-rendered page (Laravel): the raw REST row, current at request time. */
+  row?: Record<string, unknown> | null;
   variants?: unknown[] | null;
   colors?: unknown[] | null;
   ts?: number;
@@ -112,6 +115,7 @@ export function seedProductQueries(queryClient: QueryClient): void {
     return;
   }
   if (typeof payload.ts === "number" && Date.now() - payload.ts > BOOTSTRAP_MAX_AGE_MS) return;
+  if (payload.row && !payload.product) payload.product = toProductWithDetails(payload.row);
   if (!payload.slug || !payload.product) return;
 
   // Only seed when the snapshot matches the page actually being viewed.

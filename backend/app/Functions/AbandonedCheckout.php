@@ -78,10 +78,8 @@ final class AbandonedCheckout extends EdgeFunction
             if ($products->count() !== count($productIds)) {
                 return $this->json(['success' => false, 'code' => 'DRAFT_INVALID_PRODUCTS'], 400);
             }
-            $rates = json_decode((string) DB::table('site_settings')->where('key', 'shipping_rates')->value('value'), true);
-            $rate = is_array($rates) ? ($rates[$input['shipping_zone']] ?? null) : null;
-            $shippingCost = $products->every(fn ($p) => (bool) $p->free_shipping) ? 0
-                : self::number($rate ?? ($input['shipping_zone'] === 'inside_dhaka' ? 60 : 120));
+            $shippingCost = \App\Support\Orders\Shipping::allFree($productIds) ? 0
+                : self::number(\App\Support\Orders\Shipping::rate($input['shipping_zone']));
             $subtotal = array_reduce($input['cart_data'], fn ($sum, $i) => $sum + $i['price'] * $i['quantity'], 0);
             $total = $subtotal + $shippingCost;
             $values = ['customer_name' => $input['name'], 'customer_address' => $input['address'],

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { BadgeCheck, MessageSquarePlus, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useProductReviews, useReviewStats } from '@/hooks/useProductReviews';
 import { format } from '@/lib/bdDate';
 import StarRating from './StarRating';
+import { getOptimizedImageUrl } from '@/lib/imageUtils';
 import ReviewForm from './ReviewForm';
 
 interface ProductReviewsProps {
@@ -38,12 +38,11 @@ const ProductReviews = ({ productId }: ProductReviewsProps) => {
     </Dialog>
   );
 
-  if (reviewsLoading || statsLoading) {
-    return <div className="mt-8 md:mt-12"><Skeleton className="mb-4 h-8 w-48" /><Skeleton className="h-32 w-full" /></div>;
-  }
+  // No approved review yet: the section stays hidden (no empty box on the page).
+  if (reviewsLoading || statsLoading || total === 0) return null;
 
   return (
-    <section className="mt-8 font-bangla md:mt-12" id="reviews" aria-labelledby="reviews-title">
+    <section className="font-bangla" id="reviews" aria-labelledby="reviews-title">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id="reviews-title" className="text-xl font-bold md:text-2xl">ক্রেতাদের রিভিউ</h2>
         {writeButton}
@@ -100,7 +99,12 @@ const ProductReviews = ({ productId }: ProductReviewsProps) => {
                         <span className="text-xs text-muted-foreground">{format(new Date(review.created_at), 'dd MMM yyyy')}</span>
                       </div>
                       <StarRating rating={review.rating} size="sm" />
+                      {review.district && <p className="text-xs text-muted-foreground">{review.district}</p>}
                       {review.review_text && <p className="mt-2 text-sm leading-relaxed text-foreground/80">{review.review_text}</p>}
+                      {review.image_url && (
+                        <img src={getOptimizedImageUrl(review.image_url, 320)} alt={`${review.customer_name}-এর পাঠানো ছবি`} loading="lazy" decoding="async"
+                          width={160} height={160} className="mt-2 h-32 w-32 rounded-lg border object-cover" />
+                      )}
                     </div>
                   </div>
                 </CardContent>

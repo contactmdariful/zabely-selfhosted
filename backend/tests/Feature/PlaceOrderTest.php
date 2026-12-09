@@ -75,8 +75,8 @@ class PlaceOrderTest extends TestCase
         $this->assertFalse($j['idempotent']);
         $this->assertSame('8801722442364', $j['formattedPhone']);
         $this->assertSame(7248.5, $j['subtotal']);          // 2 × 3499 + 250.50
-        $this->assertSame(60, $j['shippingCost']);           // default inside Dhaka
-        $this->assertSame(7308.5, $j['total']);
+        $this->assertSame(80, $j['shippingCost']);           // default inside Dhaka
+        $this->assertSame(7328.5, $j['total']);
         $this->assertFalse($j['metaServerOrderPlaced']);
         $this->assertMatchesRegularExpression('/^\d{2,}$/', $j['orderNumber']);
 
@@ -87,7 +87,7 @@ class PlaceOrderTest extends TestCase
         $this->assertSame('not_required', $order->advance_payment_status);
         $this->assertSame('203.0.113.9', $order->ip_address);
         $this->assertSame('organic', $order->fb_source);
-        $this->assertSame('7308.50', $order->total);
+        $this->assertSame('7328.50', $order->total);
 
         $this->assertSame(3, (int) DB::table('product_variants')->where('id', $this->rackVariant)->value('stock'));
         $items = DB::table('order_items')->where('order_id', $j['orderId'])->orderBy('product_name', 'desc')->get();
@@ -198,6 +198,11 @@ class PlaceOrderTest extends TestCase
         $this->assertSame(0, $j['shippingCost']);
         DB::table('products')->where('id', $this->mug)->update(['free_shipping' => 0]);
         $this->assertSame(70, $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1], ['product_id' => $this->mug, 'quantity' => 1]]]))->json('shippingCost'));
+
+        // Free delivery switched off in settings: every product pays the zone rate.
+        DB::table('products')->update(['free_shipping' => 1]);
+        DB::table('site_settings')->where('key', 'shipping_rates')->update(['value' => json_encode(['inside_dhaka' => 70, 'outside_dhaka' => 130, 'free_delivery_enabled' => false])]);
+        $this->assertSame(70, $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1]]]))->json('shippingCost'));
     }
 
     public function test_advance_payment_is_capped_and_flags_the_order(): void
@@ -206,7 +211,7 @@ class PlaceOrderTest extends TestCase
         $o = DB::table('orders')->where('id', $j['orderId'])->first();
         $this->assertSame(1, (int) $o->is_flagged);
         $this->assertSame('pending', $o->advance_payment_status);
-        $this->assertSame('7058.00', $o->advance_payment_amount); // capped at the total (6998 + 60)
+        $this->assertSame('7078.00', $o->advance_payment_amount); // capped at the total (6998 + 80)
     }
 
     public function test_colour_picks_the_matching_variant_case_insensitively(): void

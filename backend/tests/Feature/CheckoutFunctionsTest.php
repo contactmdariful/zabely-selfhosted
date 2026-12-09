@@ -70,14 +70,14 @@ class CheckoutFunctionsTest extends TestCase
         $this->fn('abandoned-checkout', $body)->assertOk()->assertExactJson(['success' => true, 'saved' => true, 'draft_id' => $body['draft_id']]);
 
         $draft = DB::table('abandoned_checkouts')->where('id', $body['draft_id'])->first();
-        $this->assertSame(['8801712345678', 'Rahim', 'pending', '1000.00', '1120.00', '50.00', 'new_customer'],
+        $this->assertSame(['8801712345678', 'Rahim', 'pending', '1000.00', '1130.00', '50.00', 'new_customer'],
             [$draft->customer_phone, $draft->customer_name, $draft->status, $draft->subtotal, $draft->total, $draft->rating, $draft->rating_source]);
         // Unknown keys dropped like zod. (JSON columns keep keys sorted, as Postgres jsonb did: compare by key.)
         $this->assertEquals([['productId' => $this->rack, 'productName' => 'Rack', 'price' => 500, 'quantity' => 2, 'size' => 'L', 'color' => null]],
             json_decode($draft->cart_items, true));
 
         $order = DB::table('orders')->where('id', $draft->converted_order_id)->first();
-        $this->assertSame(['abandoned', '8801712345678', 'outside_dhaka', '120.00', '1120.00', 50, 'dev-1'],
+        $this->assertSame(['abandoned', '8801712345678', 'outside_dhaka', '130.00', '1130.00', 50, 'dev-1'],
             [$order->status, $order->customer_phone, $order->shipping_zone, $order->shipping_cost, $order->total, (int) $order->risk_score, $order->device_id]);
         $this->assertNotEmpty($order->order_number);
         $this->assertSame(['source' => 'abandoned_checkout', 'rating' => 50, 'rating_source' => 'new_customer'],
@@ -92,7 +92,7 @@ class CheckoutFunctionsTest extends TestCase
         $this->travel(2)->minutes();
         $this->fn('abandoned-checkout', $this->capture(['draft_id' => $body['draft_id'], 'name' => 'Rahim Uddin', 'shipping_zone' => 'inside_dhaka']))->assertOk();
         $this->assertSame(1, DB::table('orders')->count());
-        $this->assertSame(['Rahim Uddin', '60.00'], [DB::table('orders')->value('customer_name'), DB::table('orders')->value('shipping_cost')]);
+        $this->assertSame(['Rahim Uddin', '80.00'], [DB::table('orders')->value('customer_name'), DB::table('orders')->value('shipping_cost')]);
         $this->assertSame('Rahim Uddin', DB::table('abandoned_checkouts')->value('customer_name'));
         // Identical values again still count as saved (matched rows, not MySQL "changed rows").
         $this->fn('abandoned-checkout', $this->capture(['draft_id' => $body['draft_id'], 'name' => 'Rahim Uddin', 'shipping_zone' => 'inside_dhaka']))

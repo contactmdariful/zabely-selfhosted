@@ -276,7 +276,7 @@ final class Functions
             }
             WriteHooks::afterWrite('product_variants');
 
-            $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
+            $allFree = \App\Support\Orders\Shipping::freeDeliveryEnabled() && DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
                 ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
             $ship = $allFree ? '0' : (string) $o->shipping_cost;
             $total = bcsub(bcadd($subtotal, $ship, 2), (string) ($o->discount_amount ?? '0'), 2);
@@ -335,7 +335,7 @@ final class Functions
                 }
                 $cart[$idx]['quantity'] = $qty;
                 $sub = '0';
-                $allFree = true;
+                $allFree = \App\Support\Orders\Shipping::freeDeliveryEnabled();
                 foreach ($cart as $e) {
                     $sub = bcadd($sub, bcmul((string) ($e['price'] ?? 0), (string) (int) ($e['quantity'] ?? 0), 2), 2);
                     $pid = $e['productId'] ?? $e['product_id'] ?? null;
@@ -391,7 +391,7 @@ final class Functions
     {
         $old = (array) $o;
         $sub = (string) DB::table('order_items')->where('order_id', $o->id)->sum('total');
-        $allFree = DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
+        $allFree = \App\Support\Orders\Shipping::freeDeliveryEnabled() && DB::table('order_items as oi')->leftJoin('products as p', 'p.id', '=', 'oi.product_id')
             ->where('oi.order_id', $o->id)->where(fn ($q) => $q->whereNull('p.free_shipping')->orWhere('p.free_shipping', 0))->doesntExist();
         $ship = $allFree ? '0' : (string) $o->shipping_cost;
         $total = max(0.0, (float) bcsub(bcadd($sub, $ship, 2), (string) ($o->discount_amount ?? '0'), 2));

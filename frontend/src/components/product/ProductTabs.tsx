@@ -3,7 +3,32 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { productDescription } from '@/lib/richDescription';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+/** Shows about five lines; the rest opens with "আরও পড়ুন" (only when there is more). */
+function ReadMore({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(true);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) setLong(el.scrollHeight > el.clientHeight + 8);
+  }, [children]);
+  return (
+    <div>
+      <div ref={ref} className={open ? 'text-muted-foreground' : 'relative max-h-[9.5rem] overflow-hidden text-muted-foreground'}>
+        {children}
+        {!open && long && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background to-transparent" aria-hidden />}
+      </div>
+      {long && (
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+          className="mt-2 min-h-11 rounded-lg border px-4 font-bangla text-sm font-semibold text-primary touch-manipulation">
+          {open ? 'কম দেখুন' : 'আরও পড়ুন'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface ProductTabsProps {
   description?: string | null;
@@ -53,12 +78,12 @@ const ProductTabs = ({ description, descriptionHtml, sku, specifications = [] }:
       value: 'description',
       label: t('product.description'),
       content: descriptionView.kind === 'html' ? (
-        <div
+        <ReadMore><div
           className="rd-prose max-w-none rich-description"
           dangerouslySetInnerHTML={{ __html: descriptionView.html }}
-        />
+        /></ReadMore>
       ) : descriptionView.kind === 'text' ? (
-        <div className="rich-description whitespace-pre-line">{descriptionView.text}</div>
+        <ReadMore><div className="rich-description whitespace-pre-line">{descriptionView.text}</div></ReadMore>
       ) : (
         <p className="text-sm text-muted-foreground">No description available</p>
       ),
@@ -72,12 +97,12 @@ const ProductTabs = ({ description, descriptionHtml, sku, specifications = [] }:
     },
   ].filter(item => item.show);
 
-  // Only the description: no tab or fold to click through, just the content.
+  // Only the description: the first few lines, then "আরও পড়ুন".
   if (items.length === 1) {
     return (
       <section aria-labelledby="product-description-title">
         <h2 id="product-description-title" className="mb-3 border-b pb-2 font-bangla text-xl font-bold text-foreground md:text-2xl">পণ্যের বিবরণ</h2>
-        <div className="text-muted-foreground">{items[0].content}</div>
+        {items[0].content}
       </section>
     );
   }

@@ -185,22 +185,9 @@ final class PlaceStorefrontOrder
             $subtotal += self::paisa($product->price) * $qty;
         }
 
-        $rates = self::setting('shipping_rates', null);
-        if ($rates === null) {
-            $shipping = $v['zone'] === 'inside_dhaka' ? 6000 : 12000;
-        } else {
-            $rate = $v['zone'] === 'inside_dhaka' ? ($rates['inside_dhaka'] ?? null) : ($rates['outside_dhaka'] ?? null);
-            $shipping = $rate === null || $rate === '' ? ($v['zone'] === 'inside_dhaka' ? 6000 : 12000) : self::paisa($rate);
-        }
-        // Free delivery: only when EVERY product in the cart is marked free shipping.
-        $allFree = true;
-        foreach ($v['items'] as $item) {
-            $free = DB::table('products')->where('id', self::uuidOrNull($item['product_id'] ?? null))->value('free_shipping');
-            if (! $free) {
-                $allFree = false;
-                break;
-            }
-        }
+        $shipping = self::paisa(Shipping::rate($v['zone']));
+        // Free delivery: only while it is switched on and EVERY product in the cart is marked free shipping.
+        $allFree = Shipping::allFree(array_map(fn ($item) => self::uuidOrNull($item['product_id'] ?? null), $v['items']));
         if ($allFree) {
             $shipping = 0;
         }

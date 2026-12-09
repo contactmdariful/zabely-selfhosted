@@ -24,7 +24,8 @@ export const PURCHASE_INFO_DEFAULTS: PurchaseInfo = {
   check_before_pay: true,
   delivery_days_dhaka: '১–২ দিন',
   delivery_days_outside: '২–৩ দিন',
-  return_policy: 'ভাঙা, ত্রুটিপূর্ণ বা ভুল পণ্য পেলে ডেলিভারির সময়ই ফেরত দিতে পারবেন। ব্যবহারের ১ মাসের মধ্যে জোড়া বা ঝালাই ছুটে গেলে বদলে দেওয়া হবে।',
+  // No promise of a number of days anywhere: the buyer checks the product at delivery.
+  return_policy: 'ডেলিভারির সময় পণ্য দেখে নিন। ভাঙা, ত্রুটিপূর্ণ বা ভুল পণ্য হলে তখনই ডেলিভারিম্যানের কাছে ফেরত দিন।',
 };
 
 export const useClarityConfig = () =>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AdminLayout from '@/components/admin/AdminLayout';
+import AddReviewDialog from '@/components/admin/reviews/AddReviewDialog';
 import { useAdminReviews, useApproveReview, useDeleteReview, useReviewsStats } from '@/hooks/useAdminReviews';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -90,11 +91,14 @@ const Reviews = () => {
     <AdminLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <h1 className="text-2xl font-bold">Reviews Management</h1>
-          <p className="text-muted-foreground">
-            Approve, reject, or delete customer reviews
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">Reviews Management</h1>
+            <p className="text-muted-foreground">
+              Approve, reject, or delete customer reviews
+            </p>
+          </div>
+          <AddReviewDialog />
         </div>
 
         {/* Stats Cards */}

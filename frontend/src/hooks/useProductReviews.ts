@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 /** Public review fields. Reviewer phone numbers are never readable by visitors. */
 export const PUBLIC_REVIEW_COLUMNS =
-  'id, product_id, customer_name, rating, review_text, is_approved, is_verified, created_at, updated_at';
+  'id, product_id, customer_name, rating, review_text, is_approved, is_verified, district, image_url, created_at, updated_at';
 
 export interface ProductReview {
   id: string;
@@ -15,6 +15,8 @@ export interface ProductReview {
   is_approved: boolean;
   /** Phone given with the review has a delivered order of this product. */
   is_verified?: boolean;
+  district?: string | null;
+  image_url?: string | null;
   created_at: string;
   updated_at: string;
 }

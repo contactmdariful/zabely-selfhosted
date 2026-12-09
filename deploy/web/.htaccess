@@ -31,6 +31,9 @@ Options -MultiViews -Indexes +SymLinksIfOwnerMatch
     RewriteCond %{REQUEST_FILENAME} -f
     RewriteRule ^storage/v1/object/public/ - [L]
 
+    # Product pages → Laravel (adds the product, its photo preload and link-preview tags to the app shell)
+    RewriteRule ^product/[^/]+/?$ index.php [L]
+
     # API → Laravel
     RewriteRule ^(auth|rest|functions|storage)/v1(/|$) index.php [L]
     RewriteRule ^(sitemap\.xml|up|cdn-cgi/trace)$ index.php [L]

@@ -11,6 +11,8 @@ export const BD_PHONE_REGEX = /^(?:\+?880|0)?1[3-9]\d{8}$/;
 export const normalizeCheckoutPhone = (raw: string | null | undefined): string => {
   const ascii = String(raw ?? '').replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d))).trim();
   const digits = ascii.replace(/\D/g, '');
+  // +880 / 880 / 88 before the local number: keep the 11-digit 01XXXXXXXXX form.
+  if (/^8801[3-9]\d{8}$/.test(digits)) return digits.slice(2);
   return ascii.startsWith('+') ? `+${digits}` : digits;
 };
 
@@ -20,12 +22,12 @@ export const isValidCheckoutPhone = (raw: string | null | undefined): boolean =>
 export const CHECKOUT_MIN_ADDRESS = 10;
 
 export const checkoutSchema = z.object({
-  name: z.string().trim().min(2, 'Enter your name'),
-  phone: z.string().refine(isValidCheckoutPhone, 'Enter a valid mobile number (e.g. 017XXXXXXXX)'),
+  name: z.string().trim().min(2, 'আপনার নাম লিখুন'),
+  phone: z.string().refine(isValidCheckoutPhone, 'সঠিক মোবাইল নম্বর দিন (১১ ডিজিট, যেমন ০১৭XXXXXXXX)'),
   address: z
     .string()
     .trim()
-    .min(CHECKOUT_MIN_ADDRESS, 'Enter your full address — area, police station and district'),
+    .min(CHECKOUT_MIN_ADDRESS, 'পূর্ণ ঠিকানা লিখুন — এলাকা, থানা ও জেলা'),
   notes: z.string().optional(),
 });
 
@@ -43,10 +45,10 @@ export const resolveShippingZone = <T extends string>(selected: T | null | undef
 export type CheckoutField = 'name' | 'phone' | 'address' | 'shipping_zone';
 const FIELD_ORDER: CheckoutField[] = ['name', 'phone', 'address', 'shipping_zone'];
 const FIELD_LABELS: Record<CheckoutField, string> = {
-  name: 'name',
-  phone: 'mobile number',
-  address: 'address',
-  shipping_zone: 'delivery area',
+  name: 'নাম',
+  phone: 'মোবাইল নম্বর',
+  address: 'ঠিকানা',
+  shipping_zone: 'ডেলিভারি এলাকা',
 };
 
 /** Invalid fields in on-screen order, so the first one can be focused. */
@@ -59,7 +61,7 @@ export const orderedInvalidFields = (
   );
 
 export const describeInvalidFields = (fields: CheckoutField[]): string =>
-  `Order not submitted — check your ${fields.map((f) => FIELD_LABELS[f]).join(', ')} and press Confirm Order again`;
+  `অর্ডার জমা হয়নি — ${fields.map((f) => FIELD_LABELS[f]).join(', ')} ঠিক করে আবার "অর্ডার কনফার্ম করুন" চাপুন`;
 
 export type CheckoutFailureKind = 'network' | 'out_of_stock' | 'invalid' | 'server';
 
@@ -76,16 +78,16 @@ export const classifyCheckoutError = (error: unknown): CheckoutFailureKind => {
 
 export const checkoutErrorMessage = (error: unknown): string => {
   if ((error as { uncertain?: boolean } | null)?.uncertain) {
-    return 'We could not verify whether your order was saved. Keep this cart and press Confirm Order again to check the same request. Do not start a new order.';
+    return 'অর্ডারটি সেভ হয়েছে কিনা নিশ্চিত হওয়া যায়নি। নতুন অর্ডার না করে আবার "অর্ডার কনফার্ম করুন" চাপুন — একই অর্ডার দুবার হবে না।';
   }
   switch (classifyCheckoutError(error)) {
     case 'out_of_stock':
-      return 'This item is out of stock. Reduce the quantity or contact us.';
+      return 'পণ্যটি এই মুহূর্তে স্টকে নেই। পরিমাণ কমিয়ে আবার চেষ্টা করুন অথবা আমাদের কল করুন।';
     case 'invalid':
-      return 'Order not submitted — check your name, mobile number and full address, then try again.';
+      return 'অর্ডার জমা হয়নি — নাম, মোবাইল নম্বর আর পূর্ণ ঠিকানা দেখে আবার চেষ্টা করুন।';
     case 'network':
-      return 'Order confirmation is unverified. Keep this cart and press Confirm Order again to check the same request.';
+      return 'ইন্টারনেট সংযোগে সমস্যা হয়েছে। আপনার লেখা তথ্য রাখা আছে — আবার "অর্ডার কনফার্ম করুন" চাপুন, একই অর্ডার দুবার হবে না।';
     default:
-      return 'The order could not be confirmed. Please try again or contact us.';
+      return 'অর্ডারটি নিশ্চিত করা যায়নি। আবার চেষ্টা করুন অথবা আমাদের কল করুন।';
   }
 };

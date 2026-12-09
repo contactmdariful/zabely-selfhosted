@@ -17,7 +17,8 @@ describe('checkout phone', () => {
 
   it('accepts spaces, dashes and +880', () => {
     expect(isValidCheckoutPhone('017-1234 5678')).toBe(true);
-    expect(normalizeCheckoutPhone('+880 1712-345678')).toBe('+8801712345678');
+    expect(normalizeCheckoutPhone('+880 1712-345678')).toBe('01712345678');
+    expect(normalizeCheckoutPhone('৮৮০১৭১২৩৪৫৬৭৮')).toBe('01712345678');
     expect(isValidCheckoutPhone('+880 1712-345678')).toBe(true);
   });
 

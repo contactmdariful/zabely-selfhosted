@@ -16,19 +16,13 @@ const ShareButtons = ({ productName, productUrl }: ShareButtonsProps) => {
   const encodedUrl = encodeURIComponent(productUrl);
   
   const handleFacebookShare = () => {
-    window.open(
-      `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
-      '_blank',
-      'width=600,height=400'
-    );
+    // Same window: in-app browsers (Facebook) block pop-ups and new tabs.
+    window.location.assign(`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`);
   };
   
   const handleWhatsAppShare = () => {
     const message = `Check out this product: ${productName} - ${productUrl}`;
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(message)}`,
-      '_blank'
-    );
+    window.location.assign(`https://wa.me/?text=${encodeURIComponent(message)}`);
   };
   
   const handleCopyLink = async () => {

@@ -67,6 +67,7 @@ export interface Product {
   warranty_text?: string | null;
   warranty_terms?: string | null;
   faqs?: { q: string; a: string }[] | null;
+  highlights?: string[] | null;
 }
 
 export interface ProductImage {
@@ -210,6 +211,8 @@ export interface SiteSettings {
 export interface ShippingRates {
   inside_dhaka: number;
   outside_dhaka: number;
+  /** Master switch for free delivery (default on). Off: every order pays the zone rate. */
+  free_delivery_enabled?: boolean;
 }
 
 export interface SiteInfo {

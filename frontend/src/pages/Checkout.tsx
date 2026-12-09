@@ -248,7 +248,7 @@ const Checkout = () => {
   // Calculate costs
   const freeShipping = useCartFreeShipping(items.map((i) => i.productId));
   const shippingCost = freeShipping ? 0 : shippingZone
-    ? (shippingRates?.[shippingZone] || (shippingZone === 'inside_dhaka' ? 60 : 120))
+    ? (shippingRates?.[shippingZone] ?? (shippingZone === 'inside_dhaka' ? 80 : 130))
     : 0;
   const subtotal = getCartTotal();
   const total = subtotal + shippingCost;
@@ -714,7 +714,7 @@ const Checkout = () => {
                           <div className="text-sm text-muted-foreground">১-২ দিনে ডেলিভারি</div>
                         </Label>
                       </div>
-                      <div className="font-semibold">{freeShipping ? 'ফ্রি' : `${t('common.taka')}${shippingRates?.inside_dhaka || 60}`}</div>
+                      <div className="font-semibold">{freeShipping ? 'ফ্রি' : `${t('common.taka')}${shippingRates?.inside_dhaka ?? 80}`}</div>
                     </div>
 
                     <div className={`flex items-center justify-between p-4 rounded-lg border-2 cursor-pointer transition-colors ${shippingZone === 'outside_dhaka' ? 'border-primary bg-primary/5' : shippingZoneError ? 'border-destructive' : 'border-muted'}`}>
@@ -725,7 +725,7 @@ const Checkout = () => {
                           <div className="text-sm text-muted-foreground">২-৩ দিনে ডেলিভারি</div>
                         </Label>
                       </div>
-                      <div className="font-semibold">{freeShipping ? 'ফ্রি' : `${t('common.taka')}${shippingRates?.outside_dhaka || 120}`}</div>
+                      <div className="font-semibold">{freeShipping ? 'ফ্রি' : `${t('common.taka')}${shippingRates?.outside_dhaka ?? 130}`}</div>
                     </div>
                   </RadioGroup>
                   {freeShipping && (

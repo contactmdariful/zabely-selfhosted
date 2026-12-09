@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { useShippingRates } from '@/hooks/useSettings';
 
 /** Pure rule shared by UI: delivery is free only when EVERY cart product is free-shipping. */
 export const isCartFreeShipping = (productIds: string[], freeIds: Set<string>) =>
@@ -21,5 +22,6 @@ export const useCartFreeShipping = (productIds: string[]) => {
       return new Set((data || []).filter((p: any) => p.free_shipping).map((p: any) => p.id as string));
     },
   });
-  return isCartFreeShipping(ids, data ?? new Set());
+  const { data: rates } = useShippingRates();
+  return (rates?.free_delivery_enabled ?? true) && isCartFreeShipping(ids, data ?? new Set());
 };

@@ -99,6 +99,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    // .vite/manifest.json: Laravel's product page names the product page's code files from it.
+    manifest: true,
     // Target modern browsers for smaller bundles
     target: "esnext",
     // Enable CSS code splitting
