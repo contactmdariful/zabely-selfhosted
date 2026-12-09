@@ -306,7 +306,7 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
 
         {/* Mobile dots */}
         {totalItems > 1 && !overrideImage && (
-          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex md:hidden">
+          <div className="hidden">
             {Array.from({ length: totalItems }).map((_, i) => (
               <Button
                 variant="ghost"
@@ -326,7 +326,7 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
       
       {/* Thumbnails: vertical on desktop, horizontal on mobile */}
       {totalItems > 1 && (
-        <div className="hidden gap-2 overflow-x-auto pb-1 scrollbar-thin md:flex md:flex-col md:overflow-x-hidden md:overflow-y-auto md:max-h-[500px] md:w-[72px] md:flex-shrink-0 md:pb-0">
+        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin md:flex-col md:overflow-x-hidden md:overflow-y-auto md:max-h-[500px] md:w-[72px] md:flex-shrink-0 md:pb-0">
           {thumbnails}
         </div>
       )}

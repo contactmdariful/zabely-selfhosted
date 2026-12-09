@@ -15,9 +15,10 @@ import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
 import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
-import { OfferBlock, QuantityOffer, ShortDescription, splitProductName } from '@/components/product/PurchasePanel';
+import { OfferBlock, QuantityOffer, ShortDescription } from '@/components/product/PurchasePanel';
 import { useFreeDelivery } from '@/hooks/useSettings';
 import CrossSellSection from '@/components/product/CrossSellSection';
+import ProductInfoAccordion from '@/components/product/ProductInfoAccordion';
 import { trackOrderButton } from '@/lib/clarityEvents';
 import SEOHead from '@/components/common/SEOHead';
 import BreadcrumbSchema, { BreadcrumbItem } from '@/components/common/BreadcrumbSchema';
@@ -40,7 +41,6 @@ import {
 } from '@/components/ui/alert-dialog';
 
 const RelatedProducts = lazyWithRetry(() => import('@/components/product/RelatedProducts'));
-const ProductReviews = lazyWithRetry(() => import('@/components/product/ProductReviews'));
 
 const ProductDetail = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -56,11 +56,12 @@ const ProductDetail = () => {
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const mainOrderRef = useRef<HTMLDivElement>(null);
+  const [infoOpen, setInfoOpen] = useState('');
+  const specifications = useMemo(() => [...(product?.specifications ?? [])].sort((a, b) => a.sort_order - b.sort_order), [product?.specifications]);
   const [isAdding, setIsAdding] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{ existingQty: number; mode: 'cart' | 'buy' } | null>(null);
 
   const name = product?.name_en || '';
-  const titleParts = splitProductName(name);
   const productImages = product?.images || [];
   const productCategories = product?.categories || [];
   const categoryIds = productCategories.map(c => c.id);
@@ -260,7 +261,7 @@ const ProductDetail = () => {
   } : undefined;
 
   return (
-    <Layout hideMobileNav>
+    <Layout>
       {product && (
         <>
           <SEOHead
@@ -283,7 +284,7 @@ const ProductDetail = () => {
         </div>
       </div>
 
-      <div className="container mx-auto px-3 pt-2 pb-24 md:px-4 md:py-10">
+      <div className="container mx-auto px-3 pt-2 pb-28 md:px-4 md:pt-10 lg:pb-28">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-14">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <ProductGallery
@@ -299,13 +300,12 @@ const ProductDetail = () => {
           </div>
 
           <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:space-y-6">
-            {/* One name: Bangla title, the English part as a small subtitle (desktop) */}
+            {/* The product name exactly as written in Admin → Products. */}
             <div>
-              <h1 className="font-bangla text-[19px] font-semibold leading-snug tracking-normal text-foreground line-clamp-2 break-words md:text-3xl md:line-clamp-none">{titleParts.main}</h1>
-              {titleParts.sub && <p className="mt-1 hidden text-sm text-muted-foreground md:block md:text-base">{titleParts.sub}</p>}
+              <h1 className="font-bangla text-xl font-semibold leading-snug tracking-normal text-foreground break-words md:text-[28px] md:leading-tight">{name}</h1>
               <div className={`mt-2 flex-wrap items-center gap-2 ${totalStock > 0 ? 'hidden md:flex' : 'flex'}`}>
                 {ratingData && ratingData.reviewCount > 0 ? (
-                  <a href="#reviews" className="flex items-center gap-1.5">
+                  <a href="#product-info" onClick={() => setInfoOpen('reviews')} className="flex items-center gap-1.5">
                     <StarRating rating={ratingData.averageRating} size="sm" />
                     <span className="text-sm text-muted-foreground">({ratingData.reviewCount})</span>
                   </a>
@@ -431,13 +431,11 @@ const ProductDetail = () => {
           </div>
         </div>
 
-        {/* Below the first screen: reviews (when any), suggested add-ons, then more products. Nothing else (owner, Dec 2026). */}
+        {/* Below the buy box: details / delivery / questions / reviews (one open at a time), add-ons, more products. */}
         <div className="mt-8 space-y-8 md:mt-14 md:space-y-12">
-          <LazyMount minHeight={0} rootMargin="600px">
-            <Suspense fallback={null}>
-              <ProductReviews productId={product.id} />
-            </Suspense>
-          </LazyMount>
+          <ProductInfoAccordion productId={product.id} descriptionHtml={product.description_html} description={product.description_en}
+            highlights={product.highlights} specifications={specifications} faqs={product.faqs} freeShipping={offers.freeShipping}
+            reviewCount={ratingData?.reviewCount ?? 0} open={infoOpen} onOpenChange={setInfoOpen} />
 
           <CrossSellSection ids={product.cross_sell_ids} />
 
@@ -461,7 +459,7 @@ const ProductDetail = () => {
         disabled={!canBuy}
         isAdding={isAdding}
         watchRef={mainOrderRef}
-        name={titleParts.main}
+        name={name}
         imageUrl={productImages[0]?.image_url}
       />
 

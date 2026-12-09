@@ -427,7 +427,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <Input
             id="name_en"
             value={formData.name_en}
-            onChange={(e) => setFormData({ ...formData, name_en: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, name_en: e.target.value }))}
             required
           />
         </div>
@@ -439,7 +439,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <Input
             id="slug"
             value={formData.slug}
-            onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, slug: e.target.value }))}
             placeholder="auto-generated-from-name"
           />
           {(formData.name_en || formData.slug) && (
@@ -453,7 +453,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <Input
             id="sku"
             value={formData.sku}
-            onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+            onChange={(e) => setFormData((prev) => ({ ...prev, sku: e.target.value }))}
           />
         </div>
       </div>
@@ -468,34 +468,34 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <Label htmlFor="highlights">Key benefits (one per line)</Label>
           <Textarea id="highlights" rows={5} maxLength={1200} value={formData.highlights}
             placeholder={'যেমন:\n১০০% স্টেইনলেস স্টিল, মরিচা ধরে না\n৪ লেয়ার, মোট প্রায় ১৬ জোড়া জুতা'}
-            onChange={(e) => setFormData({ ...formData, highlights: e.target.value })} />
+            onChange={(e) => setFormData((prev) => ({ ...prev, highlights: e.target.value }))} />
           <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
         </div>
         <QuantityTiersEditor tiers={formData.quantity_tiers} basePrice={parseFloat(formData.price) || 0}
-          onChange={(quantity_tiers) => setFormData({ ...formData, quantity_tiers })} />
+          onChange={(quantity_tiers) => setFormData((prev) => ({ ...prev, quantity_tiers }))} />
         <CrossSellPicker selected={formData.cross_sell_ids} excludeId={product?.id}
-          onChange={(cross_sell_ids) => setFormData({ ...formData, cross_sell_ids })} />
+          onChange={(cross_sell_ids) => setFormData((prev) => ({ ...prev, cross_sell_ids }))} />
         <div className="space-y-1.5">
           <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
           <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}
-            onChange={(e) => setFormData({ ...formData, offer_ends_at: e.target.value })} className="max-w-xs" />
+            onChange={(e) => setFormData((prev) => ({ ...prev, offer_ends_at: e.target.value }))} className="max-w-xs" />
           <p className="text-xs text-muted-foreground font-bangla">সময় দিলে পেজে "অফার শেষ হবে" কাউন্টডাউন দেখাবে। না দিলে "লিমিটেড অফার" লেখা দেখাবে না।</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="warranty_text">Warranty (one line)</Label>
           <Input id="warranty_text" maxLength={200} value={formData.warranty_text} placeholder="যেমন: স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি"
-            onChange={(e) => setFormData({ ...formData, warranty_text: e.target.value })} />
+            onChange={(e) => setFormData((prev) => ({ ...prev, warranty_text: e.target.value }))} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="warranty_terms">Warranty conditions</Label>
           <Textarea id="warranty_terms" rows={2} maxLength={1000} value={formData.warranty_terms} placeholder="যেমন: ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানি বা বাইরে রাখলে প্রযোজ্য নয়"
-            onChange={(e) => setFormData({ ...formData, warranty_terms: e.target.value })} />
+            onChange={(e) => setFormData((prev) => ({ ...prev, warranty_terms: e.target.value }))} />
         </div>
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label>Questions & answers (FAQ)</Label>
             <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
-              onClick={() => setFormData({ ...formData, faqs: [...formData.faqs, { q: '', a: '' }] })}>
+              onClick={() => setFormData((prev) => ({ ...prev, faqs: [...prev.faqs, { q: '', a: '' }] }))}>
               <Plus className="mr-1 h-3 w-3" />Add question
             </Button>
           </div>
@@ -504,14 +504,14 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             <div key={i} className="space-y-1.5 rounded-md border bg-muted/30 p-2">
               <div className="flex gap-2">
                 <Input value={f.q} placeholder="প্রশ্ন" maxLength={200} aria-label={`Question ${i + 1}`}
-                  onChange={(e) => setFormData({ ...formData, faqs: formData.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) })} />
+                  onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, q: e.target.value } : x)) }))} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove question ${i + 1}`}
-                  onClick={() => setFormData({ ...formData, faqs: formData.faqs.filter((_, j) => j !== i) })}>
+                  onClick={() => setFormData((prev) => ({ ...prev, faqs: prev.faqs.filter((_, j) => j !== i) }))}>
                   <X className="h-4 w-4" />
                 </Button>
               </div>
               <Textarea value={f.a} rows={2} placeholder="উত্তর" maxLength={1000} aria-label={`Answer ${i + 1}`}
-                onChange={(e) => setFormData({ ...formData, faqs: formData.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) })} />
+                onChange={(e) => setFormData((prev) => ({ ...prev, faqs: prev.faqs.map((x, j) => (j === i ? { ...x, a: e.target.value } : x)) }))} />
             </div>
           ))}
         </div>
@@ -524,7 +524,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           id="video_url"
           placeholder="YouTube, Vimeo, or direct video URL"
           value={formData.video_url}
-          onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
+          onChange={(e) => setFormData((prev) => ({ ...prev, video_url: e.target.value }))}
         />
         <p className="text-xs text-muted-foreground">Supports: YouTube, Vimeo, or direct MP4/WebM URLs</p>
       </div>
@@ -535,7 +535,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           rows={3}
           placeholder="যেমন: মজবুত স্টিল ফ্রেম, সহজে ভাঁজ করা যায়..."
           value={formData.short_description}
-          onChange={(e) => setFormData({ ...formData, short_description: e.target.value })}
+          onChange={(e) => setFormData((prev) => ({ ...prev, short_description: e.target.value }))}
         />
         <p className="text-xs text-muted-foreground">খালি রাখলে প্রোডাক্ট পেজে কিছুই দেখাবে না</p>
       </div>
@@ -564,7 +564,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               step="0.01"
               placeholder="0.00"
               value={formData.cost_price}
-              onChange={(e) => setFormData({ ...formData, cost_price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, cost_price: e.target.value }))}
             />
           </div>
           <div className="space-y-2">
@@ -576,7 +576,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               step="0.01"
               placeholder="0.00"
               value={formData.extra_cost}
-              onChange={(e) => setFormData({ ...formData, extra_cost: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, extra_cost: e.target.value }))}
             />
             <p className="text-xs text-muted-foreground">Per piece, if not already in cost price</p>
           </div>
@@ -588,7 +588,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               min="0"
               step="0.01"
               value={formData.price}
-              onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, price: e.target.value }))}
               required
             />
           </div>
@@ -600,7 +600,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
               min="0"
               step="0.01"
               value={formData.compare_price}
-              onChange={(e) => setFormData({ ...formData, compare_price: e.target.value })}
+              onChange={(e) => setFormData((prev) => ({ ...prev, compare_price: e.target.value }))}
               className={formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) ? 'border-destructive' : ''}
             />
             {formData.compare_price && formData.price && parseFloat(formData.compare_price) <= parseFloat(formData.price) && (
@@ -624,7 +624,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             id="is_active"
             checked={formData.is_active}
             onCheckedChange={(checked) =>
-              setFormData({ ...formData, is_active: checked as boolean })
+              setFormData((prev) => ({ ...prev, is_active: checked as boolean }))
             }
           />
           <Label htmlFor="is_active">Active</Label>
@@ -634,7 +634,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             id="is_featured"
             checked={formData.is_featured}
             onCheckedChange={(checked) =>
-              setFormData({ ...formData, is_featured: checked as boolean })
+              setFormData((prev) => ({ ...prev, is_featured: checked as boolean }))
             }
           />
           <Label htmlFor="is_featured">Featured</Label>
@@ -644,7 +644,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
             id="free_shipping"
             checked={formData.free_shipping}
             onCheckedChange={(checked) =>
-              setFormData({ ...formData, free_shipping: checked as boolean })
+              setFormData((prev) => ({ ...prev, free_shipping: checked as boolean }))
             }
           />
           <Label htmlFor="free_shipping">Free Shipping (inside & outside Dhaka)</Label>
@@ -661,7 +661,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         </div>
         <Select
           value={formData.brand_id}
-          onValueChange={(value) => setFormData({ ...formData, brand_id: value === 'none' ? '' : value })}
+          onValueChange={(value) => setFormData((prev) => ({ ...prev, brand_id: value === 'none' ? '' : value }))}
         >
           <SelectTrigger className="max-w-xs">
             <SelectValue placeholder="Select brand (optional)" />

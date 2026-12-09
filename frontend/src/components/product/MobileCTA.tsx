@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/contexts/CartContext';
-import { Loader2, ShoppingCart } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { bnTaka } from '@/lib/bnNumber';
 import { trackOrderButton } from '@/lib/clarityEvents';
@@ -13,18 +13,18 @@ interface MobileCTAProps {
   savings?: number;
   freeShipping?: boolean;
   onBuyNow: () => void;
+  /** Kept for callers; the bar has one action only (order). */
   onAddToCart?: () => void;
   disabled?: boolean;
   isAdding?: boolean;
-  /** The page's main order button: the bar shows only once it has scrolled out of view above. */
+  /** The page's main order button: on desktop the box shows once it has scrolled out of view above. */
   watchRef?: RefObject<HTMLElement>;
   name?: string;
   imageUrl?: string;
 }
 
-/** Shown once the main order button has scrolled away above the screen (owner, Dec 2026). */
 function useScrolledPast(ref?: RefObject<HTMLElement>) {
-  const [past, setPast] = useState(!ref);
+  const [past, setPast] = useState(false);
   useEffect(() => {
     const el = ref?.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setPast(true); return; }
@@ -37,7 +37,13 @@ function useScrolledPast(ref?: RefObject<HTMLElement>) {
   return past;
 }
 
-const MobileCTA = ({ price, comparePrice, onBuyNow, onAddToCart, disabled, isAdding, watchRef, name, imageUrl }: MobileCTAProps) => {
+/**
+ * Order bar (owner, Dec 2026):
+ * - phones/tablets: always visible, sitting just above the bottom navigation menu;
+ * - desktop: a floating box centred near the bottom, shown once the main order button has scrolled away.
+ * One action only: "এখনই অর্ডার করুন".
+ */
+const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef, name, imageUrl }: MobileCTAProps) => {
   const { isCheckoutOpen } = useCart();
   const past = useScrolledPast(watchRef);
   const hasDiscount = comparePrice && comparePrice > price;
@@ -45,30 +51,26 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, onAddToCart, disabled, isAdd
   if (isCheckoutOpen || typeof document === 'undefined') return null;
 
   const cta = (
-    <div data-product-sticky-bar data-visible={past ? 'true' : 'false'} aria-hidden={!past}
-      className={`product-sticky-bar fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur transition-transform duration-300 ${past ? 'translate-y-0' : 'pointer-events-none translate-y-full'}`}>
-      <div className="container mx-auto flex items-center gap-3 px-3 py-2.5 md:px-4">
+    <div data-product-sticky-bar data-desktop-visible={past ? 'true' : 'false'}
+      className={`product-sticky-bar fixed inset-x-0 z-40 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] border-t border-border bg-background/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:bottom-5 lg:border-0 lg:bg-transparent lg:shadow-none lg:backdrop-blur-none lg:transition-all lg:duration-300 ${past ? '' : 'lg:pointer-events-none lg:translate-y-6 lg:opacity-0'}`}>
+      <div className="mx-auto flex max-w-4xl items-center gap-3 px-3 py-2 lg:rounded-2xl lg:border lg:border-border lg:bg-background lg:px-4 lg:py-3 lg:shadow-[0_8px_32px_rgba(15,23,42,0.16)]">
         {imageUrl && (
-          <img src={getOptimizedImageUrl(imageUrl, 120)} alt="" width={44} height={44} loading="lazy" decoding="async"
-            className="h-11 w-11 shrink-0 rounded-md border border-border object-cover" />
+          <img src={getOptimizedImageUrl(imageUrl, 120)} alt="" width={56} height={56} loading="lazy" decoding="async"
+            className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover lg:h-14 lg:w-14" />
         )}
         <div className="min-w-0 flex-1 leading-tight">
-          {name && <p className="hidden truncate font-bangla text-sm font-semibold text-foreground md:block">{name}</p>}
-          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+          {name && <p className="hidden font-bangla text-[15px] font-semibold leading-snug text-foreground lg:block"><span className="line-clamp-2">{name}</span></p>}
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap lg:hidden">
             <span className="text-xl font-bold text-primary">{bnTaka(price)}</span>
             {hasDiscount && <span className="text-[13px] text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
           </div>
         </div>
-
-        {onAddToCart && (
-          <Button variant="outline" tabIndex={past ? 0 : -1}
-            className="hidden h-12 shrink-0 rounded-lg border-2 border-primary px-5 font-bangla text-[15px] font-semibold text-primary hover:bg-primary/5 hover:text-primary md:inline-flex"
-            onClick={onAddToCart} disabled={disabled || isAdding}>
-            <ShoppingCart className="mr-2 h-4 w-4" />কার্টে যোগ করুন
-          </Button>
-        )}
-        <Button tabIndex={past ? 0 : -1}
-          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-base font-bold md:px-8"
+        <div className="hidden shrink-0 items-baseline gap-2 whitespace-nowrap lg:flex">
+          <span className="text-2xl font-bold text-primary">{bnTaka(price)}</span>
+          {hasDiscount && <span className="text-sm text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
+        </div>
+        <Button
+          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-base font-bold lg:px-10"
           onClick={() => { trackOrderButton('sticky_bar'); onBuyNow(); }}
           data-order-source="sticky_bar"
           disabled={disabled || isAdding}
