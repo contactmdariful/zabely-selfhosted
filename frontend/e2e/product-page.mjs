@@ -111,7 +111,10 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   tab.on('response', onResp);
   const submit = tab.locator('button[type=submit]').first();
   console.log('  submit button:', await submit.innerText(), await submit.isEnabled());
+  const probe = () => tab.evaluate(() => ({ form: document.querySelector('form[data-form-instance]')?.getAttribute('data-form-instance'), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value) }));
+  console.log('  before click:', JSON.stringify(await probe()));
   await submit.click();
+  console.log('  right after click:', JSON.stringify(await probe()));
   await tab.waitForTimeout(3000);
   console.log('  after submit:', netLog.join(' | '), '| toasts:', (await tab.locator('[data-sonner-toast]').allInnerTexts()).join(' / ').slice(0, 300));
   tab.off('response', onResp);
