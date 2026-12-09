@@ -85,34 +85,42 @@ async function main() {
   // Images and fonts come from the live site (absolute URLs); nothing else leaves the runner.
   await ctx.route((u) => { const x = new URL(u); return x.origin !== base && x.origin !== ORIGIN && x.hostname !== '127.0.0.1' && !x.hostname.includes('fonts.g'); }, (r) => r.abort());
   mkdirSync(OUT, { recursive: true });
+  // Time-boxed: the deploy never waits long for this. Ad landing pages first.
+  const first = (process.env.SNAPSHOT_FIRST || 'zabely-luxesteel-shoe-organizer-rack').split(',');
+  const queue = [...products].sort((a, b) => (first.includes(b.slug) ? 1 : 0) - (first.includes(a.slug) ? 1 : 0));
+  const deadline = Date.now() + Number(process.env.SNAPSHOT_BUDGET_MS || 6 * 60_000);
   let made = 0;
-  for (const { slug } of products) {
+  const one = async ({ slug }) => {
+    const page = await ctx.newPage();
     try {
       const [row] = await api(`/rest/v1/products?select=${encodeURIComponent(SELECT)}&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true`);
-      if (!row) continue;
-      const page = await ctx.newPage();
-      await page.goto(`${base}/product/${encodeURIComponent(slug)}`, { waitUntil: 'networkidle', timeout: 45_000 });
-      await page.waitForSelector('[data-order-source="price_box"], [data-order-source="inline"]', { timeout: 20_000 });
+      if (!row) return;
+      await page.goto(`${base}/product/${encodeURIComponent(slug)}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.waitForSelector('#root [data-order-source="inline"]', { timeout: 15_000 });
       await page.evaluate(async () => {
         const img = document.querySelector('#root img[fetchpriority="high"]');
-        if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 8000); });
+        if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 5000); });
         window.scrollTo(0, 0);
       });
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(300);
       const html = await page.evaluate(() => {
         const root = document.getElementById('root').cloneNode(true);
         root.querySelectorAll('script, noscript, [data-radix-popper-content-wrapper]').forEach((n) => n.remove());
         return root.innerHTML;
       });
-      await page.close();
       if (!html.includes('data-order-source') || html.length < 2000) throw new Error('page did not render');
       writeFileSync(join(OUT, `${encodeURIComponent(slug)}.json`), JSON.stringify({ html, basis: basisOf(row, settings), made_at: new Date().toISOString() }));
       made++;
       console.log(`snapshot ${slug}: ${Math.round(html.length / 1024)} KB`);
     } catch (e) {
       console.log(`snapshot ${slug}: skipped (${String(e.message).split('\n')[0].slice(0, 160)})`);
+    } finally {
+      await page.close().catch(() => {});
     }
-  }
+  };
+  const worker = async () => { while (queue.length && Date.now() < deadline) await one(queue.shift()); };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  if (queue.length) console.log(`snapshots: time budget used, ${queue.length} products left without one`);
   await browser.close();
   server.close();
   console.log(`snapshots: ${made} of ${products.length} products`);

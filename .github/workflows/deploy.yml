@@ -121,7 +121,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx vite build
           # First-screen snapshots of product pages (read-only against the live site; never fails the deploy)
-          npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null 2>&1 && SITE_ORIGIN="$SITE_URL" node scripts/snapshot-products.mjs || echo "snapshots skipped"
+          npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null 2>&1 && SITE_ORIGIN="$SITE_URL" timeout 480 node scripts/snapshot-products.mjs || echo "snapshots skipped"
           tar -czf $RUNNER_TEMP/out/web.tar.gz -C dist .
           du -h $RUNNER_TEMP/out/web.tar.gz
 
