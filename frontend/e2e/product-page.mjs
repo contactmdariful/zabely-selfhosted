@@ -242,8 +242,8 @@ await step(admin.tab, 'settings: free delivery off', async () => {
       try { Object.defineProperty(window, k, { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } }); } catch {}
     }
   });
-  await openProduct(tab);
   await step(tab, 'Facebook in-app, no storage: order succeeds with the zone charge', async () => {
+    await openProduct(tab);
     await tab.locator('[data-order-source="sticky_bar"]').click();
     await tab.getByPlaceholder('আপনার নাম লিখুন').fill('পরীক্ষা অর্ডার');
     await tab.getByPlaceholder('01XXXXXXXXX').fill('01712345679');

@@ -69,7 +69,7 @@ const OrderSuccessView = ({
 
   const handleWhatsAppShare = () => {
     const message = `আমার অর্ডার নম্বর: ${orderNumber}। আমার অর্ডার সম্পর্কে জানতে চাই।`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+    window.location.assign(`https://wa.me/?text=${encodeURIComponent(message)}`); // no pop-ups in in-app browsers
   };
 
   return (
@@ -260,7 +260,7 @@ const OrderSuccessView = ({
             
             <Button
               variant="outline"
-              onClick={() => window.open(`${getPublicOrigin()}/invoice/${encodeURIComponent(orderNumber)}${orderId ? `?k=${encodeURIComponent(orderId)}` : ''}`, '_blank')}
+              onClick={() => window.location.assign(`${getPublicOrigin()}/invoice/${encodeURIComponent(orderNumber)}${orderId ? `?k=${encodeURIComponent(orderId)}` : ''}`)}
               className="w-full gap-2"
             >
               <FileText className="h-4 w-4" />

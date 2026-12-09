@@ -114,8 +114,7 @@ const OrderLimitModal = ({ open, onClose, earliestRetryAt, timeWindowHours = 24,
               >
                 <a
                   href={`https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${whatsappMessage}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <MessageCircle className="h-5 w-5 mr-2" />
                   WhatsApp-এ মেসেজ করুন

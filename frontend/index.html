@@ -51,6 +51,13 @@ gtag("consent", "default", {
 
     </script>
     <meta charset="UTF-8" />
+    <script>
+/* Some in-app browsers (Facebook/Instagram on some phones, private modes) block storage, and reading
+   localStorage then throws. Give the page in-memory storage instead so it, and ordering, still work. */
+(function(){function ok(n){try{var s=window[n],k="__zb__";s.setItem(k,"1");s.removeItem(k);return true}catch(e){return false}}
+function mem(){var m={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}}
+["localStorage","sessionStorage"].forEach(function(n){if(!ok(n)){try{var s=mem();Object.defineProperty(window,n,{configurable:true,get:function(){return s}})}catch(e){}}});})();
+    </script>
     <!-- Always serve the latest publish: the host pins a browser to the deployment it
          first saw via the __dpl cookie (for ~7 days), so new publishes and their data
          only appeared after clearing cookies. Dropping it lets the next page load get
