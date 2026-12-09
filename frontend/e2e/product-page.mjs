@@ -104,6 +104,7 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByLabel('Price for each item').fill(String(product.price - 200));
   await tab.getByLabel('Search products to suggest').fill(other.name_en.slice(0, 12));
   await tab.getByRole('checkbox', { name: other.name_en }).click();
+  console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   await tab.locator('button[type=submit]').first().click();
   // Saving can take a while on CI: wait up to 20 s for the row to change.

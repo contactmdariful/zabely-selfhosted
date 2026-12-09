@@ -176,10 +176,10 @@
    Prices are written in English digits anyway. Latin stays on Inter/Outfit. */
 @font-face {
   font-family: 'ZB Digits';
-  src: url('/fonts/zb-bangla-digits-v1.woff2') format('woff2');
+  src: url('/fonts/zb-bangla-digits-v2.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
-  unicode-range: U+09E6-09EF;
+  unicode-range: U+09E6-09EF, U+09F3;
 }
 @font-face {
   font-family: 'Hind Siliguri';

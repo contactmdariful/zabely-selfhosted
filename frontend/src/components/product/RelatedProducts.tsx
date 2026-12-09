@@ -41,7 +41,7 @@ const RelatedProducts = ({ productId, categoryIds }: RelatedProductsProps) => {
       <h2 className="mb-4 font-bangla text-lg font-semibold md:text-2xl">আরও পণ্য</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
         {products.map((product) => (
-          <ProductCard key={product.id} product={product} ratingData={getRating(product.id)} />
+          <ProductCard key={product.id} product={product} ratingData={getRating(product.id)} cartOnly />
         ))}
       </div>
     </section>
