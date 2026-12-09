@@ -72,7 +72,7 @@ await step('JavaScript on: app takes over without shifting, no errors', async ()
   if (errors.length) throw new Error('errors: ' + errors.join(' | '));
   if (r.cls > 0.05) throw new Error('layout shift ' + r.cls);
   if (!r.sticky) throw new Error('order bar missing');
-  await tab.locator('[data-order-source="sticky_bar"]').click();
+  await tab.locator('[data-order-source="inline"]').click();
   await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).waitFor({ timeout: 5000 });
   await ctx.close();
 });

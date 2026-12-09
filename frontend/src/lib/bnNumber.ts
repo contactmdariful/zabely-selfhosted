@@ -18,9 +18,13 @@ export function bnNumber(n: number): string {
   return sign + bnDigits(rest ? `${rest},${last3}` : last3);
 }
 
-/** 2999 → "৳২,৯৯৯". */
+/**
+ * Price for the storefront: "৳2,999" — English digits (owner's choice, Dec 2026: clearer than Bangla
+ * digits). Kept under the old name so every price place stays on one function.
+ */
 export function bnTaka(n: number): string {
-  return `৳${bnNumber(n)}`;
+  const whole = Math.round(Number.isFinite(n) ? n : 0);
+  return `৳${whole.toLocaleString('en-US')}`;
 }
 
 /** Bangla digits → English (০১৭… → 017…), for phone input. */

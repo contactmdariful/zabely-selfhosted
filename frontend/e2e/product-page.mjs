@@ -104,10 +104,16 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByLabel('Price for each item').fill(String(product.price - 200));
   await tab.getByLabel('Search products to suggest').fill(other.name_en.slice(0, 12));
   await tab.getByRole('checkbox', { name: other.name_en }).click();
+  console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   await tab.locator('button[type=submit]').first().click();
-  await tab.waitForTimeout(4000);
-  const r = await authed(tab, `/rest/v1/products?select=quantity_tiers,cross_sell_ids,highlights&id=eq.${product.id}`);
+  // Saving can take a while on CI: wait up to 20 s for the row to change.
+  let r;
+  for (let i = 0; i < 10; i++) {
+    await tab.waitForTimeout(2000);
+    r = await authed(tab, `/rest/v1/products?select=quantity_tiers,cross_sell_ids,highlights&id=eq.${product.id}`);
+    if (r.body?.[0]?.quantity_tiers?.length) break;
+  }
   console.log('  saved:', JSON.stringify(r.body));
   if (r.body?.[0]?.quantity_tiers?.[0]?.qty !== 2 || r.body?.[0]?.cross_sell_ids?.[0] !== other.id || (r.body?.[0]?.highlights || []).length !== 3) throw new Error('offer not saved');
 });
@@ -141,37 +147,42 @@ async function closeCheckout(tab) {
   await tab.waitForTimeout(1500);
   await tab.screenshot({ path: `${OUT}/phone-first-screen.png` });
 
-  await step(tab, 'phone: price, trust row and order bar on the first screen', async () => {
+  await step(tab, 'phone: price and the order button on the first screen, bar hidden until scrolled', async () => {
     const r = await tab.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
-      const bar = box('.product-sticky-bar');
-      return { price: box('[data-order-source="price_box"]')?.bottom, trust: box('[aria-label="অর্ডারের নিশ্চয়তা"]')?.bottom, barTop: bar?.top, h: innerHeight };
+      return { price: box('[data-order-source="price_box"]')?.bottom, order: box('[data-order-source="inline"]')?.bottom, bar: document.querySelector('[data-product-sticky-bar]')?.getAttribute('data-visible'), h: innerHeight };
     });
     console.log('  first screen:', JSON.stringify(r));
-    if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
-    if (!(r.price <= r.barTop)) throw new Error('price below the fold');
-    if (!(r.trust <= r.barTop + 2)) throw new Error('trust row below the fold');
-    // Nothing in the order bar is cut off (every line fully inside the bar).
-    const clipped = await tab.evaluate(() => {
-      const bar = document.querySelector('[data-product-sticky-bar]');
-      const b = bar.getBoundingClientRect();
-      return [...bar.querySelectorAll('span, p, button')].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.right > b.right + 1 || el.scrollWidth > el.clientWidth + 1); }).map((el) => el.textContent.trim().slice(0, 30));
-    });
-    if (clipped.length) throw new Error('order bar cuts off: ' + clipped.join(' | '));
+    if (!(r.price <= r.h)) throw new Error('price below the fold');
+    if (!(r.order <= r.h)) throw new Error('order button below the fold');
+    if (r.bar !== 'false') throw new Error('order bar shown before scrolling');
     const floating = await tab.evaluate(() => [...document.querySelectorAll('[data-floating]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.getAttribute('aria-label')));
     if (floating.length) throw new Error('floating button covers the first screen: ' + floating.join(', '));
   });
-  await step(tab, 'phone: Bangla price and savings', async () => {
+  await step(tab, 'phone: price and savings in English digits', async () => {
     const t = await tab.locator('[data-order-source="price_box"]').innerText();
     console.log('  price box:', t.replace(/\n/g, ' '));
-    if (!/৳[০-৯]/.test(t)) throw new Error('price not in Bangla digits');
+    if (!t.includes(`৳${Math.round(product.price).toLocaleString('en-US')}`)) throw new Error('price not "৳2,999" style');
     if (product.compare_price > product.price) {
-      const want = `৳${(Math.round(product.compare_price - product.price)).toLocaleString('en-IN').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])}`;
+      const want = `Save ৳${Math.round(product.compare_price - product.price).toLocaleString('en-US')}`;
       if (!t.includes(want)) throw new Error(`savings should be ${want}`);
     }
   });
-  for (const [name, sel] of [['offer badge', '[data-order-source="badge"]'], ['price box', '[data-order-source="price_box"]'], ['order bar', '[data-order-source="sticky_bar"]']]) {
+  for (const [name, sel] of [['offer badge', '[data-order-source="badge"]'], ['price box', '[data-order-source="price_box"]'], ['order button', '[data-order-source="inline"]'], ['order bar', '[data-order-source="sticky_bar"]']]) {
     await step(tab, `phone: ${name} opens the order form`, async () => {
+      if (sel.includes('sticky_bar')) {
+        // The bar appears only after the main order button has scrolled away.
+        await tab.evaluate(() => window.scrollTo(0, document.querySelector('[data-order-source="inline"]').getBoundingClientRect().bottom + scrollY + 200));
+        await tab.locator('[data-product-sticky-bar][data-visible="true"]').waitFor({ timeout: 4000 });
+        await tab.waitForTimeout(400);
+        const clipped = await tab.evaluate(() => {
+          const bar = document.querySelector('[data-product-sticky-bar]');
+          const b = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll('span, p, button')].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.right > b.right + 1 || el.scrollWidth > el.clientWidth + 1); }).map((el) => el.textContent.trim().slice(0, 30));
+        });
+        if (clipped.length) throw new Error('order bar cuts off: ' + clipped.join(' | '));
+        await tab.screenshot({ path: `${OUT}/phone-sticky-bar.png` });
+      }
       await tab.locator(sel).first().click();
       await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).waitFor({ timeout: 5000 });
       const focused = await tab.evaluate(() => document.activeElement?.tagName);
@@ -180,7 +191,7 @@ async function closeCheckout(tab) {
     });
   }
   await step(tab, 'phone: form errors in Bangla, Bangla digits accepted', async () => {
-    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.locator('[data-order-source="price_box"]').click();
     await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
     await tab.getByText('আপনার নাম লিখুন').waitFor({ timeout: 4000 });
     await tab.getByText(/সঠিক মোবাইল নম্বর দিন/).waitFor({ timeout: 4000 });
@@ -218,8 +229,12 @@ async function closeCheckout(tab) {
     for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(200); }
     await tab.waitForTimeout(1500);
     const text = await tab.evaluate(() => document.body.innerText);
-    for (const want of ['মূল সুবিধা', 'সাধারণ প্রশ্ন', 'পণ্যের বিবরণ', 'ক্রেতাদের রিভিউ', 'গাজীপুর', 'ডেলিভারির সময় পণ্য দেখে নিন']) {
+    for (const want of ['ক্রেতাদের রিভিউ', 'গাজীপুর']) {
       if (!text.includes(want)) throw new Error(`missing "${want}"`);
+    }
+    // Owner, Dec 2026: no benefits / FAQ / long description / trust row on the page.
+    for (const gone of ['মূল সুবিধা', 'সাধারণ প্রশ্ন', 'অর্ডারের নিশ্চয়তা']) {
+      if (text.includes(gone)) throw new Error(`"${gone}" should be gone`);
     }
     if (/মাসের মধ্যে|দিনের মধ্যে ফেরত/.test(text)) throw new Error('a return period in days is promised');
     const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -298,15 +313,12 @@ await step(admin.tab, 'settings: free delivery off', async () => {
 {
   const { ctx, tab } = await ctxFor(PHONE);
   await openProduct(tab);
-  await step(tab, 'free delivery off: page, FAQ and checkout follow', async () => {
-    // (The product's own description text is the owner's; badges, trust row, order bar and FAQ come from Settings.)
-    const shown = await tab.evaluate(() => [document.querySelector('[data-product-sticky-bar]'), ...document.querySelectorAll('[data-order-source="badge"]'), document.querySelector('[aria-label="অর্ডারের নিশ্চয়তা"]')]
+  await step(tab, 'free delivery off: page and checkout follow', async () => {
+    // (The product's own description text is the owner's; badge and order bar come from Settings.)
+    const shown = await tab.evaluate(() => [document.querySelector('[data-product-sticky-bar]'), ...document.querySelectorAll('[data-order-source="badge"]')]
       .map((el) => el?.textContent || '').join(' | '));
     if (shown.includes('ফ্রি')) throw new Error('badge / order bar still say free delivery: ' + shown);
-    for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(150); }
-    await tab.getByRole('button', { name: 'ডেলিভারি চার্জ কত?' }).click();
-    await tab.getByText('ঢাকার ভিতরে ৳৮০, ঢাকার বাইরে ৳১৩০').first().waitFor({ timeout: 4000 });
-    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.locator('[data-order-source="inline"]').click();
     const btn = tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ });
     await btn.waitFor({ timeout: 5000 });
     const label = await btn.innerText();
@@ -328,7 +340,7 @@ await step(admin.tab, 'settings: free delivery off', async () => {
   });
   await step(tab, 'Facebook in-app, no storage: order succeeds with the zone charge', async () => {
     await openProduct(tab);
-    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.locator('[data-order-source="inline"]').click();
     await tab.getByPlaceholder('আপনার নাম লিখুন').fill('পরীক্ষা অর্ডার');
     await tab.getByPlaceholder('01XXXXXXXXX').fill('01712345679');
     await tab.getByPlaceholder('বাসা, রোড, এলাকা, জেলা').fill('বাসা ১২, রোড ৩, মিরপুর, ঢাকা');

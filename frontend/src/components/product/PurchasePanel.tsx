@@ -42,24 +42,20 @@ interface OfferBlockProps {
 }
 
 /**
- * Price row: ৳২,৯৯৯ (big), the old price struck out, then "৳১,৫০১ সাশ্রয় • ৩৩% ছাড়".
+ * Price row, one line: ৳2,999 (big), the old price struck out, then a green "Save ৳1,501" pill.
  * Every number comes from the product's price and regular (compare) price. The whole row is a button.
  */
-export function OfferBlock({ price, comparePrice, discountPercent, savings, offerEndsAt, onOrder }: OfferBlockProps) {
+export function OfferBlock({ price, comparePrice, savings, offerEndsAt, onOrder }: OfferBlockProps) {
   const left = useCountdown(offerEndsAt);
   const discounted = !!comparePrice && comparePrice > price;
   const body = (
-    <>
-      <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <span className="text-[28px] font-extrabold leading-none text-primary sm:text-4xl">{bnTaka(price)}</span>
-        {discounted && <span className="text-base text-muted-foreground line-through sm:text-lg">{bnTaka(comparePrice!)}</span>}
-      </span>
+    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <span className="text-[30px] font-bold leading-none tracking-tight text-primary sm:text-4xl">{bnTaka(price)}</span>
+      {discounted && <span className="text-base font-medium text-muted-foreground line-through sm:text-lg">{bnTaka(comparePrice!)}</span>}
       {discounted && savings > 0 && (
-        <span className="mt-1.5 block text-[15px] font-bold text-emerald-700 dark:text-emerald-400">
-          {bnTaka(savings)} সাশ্রয়{discountPercent > 0 && <> • {bnNumber(discountPercent)}% ছাড়</>}
-        </span>
+        <span className="rounded-md bg-emerald-600 px-2 py-1 text-[13px] font-semibold leading-none text-white">Save {bnTaka(savings)}</span>
       )}
-    </>
+    </span>
   );
   return (
     <div className="font-bangla">
@@ -74,6 +70,27 @@ export function OfferBlock({ price, comparePrice, discountPercent, savings, offe
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
           <Clock className="h-4 w-4" />অফার শেষ হবে {left} পর
         </p>
+      )}
+    </div>
+  );
+}
+
+/** Short description: three lines, muted, with "আরও পড়ুন" when it is longer. */
+export function ShortDescription({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const ref = (el: HTMLParagraphElement | null) => {
+    if (el && !open) setLong(el.scrollHeight > el.clientHeight + 2);
+  };
+  return (
+    <div className="font-bangla">
+      <p ref={ref} className={cn('whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground md:text-base', !open && 'line-clamp-3')}>
+        {text}
+      </p>
+      {(long || open) && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-1 min-h-9 text-sm font-semibold text-primary touch-manipulation">
+          {open ? 'কম দেখুন' : 'আরও পড়ুন'}
+        </button>
       )}
     </div>
   );
@@ -225,12 +242,12 @@ export function QuantityOffer({ price, tiers, quantity, maxQuantity, onChange }:
                   {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
                 </span>
                 <span className="text-[15px] font-semibold text-foreground">
-                  {bnNumber(o.qty)}টি{o.qty > 1 && <span className="font-normal text-muted-foreground"> · প্রতিটি {bnTaka(o.price)}</span>}
+                  {o.qty} pcs{o.qty > 1 && <span className="font-normal text-muted-foreground"> · {bnTaka(o.price)} each</span>}
                 </span>
               </span>
               <span className="text-right">
                 <span className="block text-[15px] font-bold text-foreground">{bnTaka(o.price * o.qty)}</span>
-                {saving > 0 && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">{bnTaka(saving)} সাশ্রয়</span>}
+                {saving > 0 && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">Save {bnTaka(saving)}</span>}
               </span>
             </button>
           );

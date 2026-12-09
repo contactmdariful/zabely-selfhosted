@@ -23,9 +23,11 @@ interface ProductCardProps {
   product: ProductWithDetails;
   ratingData?: ProductRating;
   priority?: boolean;
+  /** One full-width "Add to Cart" button only (product page "more products" grid). */
+  cartOnly?: boolean;
 }
 
-const ProductCard = ({ product, ratingData, priority = false }: ProductCardProps) => {
+const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }: ProductCardProps) => {
   const freeDelivery = useFreeDelivery(product.free_shipping);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'buy' | 'cart'>('buy');
@@ -269,14 +271,14 @@ const ProductCard = ({ product, ratingData, priority = false }: ProductCardProps
               <ShoppingCart className="h-3 w-3 shrink-0" />
               <span className="truncate">Add to Cart</span>
             </Button>
-            <Button
+            {!cartOnly && <Button
               onClick={handleBuyNow}
               size="sm"
               className="flex-1 min-w-0 h-9 text-[13px] font-semibold rounded-full px-2"
               disabled={totalStock === 0}
             >
               <span className="truncate">Buy Now</span>
-            </Button>
+            </Button>}
           </div>
         </div>
       </div>

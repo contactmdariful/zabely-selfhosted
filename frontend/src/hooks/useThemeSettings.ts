@@ -137,12 +137,12 @@ export const applyTheme = (theme: ThemeConfig) => {
   // Load and apply fonts
   if (theme.fontFamily) {
     loadFont(theme.fontFamily);
-    root.style.setProperty('--font-body', `'${theme.fontFamily}', 'Noto Sans Bengali', system-ui, sans-serif`);
+    root.style.setProperty('--font-body', `'${theme.fontFamily}', 'ZB Digits', 'Hind Siliguri', system-ui, sans-serif`);
   }
   
   if (theme.headingFont) {
     loadFont(theme.headingFont);
-    root.style.setProperty('--font-heading', `'${theme.headingFont}', 'Noto Sans Bengali', system-ui, sans-serif`);
+    root.style.setProperty('--font-heading', `'${theme.headingFont}', 'ZB Digits', 'Hind Siliguri', system-ui, sans-serif`);
   }
   
   if (theme.darkMode) {
