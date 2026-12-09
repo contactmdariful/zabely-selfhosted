@@ -52,8 +52,8 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef
 
   const cta = (
     <div data-product-sticky-bar data-desktop-visible={past ? 'true' : 'false'}
-      className={`product-sticky-bar fixed inset-x-0 z-40 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] border-t border-border bg-background/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:bottom-5 lg:border-0 lg:bg-transparent lg:shadow-none lg:backdrop-blur-none lg:transition-all lg:duration-300 ${past ? '' : 'lg:pointer-events-none lg:translate-y-6 lg:opacity-0'}`}>
-      <div className="mx-auto flex max-w-4xl items-center gap-3 px-3 py-2 lg:rounded-2xl lg:border lg:border-border lg:bg-background lg:px-4 lg:py-3 lg:shadow-[0_8px_32px_rgba(15,23,42,0.16)]">
+      className={`product-sticky-bar fixed inset-x-3 z-40 bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] rounded-2xl border border-border/70 bg-background shadow-[0_8px_28px_rgba(15,23,42,0.14)] lg:inset-x-0 lg:bottom-5 lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none lg:backdrop-blur-none lg:transition-all lg:duration-300 ${past ? '' : 'lg:pointer-events-none lg:translate-y-6 lg:opacity-0'}`}>
+      <div className="mx-auto flex max-w-4xl items-center gap-3 px-2.5 py-2 lg:rounded-2xl lg:border lg:border-border lg:bg-background lg:px-4 lg:py-3 lg:shadow-[0_8px_32px_rgba(15,23,42,0.16)]">
         {imageUrl && (
           <img src={getOptimizedImageUrl(imageUrl, 120)} alt="" width={56} height={56} loading="lazy" decoding="async"
             className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover max-[359px]:hidden lg:h-14 lg:w-14" />

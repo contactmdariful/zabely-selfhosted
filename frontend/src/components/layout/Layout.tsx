@@ -29,7 +29,7 @@ const Layout = ({ children, hideMobileNav = false }: LayoutProps) => {
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
       <PullToRefresh onRefresh={handleRefresh}>
-        <main className={`flex-1 lg:pb-0 ${hideMobileNav ? 'pb-0' : 'pb-14'}`}>
+        <main className={`flex-1 lg:pb-0 ${hideMobileNav ? 'pb-0' : 'pb-28'}`}>
           {children}
         </main>
         <Footer />

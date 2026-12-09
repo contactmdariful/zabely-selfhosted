@@ -37,7 +37,7 @@ const WhatsAppFloatingButton = () => {
       rel="noopener"
       aria-label="Chat on WhatsApp"
       data-floating
-      className="fixed z-40 bottom-20 right-4 md:bottom-6 md:right-6 flex items-center justify-center w-12 h-12 rounded-full shadow-md md:w-14 md:h-14"
+      className="fixed z-40 bottom-28 right-4 lg:bottom-6 lg:right-6 flex items-center justify-center w-12 h-12 rounded-full shadow-md md:w-14 md:h-14"
       style={{ backgroundColor: '#25D366' }}
     >
       <MessageCircle className="h-6 w-6 text-white relative z-10" fill="white" strokeWidth={0} />
