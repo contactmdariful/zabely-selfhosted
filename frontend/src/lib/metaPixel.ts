@@ -60,8 +60,21 @@ function ensurePixelQueue():Fbq{
 function cancelDeferredPixel(){pixelLoadGeneration++;cancelPixelLoad?.();cancelPixelLoad=undefined;}
 let observer: (()=>void)|undefined;
 export function isAdminPath(){return /^\/admin(?:\/|$)/.test(window.location.pathname);}
+// Events asked for before the tracking settings arrived (the product page now renders on its first frame,
+// before the settings request returns): they wait here, briefly, instead of being dropped.
+const CONFIG_WAIT_MS=15_000;
+let configWaiters:Array<()=>void>=[];
+function waitForConfig():Promise<boolean>{
+ if(config)return Promise.resolve(true);
+ return new Promise((resolve)=>{
+  const done=()=>{clearTimeout(t);resolve(!!config);};
+  const t=setTimeout(()=>{configWaiters=configWaiters.filter((w)=>w!==done);resolve(false);},CONFIG_WAIT_MS);
+  configWaiters.push(done);
+ });
+}
 export function setMetaConfig(value:MetaTrackingPublicConfig|null){
- config=value;configureMetaConsent(value?.phase2_enabled===true||value?.browser_pixel_enabled===true,value?.phase2_enabled===true);
+ config=value;
+ if(value){const w=configWaiters;configWaiters=[];for(const f of w)f();}configureMetaConsent(value?.phase2_enabled===true||value?.browser_pixel_enabled===true,value?.phase2_enabled===true);
  try{if(value)value.browser_pixel_enabled?localStorage.removeItem('zb_meta_pixel_off'):localStorage.setItem('zb_meta_pixel_off','1');}catch{/* optional */}
  if(!value?.browser_pixel_enabled){cancelDeferredPixel();}
  if(!observer)observer=observeMetaConsent(()=>{
@@ -111,7 +124,7 @@ export function metaCommand(name:string){return (META_STANDARD_EVENTS as readonl
 export async function trackMetaEvent(name:string,data:Record<string,unknown>={},options:TrackEventOptions={}):Promise<boolean>{
  try{
  const source=productionUrl(options.eventSourceUrl||window.location.href);
- if(!source||!BROWSER_EVENTS.includes(name as typeof BROWSER_EVENTS[number])||!config||!await advertisingAllowed())return false;
+ if(!source||!BROWSER_EVENTS.includes(name as typeof BROWSER_EVENTS[number])||!await waitForConfig()||!config||!await advertisingAllowed())return false;
  captureMatching(options.customer);
  const id=options.eventId||crypto.randomUUID();
  await initMetaPixel(config.pixel_id);
@@ -135,7 +148,7 @@ const orders=new Set<string>();
 export async function trackSavedOrder(order:{orderId:string;orderNumber?:string;total:number;contentIds?:string[];numItems?:number;sourceUrl?:string;customer?:CheckoutCustomer;serverOwned?:boolean}){
  try{
   const source=productionUrl(order.sourceUrl||window.location.href);
-  if(!source||!config||orders.has(order.orderId)||!Number.isFinite(order.total)||!await advertisingAllowed())return;
+  if(!source||!await waitForConfig()||!config||orders.has(order.orderId)||!Number.isFinite(order.total)||!await advertisingAllowed())return;
   captureMatching(order.customer);
   const id=`order_${order.orderId}`;
   try{const done=JSON.parse(sessionStorage.getItem('zb_meta_orders')||'[]') as string[];if(done.includes(id))return;sessionStorage.setItem('zb_meta_orders',JSON.stringify([...done,id].slice(-20)));}catch{/* memory guard below */}
