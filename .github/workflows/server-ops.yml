@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel]
 
 jobs:
   run:
@@ -88,6 +88,31 @@ jobs:
               $S 'cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:sync-courier-payments --summary' ;;
             deletes)
               $S 'ls -la ~/access-logs/ 2>/dev/null | head; for f in ~/access-logs/zabely.com ~/access-logs/zabely.com-ssl_log ~/logs/zabely.com*; do [ -f "$f" ] || continue; echo "== $f"; grep -E "\"(DELETE|PATCH) /rest/v1/(orders|customers|order_items)" "$f" | awk "{print \$1, \$4, \$6, \$7, \$9}" | cut -c1-200 | tail -n 40; done; for f in ~/logs/*.gz; do [ -f "$f" ] && echo "gz $f"; done | head' ;;
+            checkout-funnel)
+              # Read-only: why buyers who open the order form do not finish (last 7 days). Counts only, no customer data.
+              $S 'bash -s' <<'SH'
+          for f in ~/access-logs/zabely.com-ssl_log ~/access-logs/zabely.com; do [ -f "$f" ] || continue
+            echo "== $f ($(head -1 "$f" | awk "{print \$4}") .. $(tail -1 "$f" | awk "{print \$4}"))"
+            echo "place-order by status:"; grep -E "\"POST /functions/v1/place-order" "$f" | awk "{print \$9}" | sort | uniq -c
+            echo "abandoned-checkout by status:"; grep -E "\"POST /functions/v1/abandoned-checkout" "$f" | awk "{print \$9}" | sort | uniq -c
+            echo "product page views: $(grep -cE "\"GET /product/" "$f")  distinct IPs: $(grep -E "\"GET /product/" "$f" | awk "{print \$1}" | sort -u | wc -l)"
+          done
+          cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $since = now("UTC")->subDays(7)->format("Y-m-d H:i:s");
+          echo "orders last 7 days by status:".PHP_EOL;
+          foreach (DB::table("orders")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->get() as $r) echo "   $r->status: $r->n".PHP_EOL;
+          $ab = DB::table("orders")->where("created_at",">=",$since)->where("status","abandoned");
+          echo "incomplete with a full address: ".(clone $ab)->whereRaw("char_length(coalesce(customer_address,"")) >= 10")->count()." / ".(clone $ab)->count().PHP_EOL;
+          echo "incomplete whose phone ordered later (any time): ".(clone $ab)->whereExists(fn($q)=>$q->from("orders as o2")->whereColumn("o2.customer_phone","orders.customer_phone")->where("o2.status","<>","abandoned")->whereColumn("o2.created_at",">","orders.created_at"))->count().PHP_EOL;
+          echo "incomplete by hour to now (Dhaka):".PHP_EOL;
+          foreach ((clone $ab)->selectRaw("hour(convert_tz(created_at,"+00:00","+06:00")) h, count(*) n")->groupBy("h")->orderBy("h")->get() as $r) echo "   $r->h:00 $r->n".PHP_EOL;
+          echo "blocked customers: ".DB::table("customers")->where("is_blocked",1)->count().PHP_EOL;
+          echo "order limit setting: ".DB::table("site_settings")->where("key","like","%order_limit%")->pluck("value","key")->toJson().PHP_EOL;
+          echo "zone of real orders: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->selectRaw("shipping_zone, count(*) n")->groupBy("shipping_zone")->pluck("n","shipping_zone")->toJson().PHP_EOL;
+          '
+          tail -n 2000 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep -oE "OrderRejected[^\"]{0,120}" | sort | uniq -c | head
+          SH
+              ;;
             recent-errors)
               $S 'tail -n 30 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null; tail -n 20 ~/public_html/error_log 2>/dev/null; ls ~/logs 2>/dev/null | head' ;;
           esac
