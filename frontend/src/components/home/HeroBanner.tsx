@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
 import { getOptimizedImageUrl, getImageSrcSet } from '@/lib/imageUtils';
 
 import { useCategoryTree } from '@/hooks/useCategoryTree';
@@ -13,7 +12,7 @@ import {
 
 import Autoplay from 'embla-carousel-autoplay';
 import { useRef, useState, useCallback, useEffect } from 'react';
-import { ArrowRight, ShoppingBag, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCarouselAutoplay } from '@/hooks/useCarouselAutoplay';
 
 import homeApplianceImg from '@/assets/categories/home-appliance.webp';
@@ -70,16 +69,14 @@ const HeroBanner = () => {
   const scrollNext = useCallback(() => api?.scrollNext(), [api]);
   const scrollTo = useCallback((index: number) => api?.scrollTo(index), [api]);
 
-  // Build slides: banners first, fallback to categories.
-  // If neither has resolved yet, render a single empty slide so hero paints
-  // immediately with reserved height (no skeleton, no CLS).
+  // Slides: the admin's banners; without any, the categories (image only as well).
   const slides = (() => {
     if (banners && banners.length > 0) {
       return banners.map(b => ({
         id: b.id,
         title: b.title_en,
-        subtitle: b.subtitle_en,
         imageUrl: b.image_url,
+        mobileImageUrl: b.mobile_image_url || null,
         linkUrl: b.link_url,
       }));
     }
@@ -87,116 +84,96 @@ const HeroBanner = () => {
       return categories.map(cat => ({
         id: cat.id,
         title: cat.name_en,
-        subtitle: `Explore our ${cat.name_en} collection`,
         imageUrl: cat.image_url || categoryImageMap[cat.slug] || '',
+        mobileImageUrl: null as string | null,
         linkUrl: `/category/${cat.slug}`,
       }));
     }
     return [];
   })();
 
-  // Preload the LCP image (first slide) with a responsive srcset so the
-  // browser can begin fetching it before hydration finishes.
+  // Phones use the 4:3 phone images only when every slide has one (all slides keep one height).
+  const phoneImages = slides.length > 0 && slides.every((s) => !!s.mobileImageUrl);
+
+  // Preload the LCP image (first slide) so the browser fetches it before hydration finishes.
   const firstImage = slides[0]?.imageUrl;
+  const firstMobile = phoneImages ? slides[0]?.mobileImageUrl : null;
   useEffect(() => {
     if (!firstImage) return;
-    const srcset = getImageSrcSet(firstImage, [480, 768, 1200, 1600], 80);
-    const href = getOptimizedImageUrl(firstImage, 1200, 80);
-    if (!href) return;
     if (document.querySelector('link[data-hero-preload]')) return;
-    const link = document.createElement('link');
-    link.rel = 'preload';
-    link.as = 'image';
-    link.href = href;
-    if (srcset) {
-      link.setAttribute('imagesrcset', srcset);
-      link.setAttribute('imagesizes', '100vw');
-    }
-    link.setAttribute('fetchpriority', 'high');
-    link.setAttribute('data-hero-preload', 'true');
-    document.head.appendChild(link);
-    return () => {
-      link.remove();
+    const links: HTMLLinkElement[] = [];
+    const add = (url: string, media: string | null, widths: number[], sizes: string) => {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.href = getOptimizedImageUrl(url, widths[widths.length - 2] ?? widths[0], 80) || url;
+      const srcset = getImageSrcSet(url, widths, 80);
+      if (srcset) { link.setAttribute('imagesrcset', srcset); link.setAttribute('imagesizes', sizes); }
+      if (media) link.media = media;
+      link.setAttribute('fetchpriority', 'high');
+      link.setAttribute('data-hero-preload', 'true');
+      document.head.appendChild(link);
+      links.push(link);
     };
-  }, [firstImage]);
+    if (firstMobile) {
+      add(firstMobile, '(max-width: 639px)', [480, 768, 1080], '100vw');
+      add(firstImage, '(min-width: 640px)', [768, 1200, 1600], '(min-width: 1280px) 1216px, 100vw');
+    } else {
+      add(firstImage, null, [480, 768, 1200, 1600], '(min-width: 1280px) 1216px, 100vw');
+    }
+    return () => { links.forEach((l) => l.remove()); };
+  }, [firstImage, firstMobile]);
 
+  const frame = phoneImages ? 'aspect-[4/3] sm:aspect-[8/3]' : 'aspect-[8/3]';
 
-  const renderSlide = (
-    title: string | null | undefined,
-    subtitle: string | null | undefined,
-    imageUrl: string | null | undefined,
-    linkUrl: string | null | undefined,
-    isFirst: boolean = false
-  ) => (
-    <div className="relative w-full h-[35vh] sm:h-[45vh] lg:h-[55vh] min-h-[240px] max-h-[640px] overflow-hidden">
-      {imageUrl ? (
+  // Image only: no text, buttons, overlay or zoom over the admin's design. A banner with a link is a link.
+  const renderSlide = (slide: (typeof slides)[number] | null, isFirst: boolean) => {
+    const img = slide?.imageUrl ? (
+      <picture>
+        {phoneImages && slide.mobileImageUrl && (
+          <source media="(max-width: 639px)" srcSet={getImageSrcSet(slide.mobileImageUrl, [480, 768, 1080], isFirst ? 80 : 75) || slide.mobileImageUrl} sizes="100vw" />
+        )}
         <img
-          src={isFirst ? getOptimizedImageUrl(imageUrl, 1200, 80) : getOptimizedImageUrl(imageUrl, 1200, 75)}
-          srcSet={getImageSrcSet(imageUrl, [480, 768, 1200, 1600], isFirst ? 80 : 75) || undefined}
-          sizes="100vw"
-          alt={title || 'Banner'}
-          className="w-full h-full object-cover transition-transform duration-[2s] ease-out group-hover:scale-[1.03]"
+          src={getOptimizedImageUrl(slide.imageUrl, 1200, isFirst ? 80 : 75)}
+          srcSet={getImageSrcSet(slide.imageUrl, [480, 768, 1200, 1600], isFirst ? 80 : 75) || undefined}
+          sizes="(min-width: 1280px) 1216px, 100vw"
+          alt={slide.title || 'Banner'}
+          className="h-full w-full object-cover"
           loading={isFirst ? 'eager' : 'lazy'}
           fetchPriority={isFirst ? 'high' : undefined}
           decoding="async"
-          width={1440}
-          height={640}
+          width={1600}
+          height={600}
+          draggable={false}
         />
-      ) : (
-        <div className="w-full h-full bg-gradient-to-br from-secondary via-secondary/80 to-primary/20" />
-      )}
+      </picture>
+    ) : (
+      <div className="h-full w-full bg-muted" />
+    );
+    const link = slide?.linkUrl?.trim();
+    const body = <div className={`relative w-full overflow-hidden bg-muted ${frame}`}>{img}</div>;
+    if (!link) return body;
+    return /^https?:\/\//i.test(link)
+      ? <a href={link} className="block" aria-label={slide?.title || 'Banner'}>{body}</a>
+      : <Link to={link} className="block" aria-label={slide?.title || 'Banner'}>{body}</Link>;
+  };
 
-
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-transparent to-transparent" />
-
-      <div className="absolute inset-0 flex items-end pb-12 sm:pb-16 lg:items-center lg:pb-0">
-        <div className="px-6 sm:px-10 lg:px-16 max-w-2xl space-y-4 w-full text-center lg:text-left">
-          {title && (
-            <h2 className="text-xl sm:text-2xl lg:text-5xl xl:text-[3.5rem] font-bold text-white leading-[1.1] tracking-tight animate-fade-in">
-              {title}
-            </h2>
-          )}
-          {subtitle && (
-            <p className="text-sm sm:text-base text-white/75 leading-relaxed max-w-md mx-auto lg:mx-0 animate-fade-in" style={{ animationDelay: '0.15s' }}>
-              {subtitle}
-            </p>
-          )}
-          <div className="flex items-center gap-2 sm:gap-3 justify-center lg:justify-start pt-1 animate-fade-in" style={{ animationDelay: '0.3s' }}>
-            <Button asChild size="default" className="h-9 sm:h-11 px-5 sm:px-7 text-xs sm:text-sm font-bold rounded-full shadow-xl hover:shadow-2xl transition-all">
-              <Link to={linkUrl || '/shop'}>
-                <ShoppingBag className="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                Shop Now
-              </Link>
-            </Button>
-            <Button asChild variant="ghost" size="default" className="h-9 sm:h-11 px-5 sm:px-7 text-xs sm:text-sm font-bold rounded-full text-white border border-white/25 hover:bg-white/10 hover:border-white/40 transition-all">
-              <Link to="/shop">
-                Browse All
-                <ArrowRight className="ml-1.5 sm:ml-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </div>
+  const shell = (children: React.ReactNode) => (
+    <div className="container mx-auto px-4 pt-3 sm:px-6 sm:pt-5 lg:px-8" data-hero>
+      <div className="relative overflow-hidden rounded-xl sm:rounded-2xl">{children}</div>
     </div>
   );
 
-  if (slides.length === 0) {
-    return <div>{renderSlide(null, null, null, null, true)}</div>;
-  }
+  if (slides.length === 0) return shell(renderSlide(null, true));
+  if (slides.length === 1) return shell(renderSlide(slides[0], true));
 
-  if (slides.length === 1) {
-    const s = slides[0];
-    return <div className="group">{renderSlide(s.title, s.subtitle, s.imageUrl, s.linkUrl, true)}</div>;
-  }
-
-  return (
-    <div className="relative group/hero">
+  return shell(
+    <div className="group/hero relative">
       <Carousel plugins={[plugin.current]} className="w-full" opts={{ loop: true }} setApi={setApi}>
-        <CarouselContent>
+        <CarouselContent className="ml-0">
           {slides.map((s, index) => (
-            <CarouselItem key={s.id} className="group">
-              {renderSlide(s.title, s.subtitle, s.imageUrl, s.linkUrl, index === 0)}
+            <CarouselItem key={s.id} className="pl-0">
+              {renderSlide(s, index === 0)}
             </CarouselItem>
           ))}
         </CarouselContent>
@@ -204,29 +181,27 @@ const HeroBanner = () => {
 
       <button
         onClick={scrollPrev}
-        className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/30 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover/hero:opacity-100 transition-opacity hover:bg-black/50"
+        className="absolute left-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-black/50 group-hover/hero:opacity-100 sm:flex"
         aria-label="Previous"
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
       <button
         onClick={scrollNext}
-        className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/30 backdrop-blur-sm text-white flex items-center justify-center opacity-0 group-hover/hero:opacity-100 transition-opacity hover:bg-black/50"
+        className="absolute right-3 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-black/50 group-hover/hero:opacity-100 sm:flex"
         aria-label="Next"
       >
         <ChevronRight className="h-5 w-5" />
       </button>
 
       {count > 1 && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+        <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-2 sm:bottom-3">
           {Array.from({ length: count }).map((_, i) => (
             <button
               key={i}
               onClick={() => scrollTo(i)}
-              className={`h-2 py-2 px-2 -mx-2 -my-2 box-content bg-clip-content rounded-full transition-all duration-300 ${
-                i === current
-                  ? 'w-7 bg-primary'
-                  : 'w-2 bg-white/50 hover:bg-white/70'
+              className={`box-content h-1.5 rounded-full bg-clip-content p-2 -m-2 transition-all duration-300 ${
+                i === current ? 'w-6 bg-primary' : 'w-1.5 bg-white/70 hover:bg-white'
               }`}
               aria-label={`Go to slide ${i + 1}`}
             />

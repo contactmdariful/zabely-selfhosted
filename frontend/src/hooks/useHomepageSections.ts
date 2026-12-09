@@ -89,3 +89,33 @@ export const useReorderHomepageSections = () => {
     onSettled: () => queryClient.invalidateQueries({ queryKey: SECTIONS_KEY }),
   });
 };
+
+/** A product row for one category (Admin → Content → Homepage → "Add category row"). */
+export const useCreateHomepageSection = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (row: { title_en: string; subtitle_en: string | null; sort_order: number; settings: Json }) => {
+      const section_key = `category_products_${Date.now().toString(36)}`;
+      const { error } = await supabase.from('homepage_sections').insert({ section_key, is_visible: true, ...row } as never);
+      if (error) throw error;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SECTIONS_KEY }),
+  });
+};
+
+export const useDeleteHomepageSection = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('homepage_sections').delete().eq('id', id);
+      if (error) throw error;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SECTIONS_KEY }),
+  });
+};
+
+export function sectionCategorySlug(section: Pick<HomepageSection, 'settings'>): string | null {
+  const s = section.settings;
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  return (s as { type?: string }).type === 'category_products' ? String((s as { category_slug?: string }).category_slug || '') || null : null;
+}

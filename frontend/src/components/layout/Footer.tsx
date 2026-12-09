@@ -90,7 +90,7 @@ const Footer = () => {
       {/* Newsletter Strip — min-heights reserve space so async subscribe form / settings hydration cannot shift layout (CLS) */}
       <div className="navy-gradient relative overflow-hidden min-h-[280px] sm:min-h-[200px]">
         <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
-        <div className="container mx-auto px-4 py-12 sm:py-14 relative z-10">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 relative z-10">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-8 max-w-4xl mx-auto">
             <div className="text-center sm:text-left">
               <h3 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
@@ -125,7 +125,7 @@ const Footer = () => {
       {/* Main Footer — min-heights reserve space for the 4-column link/contact grid so async footer_links / settings queries don't push the copyright bar down (CLS) */}
       <div className="relative" style={{ background: 'hsl(230 40% 10%)' }}>
         <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] to-transparent pointer-events-none" />
-        <div className="container mx-auto px-4 py-14 sm:py-18 relative z-10 min-h-[820px] sm:min-h-[520px] lg:min-h-[360px]">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18 relative z-10 min-h-[820px] sm:min-h-[520px] lg:min-h-[360px]">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-14">
             {/* Brand */}
             <div className="space-y-6">
@@ -222,7 +222,7 @@ const Footer = () => {
 
         {/* Bottom bar */}
         <div className="border-t border-white/[0.08]">
-          <div className="container mx-auto px-4 py-6">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <p className="text-sm text-white/30 flex items-center gap-1.5">
                 {copyrightText || `© ${new Date().getFullYear()} ${siteName}. ${t('footer.rights')}.`}

@@ -50,6 +50,7 @@ final class SupabaseImportPlan
             'products' => ['offer_ends_at', 'warranty_text', 'warranty_terms', 'faqs', 'extra_cost', 'highlights', 'quantity_tiers', 'cross_sell_ids'],
             'order_items' => ['extra_cost', 'regular_price'],
             'product_reviews' => ['is_verified', 'district', 'image_url'],
+            'banners' => ['mobile_image_url'],
         ];
     }
 

@@ -84,7 +84,7 @@ const Header = () => {
       {/* ═══ Announcement — thin strip ═══ */}
       {!announcementLoading && announcementConfig?.is_active && announcementConfig?.text ? (
         <div className="bg-secondary text-secondary-foreground text-xs overflow-hidden">
-          <div className="container mx-auto px-4 flex items-center justify-between h-8">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-8">
             <div className="flex-1 overflow-hidden">
               <div className="whitespace-nowrap" style={{ animation: `scroll-left ${announcementConfig.scroll_speed ?? 8}s linear infinite` }}>
                 <span className="inline-flex items-center gap-2">
@@ -103,7 +103,7 @@ const Header = () => {
 
       {/* ═══ Main bar — single glassmorphism row ═══ */}
       <div className="glass-surface shadow-sm">
-        <div className="container mx-auto px-4">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center h-11 sm:h-16 gap-1.5 sm:gap-4">
             {/* Mobile hamburger */}
             <Button
@@ -264,7 +264,7 @@ const Header = () => {
       {/* Search overlay — slides down */}
       {searchOpen && (
         <div className="border-b border-border bg-background/95 backdrop-blur-xl animate-in slide-in-from-top-2 duration-200">
-          <div className="container mx-auto px-4 py-3">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-3">
             <form onSubmit={handleSearch} className="relative max-w-2xl mx-auto">
               <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <Input

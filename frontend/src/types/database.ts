@@ -196,6 +196,8 @@ export interface Banner {
   title_en: string | null;
   subtitle_en: string | null;
   image_url: string;
+  /** Optional phone-sized image (local column); phones show it instead of image_url. */
+  mobile_image_url?: string | null;
   link_url: string | null;
   is_active: boolean;
   sort_order: number;

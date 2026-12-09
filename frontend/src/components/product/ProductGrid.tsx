@@ -10,15 +10,19 @@ interface ProductGridProps {
   isLoading: boolean;
   title?: string;
   skeletonCount?: number;
+  /** Shop page: a filter column takes part of the width. */
+  withSidebar?: boolean;
 }
 
-const ProductGrid = ({ products, isLoading, title, skeletonCount = 10 }: ProductGridProps) => {
+const ProductGrid = ({ products, isLoading, title, skeletonCount = 10, withSidebar = false }: ProductGridProps) => {
+  // Four per row at most (owner, Dec 2026); next to the shop's filter column four fit from 1280 px.
+  const cols = withSidebar ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4';
   const { t } = useLanguage();
   const { getRating } = useProductRatings();
 
   if (isLoading) {
     return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-h-[400px] items-start">
+    <div className={`grid ${cols} gap-3 sm:gap-4 lg:gap-5 min-h-[400px] items-start`}>
         {Array.from({ length: skeletonCount }).map((_, i) => (
           <div key={i} className="space-y-2 border border-border overflow-hidden rounded-xl animate-pulse" style={{ animationDelay: `${i * 75}ms` }}>
             <Skeleton className="aspect-square" />
@@ -54,7 +58,7 @@ const ProductGrid = ({ products, isLoading, title, skeletonCount = 10 }: Product
           <div className="section-header-bar mt-2" />
         </div>
       )}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-h-[400px] items-start">
+      <div className={`grid ${cols} gap-3 sm:gap-4 lg:gap-5 min-h-[400px] items-start`}>
         {products.map((product, index) => (
           <ProductCard key={product.id} product={product} ratingData={getRating(product.id)} priority={index < 2} />
         ))}

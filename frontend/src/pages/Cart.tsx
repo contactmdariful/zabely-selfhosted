@@ -17,7 +17,7 @@ const Cart = () => {
     <Layout>
       <SEOHead title="Shopping Cart - Zabely.com" canonicalPath="/cart" noindex />
       <div className="page-header-minimal">
-        <div className="container mx-auto px-4">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <h1 className="font-bold text-foreground flex items-center gap-3">
             <ShoppingCart className="h-6 w-6 text-primary" />
             Shopping Cart
@@ -27,7 +27,7 @@ const Cart = () => {
           </h1>
         </div>
       </div>
-      <div className="container mx-auto px-4 py-6 pb-24 min-h-[60vh]">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 min-h-[60vh]">
 
         {items.length > 0 ? (
           <>

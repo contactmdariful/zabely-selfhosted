@@ -1,8 +1,6 @@
-import { ReactNode, useCallback, Suspense } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { ReactNode, Suspense } from 'react';
 import Header from './Header';
 import Footer from './Footer';
-import PullToRefresh from '@/components/common/PullToRefresh';
 import IdleMount from '@/components/common/IdleMount';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 
@@ -18,22 +16,14 @@ interface LayoutProps {
 }
 
 const Layout = ({ children, hideMobileNav = false }: LayoutProps) => {
-  const queryClient = useQueryClient();
-
-  const handleRefresh = useCallback(async () => {
-    await queryClient.invalidateQueries();
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }, [queryClient]);
-
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
-      <PullToRefresh onRefresh={handleRefresh}>
-        <main className={`flex-1 lg:pb-0 ${hideMobileNav ? 'pb-0' : 'pb-28'}`}>
+      {/* No custom pull-to-refresh: the phone browser's own pull-down reload works (owner, Dec 2026). */}
+      <main className={`flex-1 lg:pb-0 ${hideMobileNav ? 'pb-0' : 'pb-28'}`}>
           {children}
         </main>
-        <Footer />
-      </PullToRefresh>
+      <Footer />
       <IdleMount>
         <Suspense fallback={null}>
           {!hideMobileNav && <MobileBottomNav />}

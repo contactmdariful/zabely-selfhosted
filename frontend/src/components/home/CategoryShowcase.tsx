@@ -42,7 +42,7 @@ const categoryImageMap: Record<string, string> = {
   'accessories': accessoriesImg,
 };
 
-const CategoryShowcase = () => {
+const CategoryShowcase = ({ title = 'Shop by Category' }: { title?: string | null }) => {
   const { data: categories } = useCategoryTree();
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
@@ -73,7 +73,7 @@ const CategoryShowcase = () => {
       {/* Section header with nav arrows */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-4 sm:mb-8 gap-2 sm:gap-0">
         <div>
-          <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-foreground">Shop by Category</h2>
+          <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-foreground">{title || 'Shop by Category'}</h2>
           <div className="h-1 w-10 rounded-full bg-primary mt-2" />
         </div>
         <div className="flex items-center gap-2">

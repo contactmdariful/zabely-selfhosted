@@ -44,7 +44,7 @@ const ContactUs = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-8 space-y-6">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <Skeleton className="h-48 w-full rounded-2xl" />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Skeleton className="h-80" />
@@ -96,13 +96,13 @@ const ContactUs = () => {
       />
 
       <div className="page-header-minimal">
-        <div className="container mx-auto px-4 text-center max-w-3xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center max-w-3xl">
           <h1 className="font-bold text-foreground">Get in Touch</h1>
           <p className="text-muted-foreground mt-2">We'd love to hear from you. Reach out anytime!</p>
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-8 md:py-12 max-w-5xl space-y-10">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 max-w-5xl space-y-10">
         {/* DB content */}
         {content && (
           <Card>

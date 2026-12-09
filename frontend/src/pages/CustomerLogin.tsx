@@ -255,7 +255,7 @@ const CustomerLogin = () => {
     return (
       <Layout>
       <SEOHead title="Customer Login - Zabely.com" canonicalPath="/customer/login" noindex />
-        <div className="container mx-auto px-4 py-8">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="max-w-md mx-auto">
             <Card>
               <CardHeader className="text-center">
@@ -303,7 +303,7 @@ const CustomerLogin = () => {
   if (view === 'forgot-password') {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-8">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="max-w-md mx-auto">
             <h1 className="text-2xl font-bold text-center mb-6">Reset Password</h1>
             <Card>
@@ -400,11 +400,11 @@ const CustomerLogin = () => {
   return (
     <Layout>
       <div className="page-header-minimal">
-        <div className="container mx-auto px-4 text-center">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h1 className="font-bold text-foreground">Customer Login</h1>
         </div>
       </div>
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="max-w-md mx-auto">
 
           <Tabs value={tab} onValueChange={(v) => setTab(v as 'otp' | 'password')}>

@@ -16,7 +16,9 @@ import {
 } from '@dnd-kit/sortable';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useHomepageSections, useUpdateHomepageSection, useReorderHomepageSections, HomepageSection } from '@/hooks/useHomepageSections';
+import { useHomepageSections, useUpdateHomepageSection, useReorderHomepageSections, useCreateHomepageSection, useDeleteHomepageSection, HomepageSection } from '@/hooks/useHomepageSections';
+import { Button } from '@/components/ui/button';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import SortableSectionItem from './SortableSectionItem';
 import SectionEditModal from './SectionEditModal';
@@ -25,6 +27,9 @@ const HomepageSectionsTab = () => {
   const { data: sections, isLoading } = useHomepageSections();
   const updateSection = useUpdateHomepageSection();
   const reorderSections = useReorderHomepageSections();
+  const createSection = useCreateHomepageSection();
+  const deleteSection = useDeleteHomepageSection();
+  const [creating, setCreating] = useState(false);
   const [localSections, setLocalSections] = useState<HomepageSection[] | null>(null);
   const [editingSection, setEditingSection] = useState<HomepageSection | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -52,13 +57,36 @@ const HomepageSectionsTab = () => {
     }
   };
 
+  const handleAdd = () => {
+    setCreating(true);
+    setEditingSection(null);
+    setIsEditModalOpen(true);
+  };
+
+  const handleDelete = async (section: HomepageSection) => {
+    if (!window.confirm(`Delete the row "${section.title_en || section.section_key}" from the home page?`)) return;
+    try {
+      await deleteSection.mutateAsync(section.id);
+      toast.success('Row deleted');
+    } catch {
+      toast.error('Failed to delete row');
+    }
+  };
+
   const handleEdit = (section: HomepageSection) => {
+    setCreating(false);
     setEditingSection(section);
     setIsEditModalOpen(true);
   };
 
-  const handleSaveEdit = async (id: string, updates: Partial<HomepageSection>) => {
+  const handleSaveEdit = async (id: string | null, updates: Partial<HomepageSection>) => {
     try {
+      if (!id) {
+        const nextOrder = Math.max(-1, ...(displaySections ?? []).map((s) => s.sort_order)) + 1;
+        await createSection.mutateAsync({ title_en: updates.title_en || 'Products', subtitle_en: updates.subtitle_en ?? null, sort_order: nextOrder, settings: updates.settings ?? {} });
+        toast.success('Row added — drag it to where it should appear');
+        return;
+      }
       await updateSection.mutateAsync({ id, updates });
       toast.success('Section updated successfully');
     } catch {
@@ -109,10 +137,15 @@ const HomepageSectionsTab = () => {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Homepage Sections</CardTitle>
-          <CardDescription>
-            Drag to reorder sections. Click edit to change title and subtitle. Toggle visibility on the homepage.
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>Homepage Sections</CardTitle>
+              <CardDescription>
+                Drag to reorder. Edit to change the title. Switch off to hide. Add a row for any category (8 products, “View all” opens the category).
+              </CardDescription>
+            </div>
+            <Button onClick={handleAdd}><Plus className="mr-1 h-4 w-4" />Add category row</Button>
+          </div>
         </CardHeader>
         <CardContent>
           <DndContext
@@ -131,6 +164,7 @@ const HomepageSectionsTab = () => {
                     section={section}
                     onToggleVisibility={handleToggleVisibility}
                     onEdit={handleEdit}
+                    onDelete={handleDelete}
                   />
                 ))}
               </div>
@@ -141,10 +175,11 @@ const HomepageSectionsTab = () => {
 
       <SectionEditModal
         section={editingSection}
+        creating={creating}
         open={isEditModalOpen}
         onOpenChange={setIsEditModalOpen}
         onSave={handleSaveEdit}
-        isSaving={updateSection.isPending}
+        isSaving={updateSection.isPending || createSection.isPending}
       />
     </>
   );

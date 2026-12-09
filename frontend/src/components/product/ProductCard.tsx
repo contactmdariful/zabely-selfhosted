@@ -27,7 +27,7 @@ interface ProductCardProps {
   cartOnly?: boolean;
 }
 
-const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }: ProductCardProps) => {
+const ProductCard = ({ product, ratingData, priority = false, cartOnly = true }: ProductCardProps) => {
   const freeDelivery = useFreeDelivery(product.free_shipping);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'buy' | 'cart'>('buy');
