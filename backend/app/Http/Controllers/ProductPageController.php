@@ -51,7 +51,7 @@ class ProductPageController extends Controller
         }
         try {
             $rev = (int) DB::table('storefront_revision')->where('id', 1)->value('rev');
-            $data = Cache::remember('product-page:v1:'.$rev.':'.sha1($slug), 600, fn () => $this->load($slug) ?? false);
+            $data = Cache::remember('product-page:v2:'.$rev.':'.sha1($slug), 600, fn () => $this->load($slug) ?? false);
             $html = $data ? $this->render($shell, $slug, $data) : $shell;
         } catch (Throwable $e) {
             report($e);
@@ -92,7 +92,11 @@ class ProductPageController extends Controller
             return null;
         }
 
-        return ['row' => $rows[0], 'colors' => $this->read('colors', ['select' => '*', 'is_active' => 'eq.true', 'order' => 'name.asc'])];
+        return [
+            'row' => $rows[0],
+            'colors' => $this->read('colors', ['select' => '*', 'is_active' => 'eq.true', 'order' => 'name.asc']),
+            'settings' => $this->read('site_settings', ['select' => 'key,value', 'order' => 'key.asc']),
+        ];
     }
 
     /** An anonymous /rest/v1 read (same access rules and response shape as the app's own request). */
@@ -156,6 +160,13 @@ class ProductPageController extends Controller
         $pos = stripos($html, '</head>');
         $html = $pos === false ? $html : substr($html, 0, $pos).$head.substr($html, $pos);
 
+        // First-screen snapshot (made at deploy): only while it still shows exactly today's product and settings.
+        $snap = $this->snapshot($slug, $p, $data['settings'] ?? []);
+        if ($snap !== null && str_contains($html, '<div id="root"></div>')) {
+            $html = str_replace('<div id="root"></div>', '<div id="root">'.$snap.'</div>', $html);
+            $html = preg_replace('/<html\b/i', '<html data-prerender-path="'.$e('/product/'.$slug).'"', $html, 1);
+        }
+
         // The photo preload goes right after <meta charset>, so it starts before CSS and app code.
         if ($preload !== '' && preg_match('/<meta charset="[^"]*"\s*\/?>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
             $at = $m[0][1] + strlen($m[0][0]);
@@ -163,6 +174,39 @@ class ProductPageController extends Controller
         }
 
         return $html;
+    }
+
+    /**
+     * The snapshot's HTML when its basis equals the current product and site settings (same fields as
+     * basisOf() in frontend/scripts/snapshot-products.mjs); null otherwise, or when there is none.
+     */
+    private function snapshot(string $slug, array $row, array $settings): ?string
+    {
+        $file = public_path('__snapshots/product/'.rawurlencode($slug).'.json');
+        if (! is_file($file)) {
+            return null;
+        }
+        $snap = json_decode((string) file_get_contents($file), true);
+        if (! is_array($snap) || ! is_string($snap['html'] ?? null) || ! is_array($snap['basis'] ?? null)) {
+            return null;
+        }
+        $now = json_decode(json_encode(self::basis($row, $settings), JSON_PRESERVE_ZERO_FRACTION), true);
+
+        return $snap['basis'] == $now ? $snap['html'] : null;
+    }
+
+    /** What a snapshot shows: the product (stock as in/out only) and every site setting. */
+    public static function basis(array $row, array $settings): array
+    {
+        $images = $row['product_images'] ?? [];
+        usort($images, fn ($a, $b) => ($a['sort_order'] ?? 0) <=> ($b['sort_order'] ?? 0));
+        $variants = array_map(fn ($v) => ['id' => $v['id'] ?? null, 'in_stock' => (float) ($v['stock'] ?? 0) > 0,
+            'color' => $v['color']['name'] ?? null, 'size' => $v['size']['name'] ?? null], $row['product_variants'] ?? []);
+        unset($row['product_variants'], $row['product_images'], $row['updated_at']);
+        $row['images'] = array_map(fn ($i) => $i['image_url'] ?? null, $images);
+        $row['variants'] = $variants;
+
+        return ['product' => $row, 'settings' => $settings];
     }
 
     /** The product page's own code files, from the build manifest (empty when there is none). */

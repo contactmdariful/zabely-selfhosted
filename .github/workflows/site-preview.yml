@@ -80,6 +80,14 @@ jobs:
           nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:4173/ && break; sleep 1; done
           curl -s -o /dev/null -w "storefront_bootstrap via preview: %{http_code}\n" -X POST http://127.0.0.1:4173/rest/v1/rpc/storefront_bootstrap -H 'apikey: x' -H 'content-type: application/json' -d '{}'
+      - name: Product snapshots, and the built site inside Laravel (like the server)
+        if: inputs.script == 'product-speed.mjs'
+        working-directory: frontend
+        run: |
+          npm i --no-save --no-audit --no-fund playwright-core@1.49.1
+          SITE_ORIGIN=http://127.0.0.1:8000 node scripts/snapshot-products.mjs
+          cp -r dist/. ../backend/public/
+          curl -s http://127.0.0.1:8000/product/zabely-luxesteel-shoe-organizer-rack | grep -o '__PRODUCT_BOOTSTRAP__\|data-prerender-path="[^"]*"' | sort -u
       - name: Open every page
         working-directory: frontend
         env:
@@ -111,7 +119,7 @@ jobs:
           git add -A && git commit -q -m "Storefront screenshots from site preview run ${{ github.run_id }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-shots
       - name: Admin screenshots to the admin-shots branch (private repo; delete the branch after review)
-        if: always() && (inputs.script == 'admin-ui.mjs' || inputs.script == 'product-page.mjs' || inputs.script == 'admin-profile.mjs' || inputs.script == 'accounting.mjs')
+        if: always() && (inputs.script == 'admin-ui.mjs' || inputs.script == 'product-page.mjs' || inputs.script == 'product-speed.mjs' || inputs.script == 'admin-profile.mjs' || inputs.script == 'accounting.mjs')
         run: |
           cd "$RUNNER_TEMP/site-walk/shots"
           git init -q && git checkout -q -b admin-shots

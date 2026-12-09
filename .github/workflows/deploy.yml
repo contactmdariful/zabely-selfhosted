@@ -120,6 +120,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx vite build
+          # First-screen snapshots of product pages (read-only against the live site; never fails the deploy)
+          npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null 2>&1 && SITE_ORIGIN="$SITE_URL" node scripts/snapshot-products.mjs || echo "snapshots skipped"
           tar -czf $RUNNER_TEMP/out/web.tar.gz -C dist .
           du -h $RUNNER_TEMP/out/web.tar.gz
 
@@ -221,10 +223,11 @@ jobs:
           # Ask this server directly, even while the domain's DNS still points elsewhere
           curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) "$@"; }
           sleep 3
-          for p in / /up /sitemap.xml /favicon.ico; do
+          for p in / /up /sitemap.xml /favicon.ico /product/zabely-luxesteel-shoe-organizer-rack; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"
           done
           echo "rpc storefront_bootstrap -> $(curl -s -o /tmp/b.json -w '%{http_code}' --max-time 20 -X POST "$SITE_URL/rest/v1/rpc/storefront_bootstrap" -H 'apikey: x' -H 'content-type: application/json' -d '{}') $(head -c 120 /tmp/b.json)"
+          echo "product page -> $(curl -s --max-time 20 "$SITE_URL/product/zabely-luxesteel-shoe-organizer-rack" | grep -o '__PRODUCT_BOOTSTRAP__\|data-prerender-path="[^"]*"' | sort -u | tr '\n' ' ')"
           echo "products -> $(curl -s --max-time 20 "$SITE_URL/rest/v1/products?select=id,cost_price&limit=1" -H 'apikey: x' | head -c 200)"
           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/up")
           [ "$code" = 200 ] || { echo "Laravel /up answered $code"; $SSH "tail -n 40 ~/zabely-app/shared/storage/logs/laravel-\$(date -u +%F).log 2>/dev/null; ls ~/zabely-app/shared/storage/logs"; exit 1; }
