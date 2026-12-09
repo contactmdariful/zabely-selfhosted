@@ -77,6 +77,8 @@ jobs:
                 console.log(process.argv[1], "score="+Math.round(r.categories.performance.score*100), "FCP="+Math.round(n("first-contentful-paint")), "LCP="+Math.round(n("largest-contentful-paint")), "TBT="+Math.round(n("total-blocking-time")), "CLS="+n("cumulative-layout-shift")?.toFixed(3), "SI="+Math.round(n("speed-index")), "JS="+Math.round((a["resource-summary"]?.details?.items||[]).find(x=>x.resourceType==="script")?.transferSize/1024)+"KB");
                 console.log("   LCP element:", lcpEl.slice(0,160));
                 console.log("   LCP phases:", JSON.stringify(br).slice(0,300));
+                if(process.argv[1].endsWith("#1")){const nr=(a["network-requests"]?.details?.items||[]).filter(x=>x.resourceType==="Script"||x.resourceType==="Font"||x.resourceType==="Stylesheet"||x.resourceType==="Image"||x.resourceType==="Fetch");
+                  for(const x of nr) console.log("   req", x.resourceType, Math.round((x.transferSize||0)/1024)+"KB", "start="+Math.round(x.networkRequestTime||x.startTime||0), "end="+Math.round(x.networkEndTime||x.endTime||0), String(x.url).replace("https://zabely.com","").slice(0,110));}
               ' "$url #$i"
             done
           done
