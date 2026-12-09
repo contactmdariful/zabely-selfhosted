@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, Suspense } from 'react';
+import { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
@@ -15,7 +15,7 @@ import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
 import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
-import { FaqSection, HighlightsSection, OfferBlock, QuantityOffer, SpecsSection, TrustRow, splitProductName } from '@/components/product/PurchasePanel';
+import { OfferBlock, QuantityOffer, ShortDescription, splitProductName } from '@/components/product/PurchasePanel';
 import { useFreeDelivery } from '@/hooks/useSettings';
 import CrossSellSection from '@/components/product/CrossSellSection';
 import { trackOrderButton } from '@/lib/clarityEvents';
@@ -27,7 +27,6 @@ import { productOffers } from '@/lib/productOffers';
 
 import { toast } from 'sonner';
 import { trackMetaEvent } from '@/lib/metaPixel';
-import DOMPurify from 'dompurify';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 import {
   AlertDialog,
@@ -40,7 +39,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-const ProductTabs = lazyWithRetry(() => import('@/components/product/ProductTabs'));
 const RelatedProducts = lazyWithRetry(() => import('@/components/product/RelatedProducts'));
 const ProductReviews = lazyWithRetry(() => import('@/components/product/ProductReviews'));
 
@@ -53,17 +51,16 @@ const ProductDetail = () => {
   const variants = product?.variants ?? [];
   const { data: globalColors = [] } = useActiveColors();
   const { data: ratingData } = useProductRating(product?.id || '');
-  const specifications = useMemo(() => [...(product?.specifications ?? [])].sort((a, b) => a.sort_order - b.sort_order), [product?.specifications]);
   const { data: footerSettings } = useFooterSettings();
 
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const mainOrderRef = useRef<HTMLDivElement>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{ existingQty: number; mode: 'cart' | 'buy' } | null>(null);
 
   const name = product?.name_en || '';
   const titleParts = splitProductName(name);
-  const description = product?.description_en || '';
   const productImages = product?.images || [];
   const productCategories = product?.categories || [];
   const categoryIds = productCategories.map(c => c.id);
@@ -304,7 +301,7 @@ const ProductDetail = () => {
           <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:space-y-6">
             {/* One name: Bangla title, the English part as a small subtitle (desktop) */}
             <div>
-              <h1 className="font-bangla text-lg font-bold leading-snug tracking-normal text-foreground line-clamp-2 break-words md:text-3xl md:line-clamp-none">{titleParts.main}</h1>
+              <h1 className="font-bangla text-[19px] font-semibold leading-snug tracking-normal text-foreground line-clamp-2 break-words md:text-3xl md:line-clamp-none">{titleParts.main}</h1>
               {titleParts.sub && <p className="mt-1 hidden text-sm text-muted-foreground md:block md:text-base">{titleParts.sub}</p>}
               <div className={`mt-2 flex-wrap items-center gap-2 ${totalStock > 0 ? 'hidden md:flex' : 'flex'}`}>
                 {ratingData && ratingData.reviewCount > 0 ? (
@@ -325,18 +322,13 @@ const ProductDetail = () => {
               savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null}
               onOrder={canBuy ? handleBuyNow : undefined} />
 
-            <TrustRow />
 
             {canBuy && (product.quantity_tiers?.length ?? 0) > 0 && (
               <QuantityOffer price={product.price} tiers={product.quantity_tiers!} quantity={quantity}
                 maxQuantity={selectedStock} onChange={setQuantity} />
             )}
 
-            {product.short_description && (
-              <p className="font-bangla whitespace-pre-line text-base leading-[1.8] text-foreground md:text-[17px]">
-                {product.short_description}
-              </p>
-            )}
+            {product.short_description && <ShortDescription text={product.short_description} />}
 
             <div className="space-y-4">
             {/* Color Selection */}
@@ -391,46 +383,44 @@ const ProductDetail = () => {
               </div>
             )}
 
-            {/* Quantity: one compact row */}
-            {canBuy && (
-              <div className="flex items-center justify-between gap-3 font-bangla">
-                <h2 className="text-[15px] font-semibold text-foreground">পরিমাণ</h2>
-                <div className="flex items-center rounded-lg border border-border">
-                  <Button aria-label="Decrease quantity" variant="ghost" size="icon" className="h-10 w-10 rounded-none" onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1}>
+            {/* Buy box: quantity + add to cart side by side, then the big order button (gently nudges). */}
+            <div className="space-y-3">
+              <div className="flex gap-3">
+                <div className="flex h-12 shrink-0 items-center rounded-lg border border-border bg-card">
+                  <button type="button" aria-label="Decrease quantity" className="flex h-12 w-11 items-center justify-center text-foreground disabled:opacity-30 touch-manipulation"
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={!canBuy || quantity <= 1}>
                     <Minus className="h-4 w-4" />
-                  </Button>
-                  <span className="w-10 text-center text-base font-bold text-foreground">{quantity}</span>
-                  <Button aria-label="Increase quantity" variant="ghost" size="icon" className="h-10 w-10 rounded-none" onClick={() => setQuantity(Math.min(selectedStock, quantity + 1))} disabled={quantity >= selectedStock}>
+                  </button>
+                  <span className="w-9 text-center text-base font-semibold tabular-nums text-foreground" aria-live="polite">{quantity}</span>
+                  <button type="button" aria-label="Increase quantity" className="flex h-12 w-11 items-center justify-center text-foreground disabled:opacity-30 touch-manipulation"
+                    onClick={() => setQuantity(Math.min(selectedStock, quantity + 1))} disabled={!canBuy || quantity >= selectedStock}>
                     <Plus className="h-4 w-4" />
-                  </Button>
+                  </button>
                 </div>
+                <Button
+                  variant="outline"
+                  className="h-12 flex-1 rounded-lg border-2 border-primary font-bangla text-[15px] font-semibold text-primary hover:bg-primary/5 hover:text-primary"
+                  disabled={!canBuy || isAdding}
+                  onClick={handleAddToCart}
+                >
+                  <ShoppingCart className="mr-2 h-4 w-4" />
+                  কার্টে যোগ করুন
+                </Button>
               </div>
-            )}
-
-            {/* One clear action; the cart is secondary */}
-            <div className="hidden md:grid grid-cols-[1fr_auto] gap-3">
-              <Button
-                size="lg"
-                className="h-14 rounded-lg font-bangla text-lg font-bold"
-                disabled={!canBuy || isAdding}
-                data-order-source="inline"
-                onClick={() => { trackOrderButton('inline'); handleBuyNow(); }}
-              >
-                {isAdding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
-                এখনই অর্ডার করুন
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="h-14 rounded-lg font-bangla text-sm font-semibold"
-                disabled={!canBuy || isAdding}
-                onClick={handleAddToCart}
-              >
-                <ShoppingCart className="mr-2 h-4 w-4" />
-                কার্টে রাখুন
-              </Button>
+              <div ref={mainOrderRef}>
+                <Button
+                  size="lg"
+                  className="order-nudge h-14 w-full rounded-lg font-bangla text-lg font-bold"
+                  disabled={!canBuy || isAdding}
+                  data-order-source="inline"
+                  onClick={() => { trackOrderButton('inline'); handleBuyNow(); }}
+                >
+                  {isAdding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
+                  এখনই অর্ডার করুন
+                </Button>
+              </div>
               {footerSettings?.contact_phone && (
-                <p className="col-span-2 flex items-center justify-center gap-1.5 font-bangla text-sm text-muted-foreground">
+                <p className="hidden items-center justify-center gap-1.5 font-bangla text-sm text-muted-foreground md:flex">
                   <Phone className="h-3.5 w-3.5 shrink-0" /> প্রশ্ন থাকলে কল করুন:
                   <a href={`tel:${footerSettings.contact_phone.replace(/[^0-9+]/g, '')}`} className="text-foreground underline underline-offset-4">{footerSettings.contact_phone}</a>
                 </p>
@@ -441,11 +431,8 @@ const ProductDetail = () => {
           </div>
         </div>
 
-        {/* Below the first screen: benefits, size, reviews, questions, then the full description. */}
+        {/* Below the first screen: reviews (when any), suggested add-ons, then more products. Nothing else (owner, Dec 2026). */}
         <div className="mt-8 space-y-8 md:mt-14 md:space-y-12">
-          <HighlightsSection highlights={product.highlights} />
-          <SpecsSection specifications={specifications} />
-
           <LazyMount minHeight={0} rootMargin="600px">
             <Suspense fallback={null}>
               <ProductReviews productId={product.id} />
@@ -454,20 +441,14 @@ const ProductDetail = () => {
 
           <CrossSellSection ids={product.cross_sell_ids} />
 
-          <FaqSection freeShipping={offers.freeShipping} faqs={product.faqs} />
-
-          <Suspense fallback={<Skeleton className="h-48 w-full" />}>
-            <ProductTabs description={description} descriptionHtml={product.description_html} sku={product.sku} specifications={[]} />
-          </Suspense>
+          {primaryCategory && (
+            <LazyMount minHeight={280} rootMargin="600px">
+              <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+                <RelatedProducts productId={product.id} categoryIds={[primaryCategory.id]} />
+              </Suspense>
+            </LazyMount>
+          )}
         </div>
-
-        {primaryCategory && (
-          <LazyMount minHeight={280} rootMargin="600px">
-            <Suspense fallback={<Skeleton className="h-48 w-full mt-6" />}>
-              <RelatedProducts productId={product.id} categoryIds={[primaryCategory.id]} />
-            </Suspense>
-          </LazyMount>
-        )}
       </div>
 
       <MobileCTA
@@ -479,6 +460,9 @@ const ProductDetail = () => {
         onAddToCart={handleAddToCart}
         disabled={!canBuy}
         isAdding={isAdding}
+        watchRef={mainOrderRef}
+        name={titleParts.main}
+        imageUrl={productImages[0]?.image_url}
       />
 
       <AlertDialog open={!!duplicatePrompt} onOpenChange={(o) => !o && setDuplicatePrompt(null)}>

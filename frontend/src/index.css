@@ -171,15 +171,42 @@
   }
 }
 
-/* Inter – clean editorial font */
+/* Bangla: Hind Siliguri (self-hosted, Bengali glyphs only). Its Bangla digits (১ in particular) read
+   poorly at normal weight, so Bangla digits alone come from a tiny Noto Sans Bengali subset ("ZB Digits").
+   Prices are written in English digits anyway. Latin stays on Inter/Outfit. */
+@font-face {
+  font-family: 'ZB Digits';
+  src: url('/fonts/zb-bangla-digits-v1.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+09E6-09EF;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  src: url('/fonts/hind-siliguri-bengali-400-v1.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  src: url('/fonts/hind-siliguri-bengali-600-v1.woff2') format('woff2');
+  font-weight: 500 600;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
+  src: url('/fonts/hind-siliguri-bengali-700-v1.woff2') format('woff2');
+  font-weight: 700 900;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
 :root {
-  /* Bangla glyphs come from Noto Sans Bengali (clear, open letterforms); Latin
-     stays on Inter/Outfit, so only Noto's Bengali subset is downloaded. All three
-     are variable fonts (one file per subset instead of one per weight). */
-  --font-bangla: 'Noto Sans Bengali';
-  --font-body: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
-  --font-display: 'Outfit', 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --font-bangla: 'ZB Digits', 'Hind Siliguri';
+  --font-body: 'Inter', 'ZB Digits', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Inter', 'ZB Digits', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+  --font-display: 'Outfit', 'Inter', 'ZB Digits', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
 }
 
 body {
@@ -323,6 +350,23 @@ h1, h2, h3, h4, h5, h6 {
   }
   @media (prefers-reduced-motion: reduce) {
     .animate-cta-zoom { animation: none; }
+  }
+
+  /* Product page order button: a short shake every 4.5 s to catch the eye (owner, Dec 2026). */
+  @keyframes order-nudge {
+    0%, 82%, 100% { transform: translateX(0) rotate(0); }
+    84% { transform: translateX(-3px) rotate(-1deg); }
+    87% { transform: translateX(3px) rotate(1deg); }
+    90% { transform: translateX(-3px) rotate(-1deg); }
+    93% { transform: translateX(2px) rotate(0.5deg); }
+    96% { transform: translateX(-1px) rotate(0); }
+  }
+  .order-nudge {
+    animation: order-nudge 4.5s ease-in-out 1.5s infinite;
+  }
+  .order-nudge:hover, .order-nudge:focus-visible, .order-nudge:disabled { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) {
+    .order-nudge { animation: none; }
   }
 
   /* Page hero — clean modern version */

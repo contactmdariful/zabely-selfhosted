@@ -1,5 +1,4 @@
 import { Clock3, Truck, Zap } from 'lucide-react';
-import { bnNumber } from '@/lib/bnNumber';
 import { trackOrderButton } from '@/lib/clarityEvents';
 
 interface ProductOfferBadgesProps {
@@ -21,7 +20,7 @@ export default function ProductOfferBadges({ discountPercent, freeShipping, limi
         {discountPercent > 0 && (
           <span className="gallery-discount-badge inline-flex items-center gap-0.5 rounded-full bg-gallery-discount px-2 py-0.5 text-gallery-badge-foreground">
             <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
-            <span className="text-[11px] font-extrabold leading-snug sm:text-xs">{discountPercent}% ছাড়</span>
+            <span className="text-[11px] font-extrabold leading-snug sm:text-xs">{discountPercent}% OFF</span>
           </span>
         )}
         {freeShipping && (
@@ -41,35 +40,17 @@ export default function ProductOfferBadges({ discountPercent, freeShipping, limi
   }
 
   if (onClick) {
-    // Product page overlay: tappable (each target at least 44 px tall), opens the order form.
+    // Product page overlay: one clean "33% OFF" badge only (owner, Dec 2026). Tappable (44 px target),
+    // opens the order form.
+    if (discountPercent <= 0) return null;
     const tap = (e: React.MouseEvent) => { e.stopPropagation(); trackOrderButton('badge'); onClick(); };
-    const pill = 'inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-sm font-bold leading-snug shadow-sm';
     return (
-      <div className="absolute left-1.5 top-1.5 z-10 flex max-w-[calc(100%-4rem)] flex-wrap items-start font-bangla md:left-2.5 md:top-2.5">
-        {discountPercent > 0 && (
-          <button type="button" onClick={tap} aria-label="অফারে অর্ডার করুন" data-order-source="badge" className="flex min-h-11 items-center px-1 touch-manipulation">
-            <span className={`gallery-discount-badge ${pill} bg-gallery-discount text-gallery-badge-foreground`}>
-              <Zap className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
-              <span className="font-extrabold">{bnNumber(discountPercent)}% ছাড়</span>
-            </span>
-          </button>
-        )}
-        {freeShipping && (
-          <button type="button" onClick={tap} aria-label="অফারে অর্ডার করুন" data-order-source="badge" className="flex min-h-11 items-center px-1 touch-manipulation">
-            <span className={`gallery-shipping-badge ${pill} bg-gallery-shipping text-gallery-badge-foreground`}>
-              <Truck className="gallery-shipping-icon h-4 w-4 shrink-0" aria-hidden="true" />
-              ফ্রি ডেলিভারি
-            </span>
-          </button>
-        )}
-        {limitedOffer && (
-          <button type="button" onClick={tap} aria-label="অফারে অর্ডার করুন" data-order-source="badge" className="flex min-h-11 items-center px-1 touch-manipulation">
-            <span className={`gallery-limited-badge ${pill} border border-primary bg-gallery-limited text-gallery-discount`}>
-              <Clock3 className="gallery-clock-icon h-4 w-4 shrink-0" aria-hidden="true" />
-              লিমিটেড অফার
-            </span>
-          </button>
-        )}
+      <div className="absolute left-1.5 top-1.5 z-10 md:left-2.5 md:top-2.5">
+        <button type="button" onClick={tap} aria-label="অফারে অর্ডার করুন" data-order-source="badge" className="flex min-h-11 items-center px-1 touch-manipulation">
+          <span className="gallery-discount-badge inline-flex items-center rounded-md bg-gallery-discount px-2.5 py-1 text-sm font-bold leading-snug text-gallery-badge-foreground shadow-sm">
+            {discountPercent}% OFF
+          </span>
+        </button>
       </div>
     );
   }
@@ -86,7 +67,7 @@ export default function ProductOfferBadges({ discountPercent, freeShipping, limi
       {discountPercent > 0 && (
         <span className={`gallery-discount-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-gallery-discount ${badgePad} text-gallery-badge-foreground`}>
           <Zap className={`${badgeIcon} shrink-0 fill-current`} aria-hidden="true" />
-          <span className={`${badgeText} font-extrabold leading-snug`}>{discountPercent}% ছাড়</span>
+          <span className={`${badgeText} font-extrabold leading-snug`}>{discountPercent}% OFF</span>
         </span>
       )}
       {freeShipping && (
