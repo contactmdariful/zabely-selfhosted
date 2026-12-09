@@ -1,4 +1,6 @@
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
+import { useQuery } from '@tanstack/react-query';
+import { clearCoupon, getCoupon } from '@/lib/coupon';
 import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -208,7 +210,19 @@ const CheckoutModal = () => {
     ? (shippingRates?.[shippingZone] ?? (shippingZone === 'inside_dhaka' ? 80 : 130))
     : 0;
   const subtotal = getCartTotal();
-  const total = subtotal + shippingCost;
+  // Coupon from the ad link: shown here, checked again by the server when the order is placed.
+  const couponCode = getCoupon();
+  const { data: couponQuote } = useQuery({
+    queryKey: ['coupon-quote', couponCode, subtotal],
+    enabled: isCheckoutOpen && !!couponCode && subtotal > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.rpc('public_coupon_quote' as never, { _code: couponCode, _subtotal: subtotal } as never);
+      return data as { valid: boolean; code: string; discount: number; message: string | null } | null;
+    },
+  });
+  const couponDiscount = couponQuote?.valid ? couponQuote.discount : 0;
+  const total = subtotal + shippingCost - couponDiscount;
 
   // Draft persistence is local-only and cheap, so it stays on a short debounce.
   useEffect(() => {
@@ -258,6 +272,7 @@ const CheckoutModal = () => {
       advancePaymentAmount: 0,
       riskScore: 0,
       isFlagged: false,
+      couponCode: couponDiscount > 0 ? couponCode : null,
     });
   };
 
@@ -266,6 +281,7 @@ const CheckoutModal = () => {
     clearOrderRequestId();
     clearCheckoutDraft();
     clarityEvent('order_success');
+    clearCoupon();
     clarityUpgrade('order_success');
     draftCapture.converted(saved.orderId);
     // Cleanup abandoned checkout (immediate + delayed retry for race condition)
@@ -483,6 +499,12 @@ const CheckoutModal = () => {
                             <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
                             <span className={freeShipping ? 'font-semibold text-primary' : ''}>{freeShipping ? 'ফ্রি' : shippingZone ? `৳${shippingCost}` : 'ডেলিভারি এলাকা নির্বাচন করুন'}</span>
                           </div>
+                          {couponDiscount > 0 && (
+                            <div className="flex justify-between text-sm" data-coupon-line>
+                              <span className="text-muted-foreground">কুপন {couponQuote?.code}</span>
+                              <span className="font-semibold text-emerald-700">−৳{couponDiscount}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between font-bold text-base pt-1 border-t">
                             <span>মোট</span>
                             <span className="text-primary">৳{total}</span>

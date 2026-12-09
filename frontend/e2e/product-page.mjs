@@ -112,9 +112,21 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   if (r.body?.[0]?.quantity_tiers?.[0]?.qty !== 2 || r.body?.[0]?.cross_sell_ids?.[0] !== other.id || (r.body?.[0]?.highlights || []).length !== 3) throw new Error('offer not saved');
 });
 
+await step(admin.tab, 'admin: a coupon', async () => {
+  const { tab } = admin;
+  await tab.goto(`${BASE}/admin/coupons`, { waitUntil: 'load' });
+  await tab.getByRole('button', { name: 'New coupon' }).click();
+  await tab.fill('#cp-code', 'TEST10');
+  await tab.fill('#cp-value', '10');
+  await tab.fill('#cp-max', '300');
+  await tab.getByRole('button', { name: 'Save coupon' }).click();
+  await tab.getByText('TEST10').first().waitFor({ timeout: 8000 });
+  await tab.screenshot({ path: `${OUT}/admin-coupons.png` });
+});
+
 const PHONE = { width: 375, height: 812 };
-async function openProduct(tab) {
-  await tab.goto(`${BASE}/product/${product.slug}`, { waitUntil: 'networkidle' });
+async function openProduct(tab, query = '') {
+  await tab.goto(`${BASE}/product/${product.slug}${query}`, { waitUntil: 'networkidle' });
   await tab.waitForSelector('[data-order-source="price_box"]', { timeout: 20_000 });
 }
 async function closeCheckout(tab) {
@@ -220,8 +232,8 @@ async function closeCheckout(tab) {
 // ---- quantity offer, suggestion, and adding to the order just placed
 {
   const { ctx, tab } = await ctxFor(PHONE);
-  await openProduct(tab);
-  await step(tab, 'phone: quantity offer, suggestion, order and add after ordering', async () => {
+  await openProduct(tab, '?coupon=test10');
+  await step(tab, 'phone: quantity offer, coupon link, suggestion, order and add after ordering', async () => {
     await tab.locator('[data-quantity-offer="2"]').click();
     for (let y = 0; y < 8; y++) { await tab.mouse.wheel(0, 500); await tab.waitForTimeout(150); }
     await tab.locator(`[data-cross-sell="${other.id}"]`).waitFor({ timeout: 8000 }); // suggestion shown
@@ -232,7 +244,7 @@ async function closeCheckout(tab) {
     await tab.getByPlaceholder('বাসা, রোড, এলাকা, জেলা').fill('বাসা ৫, রোড ২, উত্তরা, ঢাকা');
     await tab.getByRole('radio', { name: 'ঢাকার ভিতরে' }).click();
     const label = await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).innerText();
-    console.log('  confirm:', label);
+    console.log('  confirm:', label, '|', await tab.locator('[data-coupon-line]').innerText());
     await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
     await tab.waitForURL((u) => u.pathname.startsWith('/order-success'), { timeout: 30_000 });
     const order = await authed(admin.tab, '/rest/v1/orders?select=id,subtotal,total,order_items(product_id,quantity,product_price)&customer_name=eq.' + encodeURIComponent('অফার পরীক্ষা'));
@@ -240,6 +252,9 @@ async function closeCheckout(tab) {
     console.log('  order:', JSON.stringify(o));
     const main = o.order_items.find((i) => i.product_id === product.id);
     if (main.quantity !== 2 || Number(main.product_price) !== product.price - 200) throw new Error('quantity offer price not used');
+    const disc = (await authed(admin.tab, `/rest/v1/orders?select=discount_amount,discount_note&id=eq.${o.id}`)).body?.[0];
+    console.log('  coupon on order:', JSON.stringify(disc));
+    if (disc.discount_note !== 'Coupon TEST10' || !(Number(disc.discount_amount) > 0)) throw new Error('coupon not applied');
     // Right after ordering: add the suggested product to the same order.
     await tab.locator(`[data-after-order="${other.id}"]`).click();
     await tab.getByText('যোগ হয়েছে').first().waitFor({ timeout: 10_000 });

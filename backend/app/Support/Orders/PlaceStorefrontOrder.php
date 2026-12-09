@@ -191,7 +191,18 @@ final class PlaceStorefrontOrder
         if ($allFree) {
             $shipping = 0;
         }
-        $total = $subtotal + $shipping;
+        // Coupon from the ad link: checked again here and counted inside this transaction.
+        $discount = 0;
+        $couponNote = null;
+        if (is_string($request['coupon_code'] ?? null) && $request['coupon_code'] !== '') {
+            $q = Coupons::quote($request['coupon_code'], $subtotal, true);
+            if ($q['ok']) {
+                $discount = $q['discount_paisa'];
+                $couponNote = 'Coupon '.$q['coupon']->code;
+                DB::table('coupons')->where('id', $q['coupon']->id)->update(['used_count' => DB::raw('used_count + 1'), 'updated_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+            }
+        }
+        $total = $subtotal + $shipping - $discount;
         $advance = $v['requiresPayment']
             ? min($total, max(0, self::paisa($request['advance_payment_amount'] ?? 0)))
             : 0;
@@ -199,6 +210,7 @@ final class PlaceStorefrontOrder
         $order = Rows::insert('orders', [
             'customer_id' => $customerId, 'shipping_zone' => $v['zone'], 'shipping_cost' => self::money($shipping),
             'subtotal' => self::money($subtotal), 'total' => self::money($total),
+            'discount_amount' => $discount > 0 ? self::money($discount) : null, 'discount_note' => $couponNote,
             'customer_name' => $v['name'], 'customer_phone' => $v['phone'], 'customer_address' => $v['address'], 'notes' => $v['notes'],
             'requires_advance_payment' => $v['requiresPayment'], 'advance_payment_amount' => self::money($advance),
             'advance_payment_status' => $v['requiresPayment'] ? 'pending' : 'not_required',
@@ -245,6 +257,7 @@ final class PlaceStorefrontOrder
             'orderId' => $order['id'], 'orderNumber' => $order['order_number'],
             'customerId' => $customerId, 'formattedPhone' => $v['phone'],
             'subtotal' => self::num($subtotal), 'shippingCost' => self::num($shipping), 'total' => self::num($total),
+            'discount' => self::num($discount), 'couponCode' => $couponNote ? substr($couponNote, 7) : null,
         ];
     }
 
