@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\Rest\TableMeta;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** /product/{slug}: the app shell with the product inside, its photo preload and link-preview tags. */
+class ProductPageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        TableMeta::flush();
+        Cache::flush();
+        $this->dir = sys_get_temp_dir().'/zb-public-'.Str::random(6);
+        mkdir($this->dir.'/.vite', 0777, true);
+        file_put_contents($this->dir.'/index.html', '<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><title>Zabely.com – Online Shopping</title>'
+            .'<meta name="description" content="home"><meta property="og:type" content="website" /><meta property="og:url" content="https://zabely.com/" />'
+            .'<meta property="og:title" content="home" /><meta property="og:description" content="home" /><meta property="og:image" content="https://zabely.com/og.png" />'
+            .'<link rel="canonical" href="https://zabely.com/" /><script type="module" src="/assets/index-a.js"></script></head><body><div id="root"></div></body></html>');
+        file_put_contents($this->dir.'/.vite/manifest.json', json_encode([
+            'index.html' => ['file' => 'assets/index-a.js', 'isEntry' => true, 'imports' => ['_query-b.js']],
+            '_query-b.js' => ['file' => 'assets/query-b.js'],
+            '_ProductDetail-c.js' => ['file' => 'assets/ProductDetail-c.js', 'name' => 'ProductDetail', 'isDynamicEntry' => true, 'imports' => ['index.html', '_query-b.js', '_offers-d.js']],
+            '_offers-d.js' => ['file' => 'assets/offers-d.js'],
+        ]));
+        $this->app->usePublicPath($this->dir);
+        DB::table('storefront_revision')->insert(['id' => 1, 'rev' => 1]);
+        $id = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $id, 'name_en' => 'শু র‍্যাক | Shoe Rack', 'slug' => 'shoe-rack', 'price' => 2999, 'compare_price' => 4500,
+            'cost_price' => 1234.56, 'short_description' => 'স্টিলের <b>৪ লেয়ার</b> র‍্যাক', 'is_active' => 1, 'highlights' => json_encode(['মরিচা ধরে না'], JSON_UNESCAPED_UNICODE)]);
+        DB::table('product_images')->insert(['id' => (string) Str::uuid(), 'product_id' => $id, 'sort_order' => 0,
+            'image_url' => 'https://zabely.com/storage/v1/object/public/product-images/rack.webp']);
+        DB::table('products')->insert(['id' => (string) Str::uuid(), 'name_en' => 'Hidden', 'slug' => 'hidden', 'price' => 10, 'is_active' => 0]);
+    }
+
+    public function test_product_page_carries_the_product_photo_preload_and_preview_tags(): void
+    {
+        $r = $this->get('/product/shoe-rack')->assertOk();
+        $this->assertSame('no-cache', $r->headers->get('Cache-Control'));
+        $html = $r->getContent();
+        $this->assertStringContainsString('<title>শু র‍্যাক | Shoe Rack | Zabely.com</title>', $html);
+        $this->assertMatchesRegularExpression('#<link rel="canonical" href="https?://[^"]+/product/shoe-rack" />#', $html);
+        $this->assertStringContainsString('<meta property="og:image" content="https://zabely.com/storage/v1/object/public/product-images/rack.webp" />', $html);
+        $this->assertStringContainsString('content="স্টিলের ৪ লেয়ার র‍্যাক"', $html);
+        // Photo preload first in <head>, phone-sized render URL
+        $this->assertMatchesRegularExpression('#<meta charset="UTF-8" /><link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/product-images/rack.webp\?width=600&amp;quality=75&amp;resize=contain"#', $html);
+        // Only the product page's own code (not the entry's)
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/ProductDetail-c.js">', $html);
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/offers-d.js">', $html);
+        $this->assertStringNotContainsString('href="/assets/query-b.js"', $html);
+        preg_match('#<script id="__PRODUCT_BOOTSTRAP__" type="application/json">(.*?)</script>#s', $html, $m);
+        $payload = json_decode($m[1], true);
+        $this->assertSame('shoe-rack', $payload['slug']);
+        $this->assertEquals(2999, $payload['row']['price']);
+        $this->assertSame(['মরিচা ধরে না'], $payload['row']['highlights']);
+        $this->assertCount(1, $payload['row']['product_images']);
+        $this->assertArrayNotHasKey('cost_price', $payload['row']);
+        $this->assertStringNotContainsString('1234.56', $html);
+        $this->assertGreaterThan((time() - 60) * 1000, $payload['ts']);
+    }
+
+    public function test_price_change_shows_at_once_and_unknown_products_get_the_plain_shell(): void
+    {
+        $this->get('/product/shoe-rack')->assertOk();
+        DB::table('products')->where('slug', 'shoe-rack')->update(['price' => 2799]);
+        DB::table('storefront_revision')->where('id', 1)->update(['rev' => 2]); // what every product write does
+        preg_match('#__PRODUCT_BOOTSTRAP__" type="application/json">(.*?)</script>#s', $this->get('/product/shoe-rack')->getContent(), $m);
+        $this->assertEquals(2799, json_decode($m[1], true)['row']['price']);
+
+        foreach (['/product/hidden', '/product/nope'] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            $this->assertStringNotContainsString('__PRODUCT_BOOTSTRAP__', $html);
+            $this->assertStringContainsString('<div id="root"></div>', $html);
+        }
+    }
+}
