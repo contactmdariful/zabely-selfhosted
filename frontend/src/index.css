@@ -602,7 +602,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 /* Chat and back-to-top sit above the product page's order bar and the bottom menu (phones/tablets). */
 @media (max-width: 1023px) {
-  body:has(.product-sticky-bar) [data-floating] { bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)); }
+  body:has(.product-sticky-bar) [data-floating] { bottom: calc(11.25rem + env(safe-area-inset-bottom, 0px)); }
 }
 body:has([role="dialog"][data-state="open"]) .product-sticky-bar,
 body:has([data-cart-panel][data-state="open"]) .product-sticky-bar {

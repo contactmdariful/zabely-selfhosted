@@ -126,6 +126,32 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   if (r.body?.[0]?.quantity_tiers?.[0]?.qty !== 2 || r.body?.[0]?.cross_sell_ids?.[0] !== other.id || (r.body?.[0]?.highlights || []).length !== 3) throw new Error('offer not saved');
 });
 
+await step(admin.tab, 'admin: choose the main photo and the photo order', async () => {
+  const { tab } = admin;
+  await tab.goto(`${BASE}/admin/products/${product.id}/edit`, { waitUntil: 'load' });
+  await tab.waitForSelector('[data-image-order]', { timeout: 20_000 });
+  const before = await authed(tab, `/rest/v1/product_images?select=image_url,sort_order&product_id=eq.${product.id}&order=sort_order`);
+  const urls = (before.body || []).map((r) => r.image_url);
+  if (urls.length < 2) { console.log('  (one photo only, skipped)'); return; }
+  await tab.getByRole('button', { name: 'Set image 2 as main' }).click();
+  await tab.screenshot({ path: `${OUT}/admin-image-order.png` });
+  await tab.locator('button[type=submit]').first().click();
+  let after;
+  for (let i = 0; i < 10; i++) {
+    await tab.waitForTimeout(2000);
+    after = await authed(tab, `/rest/v1/product_images?select=image_url,sort_order&product_id=eq.${product.id}&order=sort_order`);
+    if (after.body?.[0]?.image_url === urls[1]) break;
+  }
+  const got = (after.body || []).map((r) => r.image_url);
+  if (got[0] !== urls[1] || got[1] !== urls[0] || got.length !== urls.length) throw new Error('photo order not saved: ' + JSON.stringify(got.map((u) => u.slice(-24))));
+  // Put the original main photo back so the rest of the run sees the usual page.
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('[data-image-order]', { timeout: 20_000 });
+  await tab.getByRole('button', { name: 'Set image 2 as main' }).click();
+  await tab.locator('button[type=submit]').first().click();
+  await tab.waitForTimeout(4000);
+});
+
 await step(admin.tab, 'admin: a coupon', async () => {
   const { tab } = admin;
   await tab.goto(`${BASE}/admin/coupons`, { waitUntil: 'load' });
@@ -159,8 +185,9 @@ async function closeCheckout(tab) {
     const r = await tab.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
       const bar = box('[data-product-sticky-bar]');
-      const nav = [...document.querySelectorAll('nav')].map((n) => n.getBoundingClientRect()).find((n) => n.bottom >= innerHeight - 1 && n.height > 0);
-      return { price: box('[data-order-source="price_box"]')?.bottom, barTop: bar?.top, barBottom: bar?.bottom, navTop: nav?.top, h: innerHeight };
+      const nav = document.querySelector('[data-mobile-nav]')?.getBoundingClientRect();
+      const fab = document.querySelector('[data-mobile-nav] a[href="/cart"] > span')?.getBoundingClientRect();
+      return { price: box('[data-order-source="price_box"]')?.bottom, barTop: bar?.top, barBottom: bar?.bottom, navTop: Math.min(nav?.top ?? 1e9, fab?.top ?? 1e9), h: innerHeight };
     });
     console.log('  first screen:', JSON.stringify(r));
     if (!r.navTop) throw new Error('bottom menu missing');

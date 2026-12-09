@@ -34,7 +34,8 @@ export function toProductWithDetails(data: ProductRow): ProductWithDetails {
     quantity_tiers: normalizeTiers(data.quantity_tiers),
     cross_sell_ids: (Array.isArray(data.cross_sell_ids) ? data.cross_sell_ids : []).filter((id: unknown): id is string => typeof id === 'string'),
     highlights: (Array.isArray(data.highlights) ? data.highlights : []).filter((h: unknown): h is string => typeof h === 'string' && h.trim() !== ''),
-    images: data.product_images || [],
+    // The admin's order (first = main photo), whatever order the rows come back in.
+    images: [...(data.product_images || [])].sort((x: { sort_order?: number | null }, y: { sort_order?: number | null }) => (x.sort_order ?? 0) - (y.sort_order ?? 0)),
     variants: data.product_variants || [],
     categories: (data.product_categories || []).map((pc: ProductRow) => pc.categories).filter(Boolean),
     specifications: data.product_specifications || [],

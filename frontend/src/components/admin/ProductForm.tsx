@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { format } from '@/lib/bdDate';
-import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, ArrowLeft, ExternalLink } from 'lucide-react';
+import { Loader2, Plus, X, Upload, Image as ImageIcon, Trash2, FolderOpen, ArrowLeft, ExternalLink, Star, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { ProductWithDetails, Category } from '@/types/database';
@@ -296,13 +296,23 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
 
   const handleAddImage = () => {
     if (imageUrl) {
-      setImages([...images, { url: imageUrl, alt: '' }]);
+      setImages((prev) => [...prev, { url: imageUrl, alt: '' }]);
       setImageUrl('');
     }
   };
 
+  const moveImage = (from: number, to: number) => {
+    setImages((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+
   const handleRemoveImage = (index: number) => {
-    setImages(images.filter((_, i) => i !== index));
+    setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -348,7 +358,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
       }
 
       if (newImages.length > 0) {
-        setImages([...images, ...newImages]);
+        setImages((prev) => [...prev, ...newImages]);
         toast({ title: 'Images uploaded', description: `${newImages.length} image(s) uploaded successfully` });
       }
     } catch (error) {
@@ -941,38 +951,51 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           multiple
           defaultBucket="product-images"
           onSelect={(urls) => {
-            setImages([...images, ...urls.map((url) => ({ url, alt: '' }))]);
+            setImages((prev) => [...prev, ...urls.map((url) => ({ url, alt: '' }))]);
           }}
         />
 
-        {/* Image Preview */}
+        {/* Image order: the first photo is the main one (product page, cards, cart, ads). Drag a photo, use the
+            arrows, or "Set as main" to change the order; it is saved with the product. */}
         {images.length > 0 && (
-          <div className="grid grid-cols-4 md:grid-cols-6 gap-2">
-            {images.map((img, idx) => (
-              <div key={idx} className="relative group aspect-square">
-                <img
-                  src={adminThumbUrl(img.url, 160)}
-                  alt={img.alt || `Product image ${idx + 1}`}
-                  decoding="async"
-                  className="h-full w-full object-cover rounded-md"
-                />
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon"
-                  className="absolute -top-2 -right-2 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={() => handleRemoveImage(idx)}
+          <>
+            <p className="text-xs text-muted-foreground">প্রথম ছবিটাই মূল ছবি। টেনে সরান, তীর দিয়ে আগে-পিছে করুন, বা ★ দিয়ে মূল ছবি করুন। তারপর Update চাপুন।</p>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6" data-image-order>
+              {images.map((img, idx) => (
+                <div
+                  key={`${img.url}-${idx}`}
+                  draggable
+                  onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }}
+                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                  onDrop={(e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData('text/plain')); if (Number.isInteger(from)) moveImage(from, idx); }}
+                  className={`group relative overflow-hidden rounded-lg border-2 bg-muted ${idx === 0 ? 'border-primary' : 'border-border'}`}
+                  data-image-index={idx}
                 >
-                  <X className="h-3 w-3" />
-                </Button>
-                {idx === 0 && (
-                  <span className="absolute bottom-1 left-1 text-xs bg-primary text-primary-foreground px-1 rounded">
-                    Main
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
+                  <div className="aspect-square cursor-grab active:cursor-grabbing">
+                    <img src={adminThumbUrl(img.url, 160)} alt={img.alt || `Product image ${idx + 1}`} decoding="async" draggable={false} className="h-full w-full object-cover" />
+                  </div>
+                  <GripVertical className="absolute left-1 top-1 h-4 w-4 rounded bg-background/80 text-muted-foreground" aria-hidden />
+                  {idx === 0 ? (
+                    <span className="absolute bottom-9 left-1 rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">Main</span>
+                  ) : null}
+                  <Button type="button" variant="destructive" size="icon" className="absolute right-1 top-1 h-6 w-6" aria-label={`Remove image ${idx + 1}`} onClick={() => handleRemoveImage(idx)}>
+                    <X className="h-3 w-3" />
+                  </Button>
+                  <div className="flex items-center justify-between gap-1 border-t bg-background p-1">
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Move image ${idx + 1} earlier`} disabled={idx === 0} onClick={() => moveImage(idx, idx - 1)}>
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Set image ${idx + 1} as main`} title="Set as main" disabled={idx === 0} onClick={() => moveImage(idx, 0)}>
+                      <Star className={`h-4 w-4 ${idx === 0 ? 'fill-primary text-primary' : ''}`} />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={`Move image ${idx + 1} later`} disabled={idx === images.length - 1} onClick={() => moveImage(idx, idx + 1)}>
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {images.length === 0 && (

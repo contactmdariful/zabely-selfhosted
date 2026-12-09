@@ -122,7 +122,7 @@ const Cart = () => {
             </div>
 
             {/* Checkout bar — navy gradient on mobile */}
-            <div className="fixed bottom-16 left-0 right-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_20px_-4px_hsl(230_40%_14%/0.1)] p-4 md:static md:mt-6 md:bg-card md:border md:border-border md:rounded-2xl md:p-5">
+            <div className="fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_20px_-4px_hsl(230_40%_14%/0.1)] p-4 md:static md:mt-6 md:bg-card md:border md:border-border md:rounded-2xl md:p-5">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-muted-foreground">Subtotal</span>
                 <span className="text-xl font-bold text-foreground">৳{cartTotal}</span>

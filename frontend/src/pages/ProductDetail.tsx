@@ -284,7 +284,7 @@ const ProductDetail = () => {
         </div>
       </div>
 
-      <div className="container mx-auto px-3 pt-2 pb-28 md:px-4 md:pt-10 lg:pb-28">
+      <div className="container mx-auto px-3 pt-2 pb-20 md:px-4 md:pt-10 lg:pb-28">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-14">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           <ProductGallery
