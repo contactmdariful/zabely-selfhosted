@@ -92,6 +92,11 @@ async function main() {
   let made = 0;
   const one = async ({ slug }) => {
     const page = await ctx.newPage();
+    const notes = [];
+    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') notes.push(`console ${m.type()}: ${m.text().slice(0, 160)}`); });
+    page.on('pageerror', (e) => notes.push(`pageerror: ${String(e.message).slice(0, 160)}`));
+    page.on('requestfailed', (r) => notes.push(`failed ${r.method()} ${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
+    page.on('response', (r) => { if (r.status() >= 400) notes.push(`${r.status()} ${r.request().method()} ${r.url().slice(0, 120)}`); });
     try {
       const [row] = await api(`/rest/v1/products?select=${encodeURIComponent(SELECT)}&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true`);
       if (!row) return;
@@ -114,6 +119,7 @@ async function main() {
       console.log(`snapshot ${slug}: ${Math.round(html.length / 1024)} KB`);
     } catch (e) {
       console.log(`snapshot ${slug}: skipped (${String(e.message).split('\n')[0].slice(0, 160)})`);
+      if (made === 0) for (const n of notes.slice(0, 12)) console.log('   ', n);
     } finally {
       await page.close().catch(() => {});
     }
