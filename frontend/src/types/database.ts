@@ -68,6 +68,8 @@ export interface Product {
   warranty_terms?: string | null;
   faqs?: { q: string; a: string }[] | null;
   highlights?: string[] | null;
+  quantity_tiers?: { qty: number; price: number }[] | null;
+  cross_sell_ids?: string[] | null;
 }
 
 export interface ProductImage {

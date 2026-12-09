@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -165,6 +165,132 @@ final class Functions
     public function public_order_number(array $a): ?string
     {
         return DB::table('orders')->where('id', $a['_order_id'] ?? '')->where('is_deleted', 0)->value('order_number');
+    }
+
+    /**
+     * "একই ডেলিভারিতে যোগ করুন" on the order-success page: the buyer adds a suggested product to the order
+     * they just placed. Only within 30 minutes, only while the order is still pending and not booked with a
+     * courier, only products suggested for something in the order, one line per product. The delivery
+     * charge stays as it was. The order id (shown only to the buyer) is the key, as for the invoice link.
+     */
+    public function public_add_to_recent_order(array $a): array
+    {
+        $orderId = (string) ($a['_order_id'] ?? '');
+        $productId = (string) ($a['_product_id'] ?? '');
+        $qty = $a['_quantity'] ?? 1;
+        $qty = is_int($qty) || (is_string($qty) && ctype_digit($qty)) ? (int) $qty : 0;
+        if (! Str::isUuid($orderId) || ! Str::isUuid($productId) || $qty < 1 || $qty > 10) {
+            $this->fail('Invalid request');
+        }
+
+        return DB::transaction(function () use ($orderId, $productId, $qty) {
+            $o = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+            if (! $o || $o->is_deleted || $o->status !== 'pending' || $o->consignment_id
+                || strtotime((string) $o->created_at.' UTC') < time() - 30 * 60) {
+                $this->fail('This order can no longer be changed');
+            }
+            $inOrder = DB::table('order_items')->where('order_id', $o->id)->pluck('product_id')->filter()->all();
+            if (in_array($productId, $inOrder, true)) {
+                $this->fail('Already in this order');
+            }
+            $suggested = [];
+            foreach (DB::table('products')->whereIn('id', $inOrder)->pluck('cross_sell_ids') as $raw) {
+                $ids = json_decode((string) $raw, true);
+                $suggested = array_merge($suggested, is_array($ids) ? $ids : []);
+            }
+            if (! in_array($productId, $suggested, true)) {
+                $this->fail('This product cannot be added here');
+            }
+            $p = DB::table('products')->where('id', $productId)->where('is_active', 1)->first(['id', 'name_en', 'price', 'compare_price', 'cost_price', 'extra_cost', 'quantity_tiers']);
+            if (! $p) {
+                $this->fail('Product unavailable');
+            }
+            $v = DB::table('product_variants')->where('product_id', $p->id)->orderBy('created_at')->lockForUpdate()->first(['id', 'stock']);
+            if ($v) {
+                if ((int) $v->stock < $qty) {
+                    $this->fail('Out of stock');
+                }
+                DB::table('product_variants')->where('id', $v->id)->update(['stock' => (int) $v->stock - $qty]);
+                WriteHooks::afterWrite('product_variants');
+            }
+            $unit = \App\Support\Orders\QuantityPricing::unitPaisa((int) round((float) $p->price * 100), $p->quantity_tiers, $qty);
+            $row = ['order_id' => $o->id, 'product_id' => $p->id, 'product_name' => $p->name_en,
+                'product_price' => number_format($unit / 100, 2, '.', ''), 'cost_price' => $p->cost_price, 'extra_cost' => $p->extra_cost,
+                'size' => '', 'color' => null, 'quantity' => $qty, 'total' => number_format($unit * $qty / 100, 2, '.', '')];
+            \App\Support\Db\Rows::insert('order_items', $row);
+            $result = $this->recalcOrderTotals($o);
+            DB::table('activity_logs')->insert(['id' => (string) Str::uuid(), 'action' => 'order_upsell_added', 'entity_type' => 'order', 'entity_id' => $o->id,
+                'details' => json_encode(['product' => $p->name_en, 'quantity' => $qty], JSON_UNESCAPED_UNICODE), 'created_at' => $this->now()]);
+
+            return $result + ['product_name' => $p->name_en, 'unit_price' => round($unit / 100, 2)];
+        });
+    }
+
+    /** Checkout shows the coupon from the ad link: what it takes off this subtotal (the server decides again at order time). */
+    public function public_coupon_quote(array $a): array
+    {
+        $sub = is_numeric($a['_subtotal'] ?? null) ? max(0, (int) round((float) $a['_subtotal'] * 100)) : 0;
+        $q = \App\Support\Orders\Coupons::quote(is_string($a['_code'] ?? null) ? $a['_code'] : null, $sub);
+
+        return ['valid' => $q['ok'], 'code' => $q['coupon']->code ?? \App\Support\Orders\Coupons::normalize($a['_code'] ?? ''),
+            'discount' => round($q['discount_paisa'] / 100, 2), 'message' => $q['ok'] ? null : $q['message']];
+    }
+
+    public function admin_coupons(array $a): array
+    {
+        $this->requireStaff();
+
+        return DB::table('coupons')->orderByDesc('created_at')->get()->map(fn ($c) => [
+            'id' => $c->id, 'code' => $c->code, 'discount_type' => $c->discount_type, 'value' => (float) $c->value,
+            'min_subtotal' => $c->min_subtotal === null ? null : (float) $c->min_subtotal, 'max_discount' => $c->max_discount === null ? null : (float) $c->max_discount,
+            'starts_at' => $c->starts_at ? str_replace(' ', 'T', substr($c->starts_at, 0, 19)).'Z' : null,
+            'ends_at' => $c->ends_at ? str_replace(' ', 'T', substr($c->ends_at, 0, 19)).'Z' : null,
+            'usage_limit' => $c->usage_limit === null ? null : (int) $c->usage_limit, 'used_count' => (int) $c->used_count,
+            'is_active' => (bool) $c->is_active, 'note' => $c->note,
+            'orders' => DB::table('orders')->where('discount_note', 'Coupon '.$c->code)->where('is_deleted', 0)->count(),
+        ])->all();
+    }
+
+    /** Create (no _id) or change a coupon. */
+    public function admin_coupon_save(array $a): array
+    {
+        $this->requireStaff();
+        $code = \App\Support\Orders\Coupons::normalize($a['_code'] ?? '');
+        $type = $a['_discount_type'] ?? '';
+        $value = is_numeric($a['_value'] ?? null) ? round((float) $a['_value'], 2) : -1;
+        if (strlen($code) < 3 || strlen($code) > 40) {
+            $this->fail('Code: 3 to 40 letters or numbers');
+        }
+        if (! in_array($type, ['percent', 'fixed'], true) || $value <= 0 || ($type === 'percent' && $value > 90)) {
+            $this->fail('Discount: percent 1–90, or a taka amount above 0');
+        }
+        $num = fn ($v) => is_numeric($v) && (float) $v > 0 ? round((float) $v, 2) : null;
+        $time = function ($v) {
+            if (! is_string($v) || $v === '') {
+                return null;
+            }
+            $t = strtotime($v);
+
+            return $t ? gmdate('Y-m-d H:i:s', $t) : null;
+        };
+        $row = ['code' => $code, 'discount_type' => $type, 'value' => $value, 'min_subtotal' => $num($a['_min_subtotal'] ?? null),
+            'max_discount' => $num($a['_max_discount'] ?? null), 'starts_at' => $time($a['_starts_at'] ?? null), 'ends_at' => $time($a['_ends_at'] ?? null),
+            'usage_limit' => is_numeric($a['_usage_limit'] ?? null) && (int) $a['_usage_limit'] > 0 ? (int) $a['_usage_limit'] : null,
+            'is_active' => ($a['_is_active'] ?? true) !== false, 'note' => is_string($a['_note'] ?? null) ? mb_substr($a['_note'], 0, 500) : null,
+            'updated_at' => $this->now()];
+        $id = is_string($a['_id'] ?? null) && Str::isUuid($a['_id']) ? $a['_id'] : null;
+        $taken = DB::table('coupons')->where('code', $code)->when($id, fn ($q) => $q->where('id', '!=', $id))->exists();
+        if ($taken) {
+            $this->fail('This code already exists');
+        }
+        if ($id) {
+            DB::table('coupons')->where('id', $id)->update($row);
+        } else {
+            $id = (string) Str::uuid();
+            DB::table('coupons')->insert($row + ['id' => $id, 'created_at' => $this->now()]);
+        }
+
+        return ['success' => true, 'id' => $id, 'code' => $code];
     }
 
     public function staff_product_costs(array $a): array

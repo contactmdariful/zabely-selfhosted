@@ -15,8 +15,9 @@ import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
 import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
-import { FaqSection, HighlightsSection, OfferBlock, SpecsSection, TrustRow, splitProductName } from '@/components/product/PurchasePanel';
+import { FaqSection, HighlightsSection, OfferBlock, QuantityOffer, SpecsSection, TrustRow, splitProductName } from '@/components/product/PurchasePanel';
 import { useFreeDelivery } from '@/hooks/useSettings';
+import CrossSellSection from '@/components/product/CrossSellSection';
 import { trackOrderButton } from '@/lib/clarityEvents';
 import SEOHead from '@/components/common/SEOHead';
 import BreadcrumbSchema, { BreadcrumbItem } from '@/components/common/BreadcrumbSchema';
@@ -167,7 +168,7 @@ const ProductDetail = () => {
     addItem({
       productId: product.id, productName: product.name_en, price: product.price,
       color: selectedColor || undefined, colorHex: selectedColorData?.hex_code,
-      quantity, imageUrl: productImages[0]?.image_url,
+      quantity, imageUrl: productImages[0]?.image_url, tiers: product.quantity_tiers || [],
     });
   };
 
@@ -326,6 +327,11 @@ const ProductDetail = () => {
 
             <TrustRow />
 
+            {canBuy && (product.quantity_tiers?.length ?? 0) > 0 && (
+              <QuantityOffer price={product.price} tiers={product.quantity_tiers!} quantity={quantity}
+                maxQuantity={selectedStock} onChange={setQuantity} />
+            )}
+
             {product.short_description && (
               <p className="font-bangla whitespace-pre-line text-base leading-[1.8] text-foreground md:text-[17px]">
                 {product.short_description}
@@ -445,6 +451,8 @@ const ProductDetail = () => {
               <ProductReviews productId={product.id} />
             </Suspense>
           </LazyMount>
+
+          <CrossSellSection ids={product.cross_sell_ids} />
 
           <FaqSection freeShipping={offers.freeShipping} faqs={product.faqs} />
 

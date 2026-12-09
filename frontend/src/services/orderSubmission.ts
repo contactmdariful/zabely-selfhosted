@@ -20,6 +20,8 @@ export interface OrderSubmissionInput {
   advancePaymentAmount: number;
   riskScore: number;
   isFlagged: boolean;
+  /** Coupon from the ad link; the server checks it again. */
+  couponCode?: string | null;
 }
 
 export interface OrderSubmissionResult {
@@ -127,6 +129,7 @@ const performSubmission = async (input: OrderSubmissionInput): Promise<OrderSubm
     advance_payment_amount: input.advancePaymentAmount,
     risk_score: input.riskScore,
     is_flagged: input.isFlagged,
+    ...(input.couponCode ? { coupon_code: input.couponCode } : {}),
     meta_context: meta,
   };
 

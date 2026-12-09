@@ -12,7 +12,7 @@ interface OrderData {
   customerName: string;
   customerPhone: string;
   customerAddress: string;
-  items: Array<{ productName: string; size: string; quantity: number; price: number }>;
+  items: Array<{ productId?: string; productName: string; size: string; quantity: number; price: number }>;
   subtotal: number;
   shippingCost: number;
   total: number;
@@ -61,6 +61,7 @@ const OrderSuccess = () => {
             customerPhone: order.customer_phone,
             customerAddress: order.customer_address,
             items: (lookup.items || []).map((item: any) => ({
+              productId: item.product_id || undefined,
               productName: item.product_name,
               size: item.size || '',
               quantity: item.quantity,

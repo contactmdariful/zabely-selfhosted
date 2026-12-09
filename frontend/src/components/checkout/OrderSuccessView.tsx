@@ -21,8 +21,10 @@ import Confetti from '@/components/common/Confetti';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { getPublicOrigin } from '@/lib/utils';
+import AfterOrderOffer, { type AddedToOrder } from './AfterOrderOffer';
 
 interface OrderItem {
+  productId?: string;
   productName: string;
   size: string;
   quantity: number;
@@ -48,12 +50,21 @@ const OrderSuccessView = ({
   customerName,
   customerPhone,
   customerAddress,
-  items = [],
-  subtotal = 0,
+  items: initialItems = [],
+  subtotal: initialSubtotal = 0,
   shippingCost = 0,
-  total = 0,
+  total: initialTotal = 0,
   shippingZone = 'inside_dhaka'
 }: OrderSuccessViewProps) => {
+  // Products added from the "একই ডেলিভারিতে" offer change what this page shows.
+  const [extra, setExtra] = useState<{ items: OrderItem[]; subtotal: number; total: number } | null>(null);
+  const items = extra ? [...initialItems, ...extra.items] : initialItems;
+  const subtotal = extra?.subtotal ?? initialSubtotal;
+  const total = extra?.total ?? initialTotal;
+  const onAdded = (r: AddedToOrder) => setExtra((x) => ({
+    items: [...(x?.items || []), { productName: r.productName, size: '', quantity: 1, price: r.unitPrice }],
+    subtotal: r.subtotal, total: r.total,
+  }));
   const navigate = useNavigate();
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
@@ -138,7 +149,7 @@ const OrderSuccessView = ({
                       <div className="flex-1">
                         <p className="font-medium line-clamp-1">{item.productName}</p>
                         <p className="text-muted-foreground text-xs">
-                          সাইজ: {item.size} × {item.quantity}
+                          {item.size ? `সাইজ: ${item.size} × ` : '× '}{item.quantity}
                         </p>
                       </div>
                       <p className="font-medium shrink-0">৳{(item.price * item.quantity).toLocaleString()}</p>
@@ -165,6 +176,11 @@ const OrderSuccessView = ({
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {orderId && (
+            <AfterOrderOffer orderId={orderId} onAdded={onAdded}
+              productIds={initialItems.map((i) => i.productId).filter((id): id is string => !!id)} />
           )}
 
           {/* Delivery Information */}

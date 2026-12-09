@@ -238,4 +238,63 @@ class PlaceOrderTest extends TestCase
         $this->call('OPTIONS', '/functions/v1/place-order')->assertOk()->assertHeader('Access-Control-Max-Age', '7200');
         $this->postJson('/functions/v1/not-a-function')->assertStatus(404);
     }
+
+    public function test_quantity_offer_sets_the_unit_price(): void
+    {
+        DB::table('products')->where('id', $this->rack)->update(['quantity_tiers' => json_encode([['qty' => 2, 'price' => 3299], ['qty' => 3, 'price' => 3199], ['qty' => 4, 'price' => 3600]])]);
+        $j = $this->place($this->body())->assertOk()->json(); // 2 racks
+        $this->assertSame(6598, $j['subtotal']);
+        $item = DB::table('order_items')->where('order_id', $j['orderId'])->first();
+        $this->assertSame('3299.00', $item->product_price);
+        $this->assertSame('6598.00', $item->total);
+
+        // One rack: normal price; a "tier" above the normal price is ignored.
+        $j = $this->place($this->body(['phone' => '01722-442366', 'device_id' => 'dev-2', 'items' => [['product_id' => $this->rack, 'quantity' => 1]]]))->assertOk()->json();
+        $this->assertSame(3499, $j['subtotal']);
+        $this->assertSame(3199 * 3, \App\Support\Orders\QuantityPricing::unitPaisa(349900, '[{"qty":2,"price":3299},{"qty":3,"price":3199},{"qty":4,"price":3600}]', 4) / 100 * 3);
+    }
+
+    public function test_buyer_adds_a_suggested_product_to_the_order_just_placed(): void
+    {
+        DB::table('products')->where('id', $this->rack)->update(['cross_sell_ids' => json_encode([$this->mug])]);
+        $j = $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1]]]))->assertOk()->json();
+        $ship = (float) DB::table('orders')->where('id', $j['orderId'])->value('shipping_cost');
+
+        $r = $this->postJson('/rest/v1/rpc/public_add_to_recent_order', ['_order_id' => $j['orderId'], '_product_id' => $this->mug, '_quantity' => 1], ['apikey' => 'pk'])->assertOk()->json();
+        $this->assertEquals(3499 + 250.50, $r['subtotal']);
+        $this->assertEquals(3499 + 250.50 + $ship, $r['total']); // same delivery, no extra charge
+        $this->assertSame(2, DB::table('order_items')->where('order_id', $j['orderId'])->count());
+
+        // Twice, a product not suggested, or an order that is no longer new: refused.
+        $this->postJson('/rest/v1/rpc/public_add_to_recent_order', ['_order_id' => $j['orderId'], '_product_id' => $this->mug], ['apikey' => 'pk'])->assertStatus(400);
+        $other = (string) Str::uuid();
+        DB::table('products')->insert(['id' => $other, 'name_en' => 'Other', 'slug' => 'other', 'price' => 10]);
+        $this->postJson('/rest/v1/rpc/public_add_to_recent_order', ['_order_id' => $j['orderId'], '_product_id' => $other], ['apikey' => 'pk'])->assertStatus(400);
+        DB::table('products')->where('id', $this->rack)->update(['cross_sell_ids' => json_encode([$this->mug, $other])]);
+        DB::table('orders')->where('id', $j['orderId'])->update(['created_at' => now('UTC')->subMinutes(31)->format('Y-m-d H:i:s.u')]);
+        $this->postJson('/rest/v1/rpc/public_add_to_recent_order', ['_order_id' => $j['orderId'], '_product_id' => $other], ['apikey' => 'pk'])->assertStatus(400);
+    }
+
+    public function test_coupon_from_the_ad_link_takes_money_off_once_per_use(): void
+    {
+        DB::table('coupons')->insert(['id' => (string) Str::uuid(), 'code' => 'EID10', 'discount_type' => 'percent', 'value' => 10,
+            'max_discount' => 500, 'usage_limit' => 1, 'used_count' => 0, 'is_active' => 1]);
+        $q = $this->postJson('/rest/v1/rpc/public_coupon_quote', ['_code' => 'eid10', '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->json();
+        $this->assertTrue($q['valid']);
+        $this->assertEquals(349, $q['discount']); // 10%, whole taka
+
+        $j = $this->place($this->body(['coupon_code' => 'eid10']))->assertOk()->json(); // 2 racks = 6998
+        $this->assertSame(500, $j['discount']); // capped by max_discount
+        $o = DB::table('orders')->where('id', $j['orderId'])->first();
+        $this->assertSame('500.00', $o->discount_amount);
+        $this->assertSame('Coupon EID10', $o->discount_note);
+        $this->assertSame(number_format(6998 + (float) $o->shipping_cost - 500, 2, '.', ''), $o->total);
+        $this->assertSame(1, (int) DB::table('coupons')->value('used_count'));
+
+        // Used up: the order still goes through, without a discount.
+        $j = $this->place($this->body(['coupon_code' => 'EID10', 'phone' => '01722-442367', 'device_id' => 'dev-3']))->assertOk()->json();
+        $this->assertSame(0, $j['discount']);
+        $this->assertNull(DB::table('orders')->where('id', $j['orderId'])->value('discount_amount'));
+        $this->assertFalse($this->postJson('/rest/v1/rpc/public_coupon_quote', ['_code' => 'EID10', '_subtotal' => 3499], ['apikey' => 'pk'])->json('valid'));
+    }
 }

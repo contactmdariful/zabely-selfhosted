@@ -1969,6 +1969,8 @@ export type Database = {
         Row: {
           faqs: Json | null
           highlights: Json | null
+          quantity_tiers: Json | null
+          cross_sell_ids: Json | null
           offer_ends_at: string | null
           warranty_terms: string | null
           warranty_text: string | null
@@ -1994,6 +1996,8 @@ export type Database = {
         Insert: {
           faqs?: Json | null
           highlights?: Json | null
+          quantity_tiers?: Json | null
+          cross_sell_ids?: Json | null
           offer_ends_at?: string | null
           warranty_terms?: string | null
           warranty_text?: string | null
@@ -2019,6 +2023,8 @@ export type Database = {
         Update: {
           faqs?: Json | null
           highlights?: Json | null
+          quantity_tiers?: Json | null
+          cross_sell_ids?: Json | null
           offer_ends_at?: string | null
           warranty_terms?: string | null
           warranty_text?: string | null

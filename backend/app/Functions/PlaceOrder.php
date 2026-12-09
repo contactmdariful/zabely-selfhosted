@@ -135,6 +135,7 @@ final class PlaceOrder extends EdgeFunction
         $fbClickId = $optionalText('fb_click_id', 500);
         $fbp = $optionalText('fbp', 500);
         $fbc = $optionalText('fbc', 500);
+        $coupon = $optionalText('coupon_code', 40);
 
         $zone = $body['shipping_zone'] ?? null;
         if ($zone !== 'inside_dhaka' && $zone !== 'outside_dhaka') {
@@ -192,7 +193,7 @@ final class PlaceOrder extends EdgeFunction
             'shipping_zone' => $zone, 'items' => $items, 'device_id' => $deviceId,
             'requires_advance_payment' => $requiresAdvance, 'advance_payment_amount' => $advance + 0,
             'risk_score' => (int) $risk, 'is_flagged' => $isFlagged,
-            'fb_click_id' => $fbClickId, 'fbp' => $fbp, 'fbc' => $fbc,
+            'fb_click_id' => $fbClickId, 'fbp' => $fbp, 'fbc' => $fbc, 'coupon_code' => $coupon,
         ], []];
     }
 

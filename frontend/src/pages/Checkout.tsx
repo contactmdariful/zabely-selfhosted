@@ -1,4 +1,5 @@
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
+import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -482,10 +483,11 @@ const Checkout = () => {
       customerPhone: data.phone,
       customerAddress: data.address,
       items: items.map((item) => ({
+        productId: item.productId,
         productName: item.productName,
         size: item.size,
         quantity: item.quantity,
-        price: item.price,
+        price: unitPrice(item.price, item.tiers, item.quantity),
       })),
       subtotal:saved.subtotal,
       shippingCost:saved.shippingCost,

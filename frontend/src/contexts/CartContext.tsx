@@ -2,6 +2,7 @@ import { createStableContext } from '@/lib/stableContext';
 import React, { useContext, useState, ReactNode, useCallback, useEffect, useRef } from 'react';
 import { trackMetaEvent } from '@/lib/metaPixel';
 import { applyCartAddition } from '@/lib/cartAddition';
+import { lineTotal, normalizeTiers } from '@/lib/quantityTiers';
 import { supabase } from '@/integrations/supabase/client';
 import { useSiteSetting } from '@/hooks/useSiteSettingsAll';
 
@@ -14,6 +15,8 @@ export interface CartItem {
   colorHex?: string;
   quantity: number;
   imageUrl?: string;
+  /** Quantity offer of the product ("2 or more: each ৳X"); the line's unit price follows it. */
+  tiers?: { qty: number; price: number }[];
 }
 
 interface CartContextType {
@@ -103,10 +106,10 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     void (async () => {
       const { data, error } = await supabase
         .from('products')
-        .select('id,name_en,price,is_active,product_images(image_url,sort_order)')
+        .select('id,name_en,price,is_active,quantity_tiers,product_images(image_url,sort_order)')
         .in('id', productKey.split(','));
       if (error || !Array.isArray(data)) return;
-      type Row = { id: string; name_en: string | null; price: number | string; is_active: boolean | null; product_images?: { image_url: string | null; sort_order: number | null }[] | null };
+      type Row = { id: string; name_en: string | null; price: number | string; is_active: boolean | null; quantity_tiers?: unknown; product_images?: { image_url: string | null; sort_order: number | null }[] | null };
       const byId = new Map((data as unknown as Row[]).map((p) => [p.id, p]));
       setItems((current) => {
         let changed = false;
@@ -119,9 +122,11 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
           const updated = {
             ...item,
             price: Number.isFinite(price) ? price : item.price,
+            tiers: normalizeTiers(p.quantity_tiers),
             productName: p.name_en || item.productName,
             imageUrl: staleImage && firstImage ? firstImage : item.imageUrl,
           };
+          if (JSON.stringify(updated.tiers) !== JSON.stringify(item.tiers ?? [])) changed = true;
           if (updated.price !== item.price || updated.productName !== item.productName || updated.imageUrl !== item.imageUrl) changed = true;
           return [updated];
         });
@@ -181,7 +186,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const getCartTotal = useCallback(() => {
-    return items.reduce((total, item) => total + item.price * item.quantity, 0);
+    return items.reduce((total, item) => total + lineTotal(item), 0);
   }, [items]);
 
   const getItemCount = useCallback(() => {

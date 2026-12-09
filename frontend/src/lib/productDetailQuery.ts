@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { normalizeTiers } from '@/lib/quantityTiers';
 import type { ProductWithDetails } from '@/types/database';
 import { publicCatalogCache, PUBLIC_CATALOG_STALE_MS } from '@/lib/publicCatalogCache';
 
@@ -10,7 +11,7 @@ export const PRODUCT_DETAIL_STALE_MS = PUBLIC_CATALOG_STALE_MS;
 export const PRODUCT_DETAIL_SELECT = `
         id, name_en, slug, description_en, description_html, short_description, price, compare_price,
         sku, video_url, is_active, is_featured, free_shipping, brand_id, created_at, updated_at,
-        offer_ends_at, warranty_text, warranty_terms, faqs, highlights,
+        offer_ends_at, warranty_text, warranty_terms, faqs, highlights, quantity_tiers, cross_sell_ids,
         product_images (id, product_id, image_url, alt_text, sort_order, created_at),
         product_variants (id, product_id, size_id, color_id, stock, sku_suffix, image_url, created_at,
           size:sizes(id, name, sort_order, is_active, created_at),
@@ -30,6 +31,8 @@ export function toProductWithDetails(data: ProductRow): ProductWithDetails {
     ...data,
     cost_price: null,
     faqs: (Array.isArray(data.faqs) ? data.faqs : []) as { q: string; a: string }[],
+    quantity_tiers: normalizeTiers(data.quantity_tiers),
+    cross_sell_ids: (Array.isArray(data.cross_sell_ids) ? data.cross_sell_ids : []).filter((id: unknown): id is string => typeof id === 'string'),
     highlights: (Array.isArray(data.highlights) ? data.highlights : []).filter((h: unknown): h is string => typeof h === 'string' && h.trim() !== ''),
     images: data.product_images || [],
     variants: data.product_variants || [],

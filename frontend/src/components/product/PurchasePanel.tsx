@@ -194,3 +194,48 @@ export function FaqSection({ freeShipping, faqs }: FaqProps) {
     </section>
   );
 }
+
+interface QuantityOfferProps {
+  price: number;
+  tiers: { qty: number; price: number }[];
+  quantity: number;
+  maxQuantity: number;
+  onChange: (qty: number) => void;
+}
+
+/** "বেশি নিলে বেশি সাশ্রয়": one row per option (1 item, then each offer). Hidden without an offer. */
+export function QuantityOffer({ price, tiers, quantity, maxQuantity, onChange }: QuantityOfferProps) {
+  const options = [{ qty: 1, price }, ...tiers.filter((t) => t.price < price && t.qty <= maxQuantity)];
+  if (options.length < 2) return null;
+  const active = [...options].reverse().find((o) => quantity >= o.qty)?.qty ?? 1;
+  return (
+    <fieldset className="font-bangla">
+      <legend className="mb-2 text-[15px] font-bold text-foreground">বেশি নিলে বেশি সাশ্রয়</legend>
+      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+        {options.map((o) => {
+          const selected = active === o.qty;
+          const saving = (price - o.price) * o.qty;
+          return (
+            <button key={o.qty} type="button" role="radio" aria-checked={selected} data-quantity-offer={o.qty}
+              onClick={() => onChange(o.qty)}
+              className={cn('flex w-full items-center justify-between gap-3 px-3 py-3 text-left touch-manipulation',
+                selected ? 'bg-primary/5' : 'bg-background')}>
+              <span className="flex items-center gap-2.5">
+                <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2', selected ? 'border-primary' : 'border-muted-foreground/40')}>
+                  {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
+                </span>
+                <span className="text-[15px] font-semibold text-foreground">
+                  {bnNumber(o.qty)}টি{o.qty > 1 && <span className="font-normal text-muted-foreground"> · প্রতিটি {bnTaka(o.price)}</span>}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className="block text-[15px] font-bold text-foreground">{bnTaka(o.price * o.qty)}</span>
+                {saving > 0 && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">{bnTaka(saving)} সাশ্রয়</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
