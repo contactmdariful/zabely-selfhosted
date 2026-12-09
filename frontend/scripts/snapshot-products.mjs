@@ -77,13 +77,23 @@ async function main() {
   const { chromium } = await import('playwright-core');
   const products = await api(`/rest/v1/products?select=slug&is_active=eq.true&order=created_at.desc&limit=200`);
   const settings = await api('/rest/v1/site_settings?select=key,value&order=key.asc');
-  const server = await serve();
-  const base = `http://127.0.0.1:${server.address().port}`;
+  // FROM_LIVE: open the live site itself (right after a deploy, so the snapshot is exactly what is live).
+  const fromLive = process.env.SNAPSHOT_FROM_LIVE === '1';
+  const server = fromLive ? null : await serve();
+  const base = fromLive ? ORIGIN : `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
     userAgent: 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 ZabelySnapshot' });
   // Images and fonts come from the live site (absolute URLs); nothing else leaves the runner.
   await ctx.route((u) => { const x = new URL(u); return x.origin !== base && x.origin !== ORIGIN && x.hostname !== '127.0.0.1' && !x.hostname.includes('fonts.g'); }, (r) => r.abort());
+  // Reads only: no Meta/Clarity, no orders, no carts, no sign-ins (and so no events from this bot).
+  await ctx.route((u) => new URL(u).origin === ORIGIN, (r) => {
+    const req = r.request(); const path = new URL(req.url()).pathname;
+    if (path.startsWith('/functions/') || path.startsWith('/auth/')) return r.abort();
+    const rpc = path.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/)?.[1];
+    if (req.method() !== 'GET' && req.method() !== 'HEAD' && !(rpc && READ_RPCS.has(rpc))) return r.abort();
+    return r.continue();
+  });
   mkdirSync(OUT, { recursive: true });
   // Time-boxed: the deploy never waits long for this. Ad landing pages first.
   const first = (process.env.SNAPSHOT_FIRST || 'zabely-luxesteel-shoe-organizer-rack').split(',');
@@ -128,7 +138,7 @@ async function main() {
   await Promise.all(Array.from({ length: 4 }, worker));
   if (queue.length) console.log(`snapshots: time budget used, ${queue.length} products left without one`);
   await browser.close();
-  server.close();
+  server?.close();
   console.log(`snapshots: ${made} of ${products.length} products`);
 }
 

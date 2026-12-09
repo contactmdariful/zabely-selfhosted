@@ -97,4 +97,4 @@ jobs:
           npm ci --no-audit --no-fund >/dev/null
           npx vite build >/dev/null
           npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null
-          SITE_ORIGIN=https://zabely.com SNAPSHOT_BUDGET_MS=60000 timeout 120 node scripts/snapshot-products.mjs || true
+          SITE_ORIGIN=https://zabely.com SNAPSHOT_FROM_LIVE=1 SNAPSHOT_BUDGET_MS=90000 timeout 120 node scripts/snapshot-products.mjs || true
