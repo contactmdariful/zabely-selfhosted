@@ -70,7 +70,7 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef
           {hasDiscount && <span className="text-sm text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
         </div>
         <Button
-          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-base font-bold lg:px-10"
+          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-[17px] font-bold shadow-md shadow-primary/25 lg:px-10 lg:text-lg"
           onClick={() => { trackOrderButton('sticky_bar'); onBuyNow(); }}
           data-order-source="sticky_bar"
           disabled={disabled || isAdding}

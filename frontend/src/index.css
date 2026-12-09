@@ -27,7 +27,7 @@
     --secondary-foreground: 210 15% 95%;
 
     --muted: 214 20% 95%;
-    --muted-foreground: 215 14% 46%;
+    --muted-foreground: 215 16% 36%;
 
     --accent: 38 92% 50%;
     --accent-foreground: 0 0% 100%;
@@ -190,8 +190,15 @@
 }
 @font-face {
   font-family: 'Hind Siliguri';
+  src: url('/fonts/hind-siliguri-bengali-500-v1.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1;
+}
+@font-face {
+  font-family: 'Hind Siliguri';
   src: url('/fonts/hind-siliguri-bengali-600-v1.woff2') format('woff2');
-  font-weight: 500 600;
+  font-weight: 600;
   font-display: swap;
   unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0-1CF9, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }
@@ -352,15 +359,17 @@ h1, h2, h3, h4, h5, h6 {
     .animate-cta-zoom { animation: none; }
   }
 
-  /* Product page order button: a soft "tada" (slight grow + tilt) for ~1 s, then rest ~2.5 s (owner, Dec 2026). */
+  /* Product page order button: every 3 s a small left-right nudge with a slight lift — a hint, not a
+     shake (owner, Dec 2026). Movement stays within 2 px so the wide button never "rocks". */
   @keyframes order-nudge {
-    0%, 28%, 100% { transform: scale(1) rotate(0); }
-    3%, 6% { transform: scale(0.98) rotate(-0.6deg); }
-    9%, 15%, 21% { transform: scale(1.025) rotate(0.6deg); }
-    12%, 18%, 24% { transform: scale(1.025) rotate(-0.6deg); }
+    0%, 78%, 100% { transform: translate3d(0, 0, 0); }
+    82% { transform: translate3d(-2px, -1px, 0); }
+    86% { transform: translate3d(2px, -2px, 0); }
+    90% { transform: translate3d(-2px, -2px, 0); }
+    94% { transform: translate3d(1px, -1px, 0); }
   }
   .order-nudge {
-    animation: order-nudge 3.5s cubic-bezier(0.35, 0.06, 0.2, 0.98) 1.5s infinite;
+    animation: order-nudge 3s ease-in-out 1.5s infinite;
   }
   .order-nudge:hover, .order-nudge:focus-visible, .order-nudge:disabled { animation-play-state: paused; }
   @media (prefers-reduced-motion: reduce) {
@@ -676,12 +685,14 @@ body:has([data-cart-panel][data-state="open"]) .product-sticky-bar {
   font-family: var(--font-body);
   font-size: 17px;
   line-height: 1.85;
-  color: hsl(var(--foreground) / 0.9);
+  font-weight: 500;
+  color: hsl(var(--foreground));
   overflow-wrap: anywhere;
 }
 @media (min-width: 768px) { .rich-description { font-size: 18px; } }
 .rich-description :is(h2, h3, h4) {
   font-family: inherit;
+  font-weight: 700;
   color: hsl(var(--foreground));
   line-height: 1.5;
   letter-spacing: 0;

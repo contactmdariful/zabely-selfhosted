@@ -100,7 +100,7 @@ export default function ProductInfoAccordion({ productId, descriptionHtml, descr
         {questions.map((f, i) => (
           <div key={i}>
             <dt className="text-[15px] font-semibold text-foreground">{f.q}</dt>
-            <dd className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground">{f.a}</dd>
+            <dd className="mt-1 whitespace-pre-line text-[15px] font-medium leading-relaxed text-foreground">{f.a}</dd>
           </div>
         ))}
       </dl>
@@ -126,7 +126,7 @@ export default function ProductInfoAccordion({ productId, descriptionHtml, descr
               </AccordionPrimitive.Trigger>
             </AccordionPrimitive.Header>
             <AccordionPrimitive.Content forceMount={p.keepMounted ? true : undefined}
-              className="px-4 pb-5 text-[15px] leading-relaxed text-foreground data-[state=closed]:hidden md:px-6">
+              className="px-4 pb-5 text-[15px] font-medium leading-relaxed text-foreground data-[state=closed]:hidden md:px-6">
               {p.body}
             </AccordionPrimitive.Content>
           </AccordionPrimitive.Item>

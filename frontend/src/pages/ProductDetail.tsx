@@ -395,7 +395,7 @@ const ProductDetail = () => {
                 </div>
                 <Button
                   variant="outline"
-                  className="h-12 flex-1 rounded-lg border-2 border-primary font-bangla text-[15px] font-semibold text-primary hover:bg-primary/5 hover:text-primary"
+                  className="h-12 flex-1 rounded-lg border-2 border-primary font-bangla text-base font-bold text-primary hover:bg-primary/5 hover:text-primary"
                   disabled={!canBuy || isAdding}
                   onClick={handleAddToCart}
                 >
@@ -406,7 +406,7 @@ const ProductDetail = () => {
               <div ref={mainOrderRef}>
                 <Button
                   size="lg"
-                  className="order-nudge h-14 w-full rounded-lg font-bangla text-lg font-bold"
+                  className="order-nudge h-14 w-full rounded-lg font-bangla text-[19px] font-bold shadow-md shadow-primary/25 md:text-xl"
                   disabled={!canBuy || isAdding}
                   data-order-source="inline"
                   onClick={() => { trackOrderButton('inline'); handleBuyNow(); }}

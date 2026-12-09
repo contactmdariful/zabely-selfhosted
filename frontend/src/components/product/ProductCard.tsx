@@ -265,7 +265,7 @@ const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }
               onClick={handleAddToCart}
               size="sm"
               variant="outline"
-              className="flex-1 min-w-0 h-9 text-[13px] font-semibold rounded-lg gap-1 px-2"
+              className="flex-1 min-w-0 h-9 text-[13px] font-bold rounded-lg gap-1 px-2"
               disabled={totalStock === 0}
             >
               <ShoppingCart className="h-3 w-3 shrink-0" />
@@ -274,7 +274,7 @@ const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }
             {!cartOnly && <Button
               onClick={handleBuyNow}
               size="sm"
-              className="flex-1 min-w-0 h-9 text-[13px] font-semibold rounded-lg px-2"
+              className="flex-1 min-w-0 h-9 text-[13px] font-bold rounded-lg px-2"
               disabled={totalStock === 0}
             >
               <span className="truncate">Buy Now</span>
