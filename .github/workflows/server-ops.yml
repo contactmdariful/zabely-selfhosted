@@ -106,6 +106,12 @@ jobs:
           echo "incomplete whose phone ordered later (any time): ".(clone $ab)->whereExists(fn($q)=>$q->from("orders as o2")->whereColumn("o2.customer_phone","orders.customer_phone")->where("o2.status","<>","abandoned")->whereColumn("o2.created_at",">","orders.created_at"))->count().PHP_EOL;
           echo "incomplete by hour to now (Dhaka):".PHP_EOL;
           foreach ((clone $ab)->selectRaw("hour(date_add(created_at, interval 6 hour)) h, count(*) n")->groupBy("h")->orderBy("h")->get() as $r) echo "   $r->h:00 $r->n".PHP_EOL;
+          $cx = DB::table("orders")->where("created_at",">=",$since)->where("status","cancelled");
+          echo "cancelled by call status: ".(clone $cx)->selectRaw("coalesce(call_status, concat(char(45))) c, count(*) n")->groupBy("c")->pluck("n","c")->toJson().PHP_EOL;
+          echo "cancelled after courier booking: ".(clone $cx)->whereNotNull("consignment_id")->count().PHP_EOL;
+          echo "cancelled where the same phone has another real order: ".(clone $cx)->whereExists(fn($q)=>$q->from("orders as o2")->whereColumn("o2.customer_phone","orders.customer_phone")->whereColumn("o2.id","<>","orders.id")->whereNotIn("o2.status",["abandoned","cancelled"]))->count().PHP_EOL;
+          echo "cancelled admin notes: ".PHP_EOL; foreach ((clone $cx)->whereNotNull("admin_notes")->limit(15)->pluck("admin_notes") as $n) echo "   - ".mb_substr(preg_replace("/[0-9]{6,}/","#",(string)$n),0,90).PHP_EOL;
+          echo "cancelled follow-up notes: ".PHP_EOL; foreach ((clone $cx)->whereNotNull("follow_up_note")->limit(15)->pluck("follow_up_note") as $n) echo "   - ".mb_substr(preg_replace("/[0-9]{6,}/","#",(string)$n),0,90).PHP_EOL;
           echo "blocked customers: ".DB::table("customers")->where("is_blocked",1)->count().PHP_EOL;
           echo "order limit setting: ".DB::table("site_settings")->where("key","like","%order_limit%")->pluck("value","key")->toJson().PHP_EOL;
           echo "zone of real orders: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->selectRaw("shipping_zone, count(*) n")->groupBy("shipping_zone")->pluck("n","shipping_zone")->toJson().PHP_EOL;
