@@ -106,8 +106,13 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByRole('checkbox', { name: other.name_en }).click();
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   await tab.locator('button[type=submit]').first().click();
-  await tab.waitForTimeout(4000);
-  const r = await authed(tab, `/rest/v1/products?select=quantity_tiers,cross_sell_ids,highlights&id=eq.${product.id}`);
+  // Saving can take a while on CI: wait up to 20 s for the row to change.
+  let r;
+  for (let i = 0; i < 10; i++) {
+    await tab.waitForTimeout(2000);
+    r = await authed(tab, `/rest/v1/products?select=quantity_tiers,cross_sell_ids,highlights&id=eq.${product.id}`);
+    if (r.body?.[0]?.quantity_tiers?.length) break;
+  }
   console.log('  saved:', JSON.stringify(r.body));
   if (r.body?.[0]?.quantity_tiers?.[0]?.qty !== 2 || r.body?.[0]?.cross_sell_ids?.[0] !== other.id || (r.body?.[0]?.highlights || []).length !== 3) throw new Error('offer not saved');
 });
