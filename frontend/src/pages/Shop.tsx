@@ -408,7 +408,7 @@ const Shop = () => {
       
       {/* Shop Header */}
       <div className="border-b border-border bg-card">
-        <div className="container mx-auto px-4 py-5 sm:py-6">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">{t('nav.shop')}</h1>
@@ -459,7 +459,7 @@ const Shop = () => {
       {/* Category SEO content — real category name + fallback intro template */}
       {categorySlug && activeCategory && (
         <section className="border-b border-border bg-background">
-          <div className="container mx-auto px-4 py-6">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <h2 className="text-lg sm:text-xl font-semibold text-foreground mb-2">
               {categoryName} in Bangladesh
             </h2>
@@ -494,7 +494,7 @@ const Shop = () => {
       )}
 
 
-      <div className="container mx-auto px-4 py-5 sm:py-6">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         {/* Toolbar: Sort + Filter */}
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
@@ -654,7 +654,7 @@ const Shop = () => {
                 <p className="text-muted-foreground">Products could not be loaded.</p>
                 <Button variant="outline" onClick={() => refetch()}><RefreshCw className="mr-2 h-4 w-4" />Retry</Button>
               </div>
-            ) : <ProductGrid products={filteredProducts} isLoading={isLoading} skeletonCount={PRODUCT_PAGE_SIZE} />}
+            ) : <ProductGrid products={filteredProducts} isLoading={isLoading} skeletonCount={PRODUCT_PAGE_SIZE} withSidebar />}
             {totalPages > 1 && !isError && (
               <nav aria-label="Product pages" className="flex items-center justify-center gap-4 mt-6">
                 <Button variant="outline" size="icon" aria-label="Previous product page" disabled={currentPage === 0 || isFetching} onClick={() => changePage(currentPage - 1)}><ChevronLeft className="h-4 w-4" /></Button>

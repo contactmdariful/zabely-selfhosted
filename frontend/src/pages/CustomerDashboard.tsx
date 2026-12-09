@@ -98,12 +98,12 @@ const CustomerDashboard = () => {
   return (
     <Layout>
       <div className="page-header-minimal">
-        <div className="container mx-auto px-4 text-center max-w-3xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center max-w-3xl">
           <h1 className="font-bold text-foreground">My Account</h1>
           <p className="text-muted-foreground mt-1">Manage your orders, profile and account settings</p>
         </div>
       </div>
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="max-w-3xl mx-auto">
 
           {showLoginPrompt && (

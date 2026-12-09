@@ -303,7 +303,8 @@ h1, h2, h3, h4, h5, h6 {
 
   /* Section container */
   .section-container {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-10;
+    /* Same box as the header, hero and every page (`container`): edges line up on every screen. */
+    @apply container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-10;
   }
 
   /* Tag pill — small label */

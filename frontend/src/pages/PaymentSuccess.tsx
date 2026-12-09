@@ -88,7 +88,7 @@ const PaymentSuccess = () => {
     return (
       <Layout>
       <SEOHead title="Payment Success - Zabely.com" canonicalPath="/payment-success" noindex />
-        <div className="container mx-auto px-4 py-16 text-center">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
           <Loader2 className="h-12 w-12 mx-auto animate-spin text-primary mb-4" />
           <p className="text-muted-foreground">Verifying payment...</p>
         </div>
@@ -99,7 +99,7 @@ const PaymentSuccess = () => {
   if (error) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-16 text-center">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
           <div className="max-w-md mx-auto space-y-6">
             <div className="w-20 h-20 mx-auto rounded-full bg-destructive/20 flex items-center justify-center">
               <span className="text-4xl">❌</span>
@@ -120,7 +120,7 @@ const PaymentSuccess = () => {
     <Layout>
       {showConfetti && <Confetti duration={5000} pieceCount={80} />}
       
-      <div className="container mx-auto px-4 py-6 md:py-12">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-12">
         <div className="max-w-2xl mx-auto space-y-6">
           
           {/* Success Header */}

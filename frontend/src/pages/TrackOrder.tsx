@@ -175,12 +175,12 @@ const TrackOrder = () => {
     <Layout>
       <SEOHead title="Track Order - Zabely.com" canonicalPath="/track-order" noindex />
       <div className="page-header-minimal">
-        <div className="container mx-auto px-4 text-center max-w-2xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center max-w-2xl">
           <h1 className="font-bold text-foreground">Track Your Order</h1>
           <p className="text-muted-foreground mt-1">Enter your mobile number or Order ID to check order status</p>
         </div>
       </div>
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="max-w-2xl mx-auto">
 
           {/* Search Tabs */}

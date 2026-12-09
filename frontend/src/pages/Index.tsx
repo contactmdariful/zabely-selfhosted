@@ -10,8 +10,16 @@ import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { getPublicOrigin } from '@/lib/utils';
 
 const CategoryShowcase = lazyWithRetry(() => import('@/components/home/CategoryShowcase'));
-const FeaturedProducts = lazyWithRetry(() => import('@/components/home/FeaturedProducts'));
-const NewArrivals = lazyWithRetry(() => import('@/components/home/NewArrivals'));
+const ProductSection = lazyWithRetry(() => import('@/components/home/ProductSection'));
+
+type SectionSettings = { type?: string; category_slug?: string } | null;
+
+/** Order and content come from Admin → Content → Homepage (drag to reorder, hide, rename, add a category row). */
+const DEFAULT_SECTIONS = [
+  { section_key: 'category_showcase', title_en: null, subtitle_en: null, is_visible: true, settings: null },
+  { section_key: 'featured_products', title_en: null, subtitle_en: null, is_visible: true, settings: null },
+  { section_key: 'new_arrivals', title_en: null, subtitle_en: null, is_visible: true, settings: null },
+];
 
 
 const Index = () => {
@@ -20,9 +28,34 @@ const Index = () => {
 
   const siteName = siteInfo?.name_en || 'Zabely.com';
 
-  const isSectionVisible = (key: string) => {
-    const section = sections?.find(s => s.section_key === key);
-    return section?.is_visible !== false;
+  const ordered = (sections && sections.length ? [...sections].sort((a, b) => a.sort_order - b.sort_order) : DEFAULT_SECTIONS)
+    .filter((s) => s.is_visible !== false);
+
+  const renderSection = (s: (typeof ordered)[number]) => {
+    const settings = (s.settings && typeof s.settings === 'object' && !Array.isArray(s.settings) ? s.settings : null) as SectionSettings;
+    if (s.section_key === 'category_showcase') {
+      return (
+        <LazyMount key={s.section_key} minHeight={330}>
+          <Suspense fallback={<div aria-hidden="true" className="min-h-[330px]" />}>
+            <CategoryShowcase title={s.title_en} />
+          </Suspense>
+        </LazyMount>
+      );
+    }
+    let props: { title: string; subtitle?: string | null; href: string; featured?: boolean; categorySlug?: string } | null = null;
+    if (s.section_key === 'featured_products') props = { title: s.title_en || 'Featured Products', subtitle: s.subtitle_en, href: '/shop', featured: true };
+    else if (s.section_key === 'new_arrivals') props = { title: s.title_en || 'New Arrivals', subtitle: s.subtitle_en, href: '/shop' };
+    else if (settings?.type === 'category_products' && settings.category_slug) {
+      props = { title: s.title_en || 'Products', subtitle: s.subtitle_en, href: `/category/${settings.category_slug}`, categorySlug: settings.category_slug };
+    }
+    if (!props) return null;
+    return (
+      <LazyMount key={s.section_key} minHeight={700}>
+        <Suspense fallback={<div aria-hidden="true" className="min-h-[700px]" />}>
+          <ProductSection {...props} />
+        </Suspense>
+      </LazyMount>
+    );
   };
 
   const jsonLd = [
@@ -70,31 +103,7 @@ const Index = () => {
           near-viewport, cutting hydration work on initial load. */}
       {/* Each section reserves its own height while its code/data load so the
           footer never jumps (desktop CLS). */}
-      {isSectionVisible('category_showcase') && (
-        <LazyMount minHeight={330}>
-          <Suspense fallback={<div aria-hidden="true" className="min-h-[330px]" />}>
-            <CategoryShowcase />
-          </Suspense>
-        </LazyMount>
-      )}
-
-      {isSectionVisible('featured_products') && (
-        <LazyMount minHeight={900}>
-          <Suspense fallback={<div aria-hidden="true" className="min-h-[900px]" />}>
-            <FeaturedProducts />
-          </Suspense>
-        </LazyMount>
-      )}
-
-      {isSectionVisible('new_arrivals') && (
-        <LazyMount minHeight={900}>
-          <Suspense fallback={<div aria-hidden="true" className="min-h-[900px]" />}>
-            <div className="gradient-mesh">
-              <NewArrivals />
-            </div>
-          </Suspense>
-        </LazyMount>
-      )}
+      {ordered.map(renderSection)}
 
     </Layout>
   );

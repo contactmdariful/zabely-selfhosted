@@ -9,7 +9,8 @@ export default {
       center: true,
       padding: "2rem",
       screens: {
-        "2xl": "1440px",
+        // Same 1280 px as the home page sections had (max-w-7xl), so the site uses one width.
+        "2xl": "1280px",
       },
     },
     extend: {

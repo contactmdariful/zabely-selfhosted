@@ -359,7 +359,7 @@ const Checkout = () => {
   if (items.length === 0) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-8 md:py-16">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-16">
           <div className="max-w-lg mx-auto">
             {/* Empty Cart Card */}
             <div className="bg-card rounded-2xl border shadow-lg overflow-hidden">
@@ -579,7 +579,7 @@ const Checkout = () => {
 
   return (
     <Layout>
-      <div className="container mx-auto px-4 py-6 md:py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
         {/* Stepper */}
         <CheckoutStepper 
           currentStep={currentStep}

@@ -83,6 +83,7 @@ function snapshotFromProduct(product?: ProductWithDetails | null): string {
 
 const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/products' }: ProductFormProps) => {
   const [formData, setFormData] = useState(() => initialFormData(product));
+  const [formInstance] = useState(() => Math.random().toString(36).slice(2, 8));
 
   // Calculate profit margin
   const sellingPrice = parseFloat(formData.price) || 0;
@@ -382,6 +383,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
 
   return (
     <form
+      data-form-instance={formInstance}
       onSubmit={(e) => {
         e.preventDefault();
         mutation.mutate();

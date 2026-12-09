@@ -1,17 +1,21 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Eye, EyeOff, Pencil } from 'lucide-react';
+import { GripVertical, Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
+import { sectionCategorySlug } from '@/hooks/useHomepageSections';
+import { sectionKindLabel } from './SectionEditModal';
 import { HomepageSection } from '@/hooks/useHomepageSections';
 
 interface SortableSectionItemProps {
   section: HomepageSection;
   onToggleVisibility: (id: string, currentValue: boolean) => void;
   onEdit: (section: HomepageSection) => void;
+  /** Category rows only (built-in sections can be hidden, not deleted). */
+  onDelete?: (section: HomepageSection) => void;
 }
 
-const SortableSectionItem = ({ section, onToggleVisibility, onEdit }: SortableSectionItemProps) => {
+const SortableSectionItem = ({ section, onToggleVisibility, onEdit, onDelete }: SortableSectionItemProps) => {
   const {
     attributes,
     listeners,
@@ -44,7 +48,8 @@ const SortableSectionItem = ({ section, onToggleVisibility, onEdit }: SortableSe
           <GripVertical className="h-5 w-5 text-muted-foreground" />
         </button>
         <div>
-          <h3 className="font-medium">{section.title_en || section.section_key}</h3>
+          <h3 className="font-medium">{section.title_en || sectionKindLabel(section)}</h3>
+          <p className="text-xs text-muted-foreground">{sectionKindLabel(section)}{sectionCategorySlug(section) ? ` · ${sectionCategorySlug(section)}` : ''}</p>
           {section.subtitle_en && (
             <p className="text-xs text-muted-foreground mt-1">{section.subtitle_en}</p>
           )}
@@ -59,6 +64,11 @@ const SortableSectionItem = ({ section, onToggleVisibility, onEdit }: SortableSe
         >
           <Pencil className="h-4 w-4" />
         </Button>
+        {onDelete && sectionCategorySlug(section) && (
+          <Button variant="ghost" size="icon" onClick={() => onDelete(section)} title="Delete row" aria-label="Delete row">
+            <Trash2 className="h-4 w-4 text-destructive" />
+          </Button>
+        )}
         <div className="flex items-center gap-2">
           {section.is_visible ? (
             <Eye className="h-4 w-4 text-primary" />

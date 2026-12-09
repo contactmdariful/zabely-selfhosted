@@ -44,7 +44,7 @@ const AboutUs = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-8 space-y-6">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
           <Skeleton className="h-48 w-full rounded-2xl" />
           <Skeleton className="h-64 w-full" />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -71,7 +71,7 @@ const AboutUs = () => {
 
       {/* Hero Section */}
       <section className="page-hero">
-        <div className="container mx-auto px-4 text-center max-w-3xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center max-w-3xl">
           <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-4">
             {title}
           </h1>
@@ -81,7 +81,7 @@ const AboutUs = () => {
         </div>
       </section>
 
-      <div className="container mx-auto px-4 py-8 md:py-12 space-y-12 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-12 max-w-5xl">
         {/* About Content */}
         {content && (
           <Card className="overflow-hidden">

@@ -117,7 +117,7 @@ const PrivacyPolicy = () => {
   if (isLoading) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-12 space-y-6">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
           <Skeleton className="h-48 w-full rounded-2xl" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -141,7 +141,7 @@ const PrivacyPolicy = () => {
 
       {/* Hero */}
       <div className="bg-gradient-to-br from-secondary via-secondary/95 to-secondary/90 text-secondary-foreground">
-        <div className="container mx-auto px-4 py-16 md:py-24 text-center max-w-3xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 text-center max-w-3xl">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/20 mb-6">
             <Lock className="w-8 h-8 text-primary" />
           </div>
@@ -150,7 +150,7 @@ const PrivacyPolicy = () => {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-10 md:py-16 space-y-14 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-16 space-y-14 max-w-5xl">
         {/* Language Toggle */}
         <div className="flex justify-center gap-2">
           <Button variant={lang === 'bn' ? 'default' : 'outline'} size="sm" onClick={() => setLang('bn')}>বাংলা</Button>

@@ -27,7 +27,7 @@ interface ProductCardProps {
   cartOnly?: boolean;
 }
 
-const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }: ProductCardProps) => {
+const ProductCard = ({ product, ratingData, priority = false, cartOnly = true }: ProductCardProps) => {
   const freeDelivery = useFreeDelivery(product.free_shipping);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'buy' | 'cart'>('buy');
@@ -211,11 +211,11 @@ const ProductCard = ({ product, ratingData, priority = false, cartOnly = false }
 
           <div className="flex items-baseline gap-2 flex-wrap">
             <span className="text-base font-bold text-primary">
-              <span className="text-xs font-medium">{t('common.taka')}</span>{product.price}
+              <span className="text-xs font-medium">{t('common.taka')}</span>{Math.round(product.price).toLocaleString('en-US')}
             </span>
             {hasDiscount && (
               <span className="text-xs text-muted-foreground line-through">
-                {t('common.taka')}{product.compare_price}
+                {t('common.taka')}{Math.round(product.compare_price!).toLocaleString('en-US')}
               </span>
             )}
           </div>

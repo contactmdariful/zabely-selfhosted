@@ -21,17 +21,21 @@ const Page = () => {
   const navigate = useNavigate();
   const { data: page, isLoading } = useStaticPage(slug || '');
 
-  if (slug === 'about-us') return <AboutUs />;
+  // Admin → Static Pages decides: a published page with content shows exactly that content.
+  // The built-in pages are only a fallback while a page has no content yet (contact keeps its form/details).
+  const live = page && page.is_published !== false ? page : null;
+  const hasContent = !!live?.content_en?.replace(/<[^>]*>/g, '').trim();
+  const builtIn: Record<string, () => JSX.Element> = {
+    'about-us': () => <AboutUs />, 'shipping-policy': () => <ShippingPolicy />, 'return-policy': () => <ReturnPolicy />,
+    'privacy-policy': () => <PrivacyPolicy />, 'terms-conditions': () => <TermsConditions />,
+  };
   if (slug === 'contact-us') return <ContactUs />;
-  if (slug === 'shipping-policy') return <ShippingPolicy />;
-  if (slug === 'return-policy') return <ReturnPolicy />;
-  if (slug === 'privacy-policy') return <PrivacyPolicy />;
-  if (slug === 'terms-conditions') return <TermsConditions />;
+  if (!isLoading && slug && builtIn[slug] && !hasContent) return builtIn[slug]();
 
   if (isLoading) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-8">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <Skeleton className="h-10 w-1/2 mb-4" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -39,10 +43,10 @@ const Page = () => {
     );
   }
 
-  if (!page) {
+  if (!live) {
     return (
       <Layout>
-        <div className="container mx-auto px-4 py-16 text-center">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
           <h1 className="text-2xl font-bold mb-4">Page not found</h1>
           <Button onClick={() => navigate('/')}>Back to Home</Button>
         </div>
@@ -50,8 +54,8 @@ const Page = () => {
     );
   }
 
-  const title = page.title_en;
-  const content = page.content_en;
+  const title = live.title_en;
+  const content = live.content_en;
   const sanitizedContent = content ? DOMPurify.sanitize(content) : '';
 
   const jsonLd = {
@@ -64,8 +68,8 @@ const Page = () => {
   return (
     <Layout>
       <SEOHead
-        title={page.meta_title_en || title}
-        description={page.meta_description_en || `${title} — Zabely.com`}
+        title={live.meta_title_en || title}
+        description={live.meta_description_en || `${title} — Zabely.com`}
         canonicalPath={`/page/${slug}`}
         jsonLd={jsonLd}
       />
@@ -75,12 +79,12 @@ const Page = () => {
           { name: title, path: `/page/${slug}` },
         ]}
       />
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-4xl">
 
-        <h1 className="text-3xl font-bold mb-6">{title}</h1>
+        <h1 className="mb-6 text-2xl font-bold md:text-3xl">{title}</h1>
         
         <div 
-          className="prose prose-lg dark:prose-invert max-w-none"
+          className="rd-prose rich-description max-w-none"
           dangerouslySetInnerHTML={{ __html: sanitizedContent }}
         />
       </div>
