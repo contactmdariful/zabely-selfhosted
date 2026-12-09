@@ -107,7 +107,7 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   const netLog = [];
-  const onResp = (r) => { const u = r.url(); if (r.request().method() !== 'GET' && /\/(rest|functions)\/v1\//.test(u)) netLog.push(`${r.request().method()} ${u.replace(/^.*\/v1\//, '').slice(0, 80)} ${r.status()}${/products\?/.test(u) && r.request().method() === 'PATCH' ? ' body=' + String(r.request().postData() || '').replace(/"description_html":"(?:[^"\\]|\\.)*"/, '"description_html":"…"').slice(0, 900) : ''}`); };
+  const onResp = (r) => { const u = r.url(); if (r.request().method() !== 'GET' && /\/(rest|functions)\/v1\//.test(u)) netLog.push(`${r.request().method()} ${u.replace(/^.*\/v1\//, '').slice(0, 80)} ${r.status()}${/products\?/.test(u) && r.request().method() === 'PATCH' ? ' body=' + (() => { try { const j = JSON.parse(r.request().postData() || '{}'); return JSON.stringify({ quantity_tiers: j.quantity_tiers, cross_sell_ids: j.cross_sell_ids, price: j.price }); } catch { return '?'; } })() : ''}`); };
   tab.on('response', onResp);
   const submit = tab.locator('button[type=submit]').first();
   console.log('  submit button:', await submit.innerText(), await submit.isEnabled());
