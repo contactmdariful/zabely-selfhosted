@@ -10,6 +10,8 @@ export interface CartItem {
   productId: string;
   productName: string;
   price: number;
+  /** Regular (struck-out) price of one item, when the product has one above its price. Display only. */
+  comparePrice?: number | null;
   size?: string;
   color?: string;
   colorHex?: string;
@@ -106,10 +108,10 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     void (async () => {
       const { data, error } = await supabase
         .from('products')
-        .select('id,name_en,price,is_active,quantity_tiers,product_images(image_url,sort_order)')
+        .select('id,name_en,price,compare_price,is_active,quantity_tiers,product_images(image_url,sort_order)')
         .in('id', productKey.split(','));
       if (error || !Array.isArray(data)) return;
-      type Row = { id: string; name_en: string | null; price: number | string; is_active: boolean | null; quantity_tiers?: unknown; product_images?: { image_url: string | null; sort_order: number | null }[] | null };
+      type Row = { id: string; name_en: string | null; price: number | string; compare_price?: number | string | null; is_active: boolean | null; quantity_tiers?: unknown; product_images?: { image_url: string | null; sort_order: number | null }[] | null };
       const byId = new Map((data as unknown as Row[]).map((p) => [p.id, p]));
       setItems((current) => {
         let changed = false;
@@ -122,12 +124,13 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
           const updated = {
             ...item,
             price: Number.isFinite(price) ? price : item.price,
+            comparePrice: p.compare_price == null ? null : Number(p.compare_price),
             tiers: normalizeTiers(p.quantity_tiers),
             productName: p.name_en || item.productName,
             imageUrl: staleImage && firstImage ? firstImage : item.imageUrl,
           };
           if (JSON.stringify(updated.tiers) !== JSON.stringify(item.tiers ?? [])) changed = true;
-          if (updated.price !== item.price || updated.productName !== item.productName || updated.imageUrl !== item.imageUrl) changed = true;
+          if (updated.price !== item.price || (updated.comparePrice ?? null) !== (item.comparePrice ?? null) || updated.productName !== item.productName || updated.imageUrl !== item.imageUrl) changed = true;
           return [updated];
         });
         return changed ? next : current;

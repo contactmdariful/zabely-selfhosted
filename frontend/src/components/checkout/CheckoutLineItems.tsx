@@ -3,6 +3,7 @@ import { Minus, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCart, CartItem } from '@/contexts/CartContext';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
+import { bnTaka } from '@/lib/bnNumber';
 
 interface Props {
   compact?: boolean;
@@ -101,7 +102,12 @@ const CheckoutLineItems = ({ compact = false }: Props) => {
                   </Button>
                 </div>
               </div>
-              <div className="text-sm font-bold shrink-0">৳{subtotal}</div>
+              <div className="shrink-0 text-right">
+                <div className="text-sm font-bold">{bnTaka(subtotal)}</div>
+                {item.comparePrice && item.comparePrice > unitPrice(item.price, item.tiers, item.quantity) && (
+                  <div className="text-xs text-muted-foreground line-through">{bnTaka(item.comparePrice * item.quantity)}</div>
+                )}
+              </div>
             </div>
           );
         })}
