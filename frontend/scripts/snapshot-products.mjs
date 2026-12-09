@@ -121,6 +121,12 @@ async function main() {
       const html = await page.evaluate(() => {
         const root = document.getElementById('root').cloneNode(true);
         root.querySelectorAll('script, noscript, [data-radix-popper-content-wrapper]').forEach((n) => n.remove());
+        // Only the first photo downloads before the app runs: the gallery's other photos become the
+        // empty slots the app itself starts with, and every other image waits until it is near the screen.
+        root.querySelectorAll('[data-gallery-track] > img:not([fetchpriority="high"])').forEach((img) => {
+          const slot = document.createElement('div'); slot.className = 'h-full w-full flex-none'; slot.setAttribute('aria-hidden', 'true'); img.replaceWith(slot);
+        });
+        root.querySelectorAll('img:not([fetchpriority="high"])').forEach((img) => { img.setAttribute('loading', 'lazy'); img.setAttribute('decoding', 'async'); });
         return root.innerHTML;
       });
       if (!html.includes('data-order-source') || html.length < 2000) throw new Error('page did not render');
