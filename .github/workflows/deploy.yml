@@ -203,7 +203,7 @@ jobs:
           q() { case "$1" in *"'"*) printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g')";; *) printf "'%s'" "$1";; esac; }
           { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; echo "SUPABASE_DB_URL=$(q "$SUPABASE_DB_URL")"; echo "SUPABASE_URL=$(q "$SUPABASE_URL")"
             [ "$CATCHUP" = 1 ] && echo "CATCHUP_SINCE=$COPY_AT"; true; } > $RUNNER_TEMP/out/env.partial
-          cp deploy/remote-deploy.sh deploy/snapshots-install.sh deploy/web/index.php $RUNNER_TEMP/out/
+          cp deploy/remote-deploy.sh deploy/web/index.php $RUNNER_TEMP/out/
           cp deploy/web/.htaccess $RUNNER_TEMP/out/htaccess
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST" >> $GITHUB_ENV
           S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o BatchMode=yes $USER_@$HOST"
@@ -222,7 +222,8 @@ jobs:
             npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null 2>&1 &&
             SITE_ORIGIN="$SITE_URL" SNAPSHOT_FROM_LIVE=1 timeout 480 node scripts/snapshot-products.mjs &&
             [ -n "$(ls dist/__snapshots/product 2>/dev/null)" ] &&
-            tar -cf - -C dist/__snapshots . | $SSH "DOMAIN=$DOMAIN bash ~/zabely-incoming/snapshots-install.sh"
+            $SSH 'cat > ~/zabely-snapshots-install.sh' < ../deploy/snapshots-install.sh &&
+            tar -cf - -C dist/__snapshots . | $SSH "DOMAIN=$DOMAIN bash ~/zabely-snapshots-install.sh"
           } || echo "snapshots skipped"
 
       - name: Smoke test
