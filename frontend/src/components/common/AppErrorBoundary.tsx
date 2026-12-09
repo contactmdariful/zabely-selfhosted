@@ -1,11 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext } from "react";
 import { isChunkLoadError } from "@/lib/chunkLoadError";
 
 const CHUNK_RELOAD_KEY = "error-boundary-reload-at";
 
 
-interface Props { children: ReactNode; resetKey?: string }
+interface Props { children: ReactNode; resetKey?: string; phone?: string | null }
 interface State { error: Error | null }
 
 /**
@@ -54,6 +56,12 @@ class ErrorBoundaryCore extends Component<Props, State> {
               হোমপেজ
             </a>
           </div>
+          {this.props.phone && (
+            <p style={{ fontSize: 15, marginTop: 20 }}>
+              অর্ডার করতে কল করুন:{" "}
+              <a href={`tel:${this.props.phone.replace(/[^0-9+]/g, "")}`} style={{ fontWeight: 700, color: "#7C3AED" }}>{this.props.phone}</a>
+            </p>
+          )}
         </div>
       </div>
     );
@@ -63,5 +71,11 @@ class ErrorBoundaryCore extends Component<Props, State> {
 /** Route-aware wrapper: must render inside <BrowserRouter>. */
 export default function AppErrorBoundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  return <ErrorBoundaryCore resetKey={pathname}>{children}</ErrorBoundaryCore>;
+  // Phone from the footer settings already in the cache (no request of its own: this must never fail).
+  const qc = useContext(QueryClientContext); // undefined outside a provider (tests)
+  let phone: string | null = null;
+  try {
+    phone = qc?.getQueryData<{ contact_phone?: string | null }>(['footer-settings'])?.contact_phone || null;
+  } catch { /* no cache: no phone line */ }
+  return <ErrorBoundaryCore resetKey={pathname} phone={phone}>{children}</ErrorBoundaryCore>;
 }

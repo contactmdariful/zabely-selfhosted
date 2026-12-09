@@ -7,6 +7,7 @@ import ProductVideo from './ProductVideo';
 import ProductOfferBadges from './ProductOfferBadges';
 import { cn } from '@/lib/utils';
 import { getOptimizedImageUrl, getImageSrcSet } from '@/lib/imageUtils';
+import { clarityEvent } from '@/lib/clarityEvents';
 
 interface ProductGalleryProps {
   images: ProductImage[];
@@ -16,6 +17,8 @@ interface ProductGalleryProps {
   freeShipping?: boolean;
   limitedOffer?: boolean;
   selectedVariantImage?: string | null;
+  /** Tapping an offer badge orders (the badges look like buttons, so they act like one). */
+  onOfferClick?: () => void;
 }
 
 // Mobile shows the photo at the viewport width minus the page's 12 px gutters;
@@ -26,7 +29,7 @@ const GALLERY_SIZES = '(max-width: 768px) calc(100vw - 24px), 50vw';
 export const GALLERY_AUTOPLAY_MS = 3000;
 const GALLERY_RESUME_AFTER_MS = 8000;
 
-const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, freeShipping = false, limitedOffer = false, selectedVariantImage }: ProductGalleryProps) => {
+const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, freeShipping = false, limitedOffer = false, selectedVariantImage, onOfferClick }: ProductGalleryProps) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [overrideImage, setOverrideImage] = useState<string | null>(null);
@@ -106,8 +109,17 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
   };
   
   const handleZoom = () => {
-    if (!isVideoSelected) setIsZoomOpen(true);
+    if (isVideoSelected) return;
+    setZoomIndex(overrideImage ? -1 : photoIndex);
+    setIsZoomOpen(true);
+    clarityEvent('gallery_open');
   };
+
+  // Full-screen viewer: swipe or arrows move through every photo.
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const zoomUrl = zoomIndex < 0 ? overrideImage : images[zoomIndex]?.image_url ?? null;
+  const zoomStep = (d: number) => { if (photoCount > 1) setZoomIndex((i) => ((i < 0 ? 0 : i) + d + photoCount) % photoCount); };
+  const zoomTouch = useRef<number | null>(null);
 
   // Touch handling
   const [touchStart, setTouchStart] = useState<number | null>(null);
@@ -205,7 +217,6 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
     <div className={cn("min-w-0 space-y-3", totalItems > 1 && "md:flex md:flex-row-reverse md:items-start md:gap-3 md:space-y-0")}>
       {/* Main Display */}
       <div className="min-w-0 flex-1 space-y-3">
-      <ProductOfferBadges discountPercent={discountPercent} freeShipping={freeShipping} limitedOffer={limitedOffer} placement="inline" />
       <div 
         ref={galleryRef}
         className="relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
@@ -291,6 +302,8 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
           </>
         )}
         
+        <ProductOfferBadges discountPercent={discountPercent} freeShipping={freeShipping} limitedOffer={limitedOffer} onClick={onOfferClick} />
+
         {/* Mobile dots */}
         {totalItems > 1 && !overrideImage && (
           <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex md:hidden">
@@ -313,7 +326,7 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
       
       {/* Thumbnails: vertical on desktop, horizontal on mobile */}
       {totalItems > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin md:flex-col md:overflow-x-hidden md:overflow-y-auto md:max-h-[500px] md:w-[72px] md:flex-shrink-0 md:pb-0">
+        <div className="hidden gap-2 overflow-x-auto pb-1 scrollbar-thin md:flex md:flex-col md:overflow-x-hidden md:overflow-y-auto md:max-h-[500px] md:w-[72px] md:flex-shrink-0 md:pb-0">
           {thumbnails}
         </div>
       )}
@@ -322,8 +335,30 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
       <Dialog open={isZoomOpen} onOpenChange={setIsZoomOpen}>
         <DialogContent aria-describedby={undefined} className="max-w-4xl w-full p-0 bg-offer/95 [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:bg-offer/80 [&>button]:text-offer-foreground">
           <DialogTitle className="sr-only">{productName} — enlarged image</DialogTitle>
-          {mainImageUrl && (
-            <img src={getOptimizedImageUrl(mainImageUrl, 1200, 90)} alt={productName} className="w-full h-auto max-h-[90vh] object-contain" />
+          {zoomUrl && (
+            <div
+              className="relative"
+              onTouchStart={(e) => { zoomTouch.current = e.targetTouches[0].clientX; }}
+              onTouchEnd={(e) => {
+                const start = zoomTouch.current; zoomTouch.current = null;
+                if (start === null) return;
+                const d = start - e.changedTouches[0].clientX;
+                if (Math.abs(d) > minSwipeDistance) zoomStep(d > 0 ? 1 : -1);
+              }}
+            >
+              <img src={getOptimizedImageUrl(zoomUrl, 1200, 90)} alt={productName} className="w-full h-auto max-h-[90vh] object-contain" />
+              {photoCount > 1 && zoomIndex >= 0 && (
+                <>
+                  <Button aria-label="আগের ছবি" variant="ghost" size="icon" className="absolute left-2 top-1/2 h-11 w-11 -translate-y-1/2 bg-background/80" onClick={() => zoomStep(-1)}>
+                    <ChevronLeft className="h-5 w-5" />
+                  </Button>
+                  <Button aria-label="পরের ছবি" variant="ghost" size="icon" className="absolute right-2 top-1/2 h-11 w-11 -translate-y-1/2 bg-background/80" onClick={() => zoomStep(1)}>
+                    <ChevronRight className="h-5 w-5" />
+                  </Button>
+                  <span className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-background/80 px-2 py-0.5 text-xs font-medium">{zoomIndex + 1} / {photoCount}</span>
+                </>
+              )}
+            </div>
           )}
         </DialogContent>
       </Dialog>

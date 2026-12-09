@@ -15,12 +15,12 @@ import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
 import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
-import { AssuranceList, OfferBlock, PurchaseDetailsSection, splitProductName } from '@/components/product/PurchasePanel';
+import { FaqSection, HighlightsSection, OfferBlock, SpecsSection, TrustRow, splitProductName } from '@/components/product/PurchasePanel';
+import { useFreeDelivery } from '@/hooks/useSettings';
+import { trackOrderButton } from '@/lib/clarityEvents';
 import SEOHead from '@/components/common/SEOHead';
 import BreadcrumbSchema, { BreadcrumbItem } from '@/components/common/BreadcrumbSchema';
 import { getPublicOrigin } from '@/lib/utils';
-import TrustSignals from '@/components/common/TrustSignals';
-import DeliveryChargeNote from '@/components/common/DeliveryChargeNote';
 import LazyMount from '@/components/common/LazyMount';
 import { productOffers } from '@/lib/productOffers';
 
@@ -68,7 +68,8 @@ const ProductDetail = () => {
   const productCategories = product?.categories || [];
   const categoryIds = productCategories.map(c => c.id);
   
-  const offers = productOffers(product?.price ?? 0, product?.compare_price, product?.free_shipping, product?.offer_ends_at);
+  const freeDelivery = useFreeDelivery(product?.free_shipping);
+  const offers = productOffers(product?.price ?? 0, product?.compare_price, freeDelivery, product?.offer_ends_at);
   const hasDiscount = offers.savings > 0;
   const discountPercent = offers.discountPercent;
 
@@ -273,33 +274,34 @@ const ProductDetail = () => {
       )}
 
 
-      <div className="bg-card border-b border-border">
+      {/* Phones: no breadcrumb, so the photo, price and order bar fit the first screen. */}
+      <div className="hidden bg-card border-b border-border md:block">
         <div className="container mx-auto px-4 py-3">
           <Breadcrumbs productName={name} categories={productCategories} />
         </div>
       </div>
 
-      <div className="container mx-auto px-3 py-3 md:px-4 md:py-10 pb-24 md:pb-10">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-14">
+      <div className="container mx-auto px-3 pt-2 pb-24 md:px-4 md:py-10">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-14">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <ProductGallery 
-            images={productImages} 
+          <ProductGallery
+            images={productImages}
             videoUrl={product.video_url}
             productName={name}
             discountPercent={discountPercent}
             freeShipping={offers.freeShipping}
             limitedOffer={offers.limitedOffer}
             selectedVariantImage={selectedVariantImage}
+            onOfferClick={handleBuyNow}
           />
           </div>
 
-          <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:space-y-6">
-            <div className="space-y-3 lg:space-y-6">
-            {/* One name: Bangla title, the English part as a small subtitle */}
+          <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 lg:space-y-6">
+            {/* One name: Bangla title, the English part as a small subtitle (desktop) */}
             <div>
-              <h1 className="font-bangla text-xl font-bold leading-snug tracking-normal text-foreground break-words md:text-3xl">{titleParts.main}</h1>
-              {titleParts.sub && <p className="mt-1 text-sm text-muted-foreground md:text-base">{titleParts.sub}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <h1 className="font-bangla text-lg font-bold leading-snug tracking-normal text-foreground line-clamp-2 break-words md:text-3xl md:line-clamp-none">{titleParts.main}</h1>
+              {titleParts.sub && <p className="mt-1 hidden text-sm text-muted-foreground md:block md:text-base">{titleParts.sub}</p>}
+              <div className={`mt-2 flex-wrap items-center gap-2 ${totalStock > 0 ? 'hidden md:flex' : 'flex'}`}>
                 {ratingData && ratingData.reviewCount > 0 ? (
                   <a href="#reviews" className="flex items-center gap-1.5">
                     <StarRating rating={ratingData.averageRating} size="sm" />
@@ -315,7 +317,10 @@ const ProductDetail = () => {
             </div>
 
             <OfferBlock price={product.price} comparePrice={product.compare_price} discountPercent={offers.discountPercent}
-              savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null} />
+              savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null}
+              onOrder={canBuy ? handleBuyNow : undefined} />
+
+            <TrustRow />
 
             {product.short_description && (
               <p className="font-bangla whitespace-pre-line text-base leading-[1.8] text-foreground md:text-[17px]">
@@ -323,9 +328,7 @@ const ProductDetail = () => {
               </p>
             )}
 
-            </div>
             <div className="space-y-6">
-
             {/* Color Selection */}
             {hasColors && (
               <div className="space-y-3">
@@ -336,7 +339,7 @@ const ProductDetail = () => {
                     const isAvailable = stock > 0;
                     const isSelected = selectedColor === color.name;
                     const variantImg = getVariantImage(color.name);
-                    
+
                     return (
                       <button
                         key={color.id}
@@ -347,14 +350,14 @@ const ProductDetail = () => {
                         }`}
                       >
                         <div className={`w-16 h-16 md:w-20 md:h-20 rounded-xl overflow-hidden border-2 transition-all duration-300 ${
-                          isSelected 
-                            ? 'border-primary ring-2 ring-primary/40 scale-110 shadow-lg' 
+                          isSelected
+                            ? 'border-primary ring-2 ring-primary/40 scale-110 shadow-lg'
                             : 'border-border hover:border-primary/40 hover:shadow-md'
                         }`}>
                           {variantImg ? (
-                            <img 
-                              src={getOptimizedImageUrl(variantImg, 160)} 
-                              alt={color.name} 
+                            <img
+                              src={getOptimizedImageUrl(variantImg, 160)}
+                              alt={color.name}
                               className="w-full h-full object-cover"
                               loading="lazy"
                               decoding="async"
@@ -362,7 +365,7 @@ const ProductDetail = () => {
                               height={80}
                             />
                           ) : (
-                            <div 
+                            <div
                               className="w-full h-full flex items-center justify-center"
                               style={{ backgroundColor: color.hex_code }}
                             />
@@ -396,15 +399,14 @@ const ProductDetail = () => {
               </div>
             )}
 
-            <AssuranceList freeShipping={offers.freeShipping} warrantyText={product.warranty_text} />
-
             {/* One clear action; the cart is secondary */}
             <div className="hidden md:grid grid-cols-[1fr_auto] gap-3">
               <Button
                 size="lg"
                 className="h-14 rounded-lg font-bangla text-lg font-bold"
                 disabled={!canBuy || isAdding}
-                onClick={handleBuyNow}
+                data-order-source="inline"
+                onClick={() => { trackOrderButton('inline'); handleBuyNow(); }}
               >
                 {isAdding ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
                 এখনই অর্ডার করুন
@@ -427,33 +429,33 @@ const ProductDetail = () => {
               )}
             </div>
 
-
             {/* Share & WhatsApp */}
             <div className="flex items-center gap-3 flex-wrap">
               <Suspense fallback={<Skeleton className="h-10 w-32" />}>
                 <ShareButtons productName={name} productUrl={productUrl} />
               </Suspense>
-
             </div>
-          </div>
+            </div>
           </div>
         </div>
 
-        {/* Tabs & Reviews */}
-        <Suspense fallback={<Skeleton className="h-48 w-full mt-10" />}>
-          <div className="mt-10 md:mt-14">
-            <ProductTabs description={description} descriptionHtml={product.description_html} sku={product.sku} specifications={specifications} />
-          </div>
-        </Suspense>
+        {/* Below the first screen: benefits, size, reviews, questions, then the full description. */}
+        <div className="mt-8 space-y-8 md:mt-14 md:space-y-12">
+          <HighlightsSection highlights={product.highlights} />
+          <SpecsSection specifications={specifications} />
 
-        <PurchaseDetailsSection freeShipping={offers.freeShipping} warrantyText={product.warranty_text}
-          warrantyTerms={product.warranty_terms} faqs={product.faqs} />
+          <LazyMount minHeight={0} rootMargin="600px">
+            <Suspense fallback={null}>
+              <ProductReviews productId={product.id} />
+            </Suspense>
+          </LazyMount>
 
-        <LazyMount minHeight={200} rootMargin="600px">
-          <Suspense fallback={<Skeleton className="h-32 w-full mt-6" />}>
-            <ProductReviews productId={product.id} />
+          <FaqSection freeShipping={offers.freeShipping} faqs={product.faqs} />
+
+          <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+            <ProductTabs description={description} descriptionHtml={product.description_html} sku={product.sku} specifications={[]} />
           </Suspense>
-        </LazyMount>
+        </div>
 
         {primaryCategory && (
           <LazyMount minHeight={280} rootMargin="600px">
@@ -468,7 +470,7 @@ const ProductDetail = () => {
         price={product.price}
         comparePrice={product.compare_price}
         savings={offers.savings}
-        freeShipping={!!product.free_shipping}
+        freeShipping={offers.freeShipping}
         onBuyNow={handleBuyNow}
         onAddToCart={handleAddToCart}
         disabled={!canBuy}

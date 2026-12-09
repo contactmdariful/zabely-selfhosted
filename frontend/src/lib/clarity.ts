@@ -1,5 +1,6 @@
 import { canTrack, onConsentChange } from './consent';
 import { productionUrl } from './metaPolicy';
+import { claritySet, startClaritySession } from './clarityEvents';
 
 /**
  * Microsoft Clarity (visitor recordings, heatmaps, live traffic) for the storefront only.
@@ -15,6 +16,16 @@ declare global { interface Window { clarity?: ClarityFn } }
 let loaded = false;
 let watching = false;
 const isAdmin = (path: string) => /^\/admin(?:\/|$)/.test(path);
+
+// A browser where an admin or staff member has signed in: their own store visits are not recorded.
+const STAFF_DEVICE_KEY = 'zb_staff_device';
+export function markStaffDevice() {
+  try { localStorage.setItem(STAFF_DEVICE_KEY, '1'); } catch { /* storage blocked */ }
+  if (loaded) window.clarity?.('stop');
+}
+export function isStaffDevice(): boolean {
+  try { return localStorage.getItem(STAFF_DEVICE_KEY) === '1'; } catch { return false; }
+}
 
 function load(id: string) {
   const c = ((...args: unknown[]) => { (c.q = c.q || []).push(args); }) as ClarityFn;
@@ -35,7 +46,7 @@ export async function syncClarity(pathname: string, projectId: string) {
     if (loaded) window.clarity?.('stop');
     return;
   }
-  if (isAdmin(pathname)) {
+  if (isAdmin(pathname) || isStaffDevice()) {
     if (loaded) window.clarity?.('stop');
     return;
   }
@@ -46,6 +57,9 @@ export async function syncClarity(pathname: string, projectId: string) {
   if (!loaded) load(currentId);
   else window.clarity?.('start');
   window.clarity?.('consent');
+  startClaritySession();
+  const slug = /^\/product\/([^/]+)/.exec(pathname)?.[1];
+  if (slug) claritySet('product_slug', decodeURIComponent(slug));
   if (!watching) {
     watching = true;
     onConsentChange(() => { void syncClarity(window.location.pathname, currentId); });

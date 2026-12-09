@@ -1,8 +1,10 @@
 /**
- * Product page audit on the CI copy (throwaway data): the admin adds a warranty, an offer end time and
- * questions to the shoe rack and turns Clarity on in settings; then the product page is checked on a
- * phone and a desktop (offer block, delivery/payment promises, one title, FAQ data, reviews, order bar
- * not covered by the floating buttons). Screenshots go to $OUT/shots.
+ * Product page audit on the CI copy (throwaway data).
+ * Admin: key benefits + a buyer review with district are added to the shoe rack.
+ * Phone (375×812): price, trust row and order bar on the first screen; badges, price and order bar open the
+ * order form; no keyboard pop-up; Bangla errors; Bangla digits in the phone; full-screen gallery; Clarity
+ * funnel events. Then free delivery is switched off in Settings and badge, FAQ, checkout and the saved order
+ * all follow. Last, an order from the Facebook in-app browser with storage blocked.
  *   BASE=… ADMIN_EMAIL=… ADMIN_PASSWORD=… OUT=… node e2e/product-page.mjs
  */
 import { chromium } from 'playwright';
@@ -13,11 +15,14 @@ const OUT = (process.env.OUT || '/tmp/product-page') + '/shots';
 mkdirSync(OUT, { recursive: true });
 const problems = [];
 const browser = await chromium.launch();
+const FB_UA = 'Mozilla/5.0 (Linux; Android 13; SM-A145F Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/447.0.0.37.106;]';
 
-async function ctxFor(viewport) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: viewport.width < 800 ? 2 : 1 });
+async function ctxFor(viewport, opts = {}) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: viewport.width < 800 ? 2 : 1, isMobile: viewport.width < 800, hasTouch: viewport.width < 800, ...opts });
   await ctx.route((url) => new URL(url).origin !== BASE, (r) => r.abort());
   await ctx.route((url) => new URL(url).pathname === '/functions/v1/meta-capi', (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true}' }));
+  // Record Clarity calls (the real tag only loads on zabely.com).
+  await ctx.addInitScript(() => { window.__cl = []; window.clarity = (...a) => window.__cl.push(a); });
   const tab = await ctx.newPage();
   tab.on('pageerror', (e) => problems.push(`PAGE ERROR ${tab.url().replace(BASE, '')} ${String(e.message).slice(0, 200)}`));
   tab.on('response', async (r) => {
@@ -29,10 +34,24 @@ async function ctxFor(viewport) {
   });
   return { ctx, tab };
 }
+async function step(tab, name, fn) {
+  let res = 'ok';
+  try { await fn(); } catch (e) {
+    res = 'FAIL ' + String(e.message).split('\n').slice(0, 3).join(' | ').slice(0, 400); problems.push(`[${name}] ${res}`);
+    await tab.screenshot({ path: `${OUT}/fail-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.png` }).catch(() => {});
+  }
+  console.log(`STEP ${name}: ${res}`);
+}
+const authed = (tab, path, init = {}) => tab.evaluate(async ({ path, init }) => {
+  const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
+  const token = key ? JSON.parse(localStorage.getItem(key)).access_token : '';
+  const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', apikey: 'x', authorization: `Bearer ${token}`, prefer: 'return=representation', ...(init.headers || {}) } });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}, { path, init });
 
-// ---- admin: product details + settings
+// ---- admin
 const admin = await ctxFor({ width: 1366, height: 900 });
-let slug = '';
+let product;
 {
   const { tab } = admin;
   await tab.goto(BASE + '/admin/login', { waitUntil: 'networkidle' });
@@ -40,96 +59,204 @@ let slug = '';
   await tab.fill('#password', process.env.ADMIN_PASSWORD);
   await tab.click('button[type=submit]');
   await tab.waitForURL((u) => !u.pathname.endsWith('/admin/login'), { timeout: 30_000 });
-  const p = await tab.evaluate(async () => {
-    const r = await fetch('/rest/v1/products?select=id,slug,name_en&is_active=eq.true&order=price.desc&limit=20', { headers: { apikey: 'x' } });
+  product = await tab.evaluate(async () => {
+    const r = await fetch('/rest/v1/products?select=id,slug,name_en,price,compare_price,free_shipping&is_active=eq.true&order=price.desc&limit=30', { headers: { apikey: 'x' } });
     const rows = await r.json();
     return rows.find((x) => /স্টেইনলেস|Shoe/i.test(x.name_en)) || rows[0];
   });
-  slug = p.slug;
-  console.log('product:', p.name_en, '/', p.slug);
+  console.log('product:', product.name_en, '/', product.slug, product.price, product.compare_price, 'free:', product.free_shipping);
 
-  await tab.goto(`${BASE}/admin/products/${p.id}/edit`, { waitUntil: 'networkidle' });
-  await tab.waitForSelector('#warranty_text', { timeout: 20_000 });
-  const ends = new Date(Date.now() + 3 * 86400_000 + 5 * 3600_000);
-  const dhaka = new Date(ends.getTime() + 6 * 3600_000).toISOString().slice(0, 16);
-  await tab.fill('#offer_ends_at', dhaka);
-  await tab.fill('#warranty_text', 'স্টিলে মরিচা ধরলে লাইফটাইম গ্যারান্টি');
-  await tab.fill('#warranty_terms', 'ঘরের ভিতরে স্বাভাবিক ব্যবহারে প্রযোজ্য; নোনা পানিতে বা বাইরে রাখলে প্রযোজ্য নয়');
-  await tab.getByRole('button', { name: 'Add question' }).click();
-  await tab.getByLabel('Question 1', { exact: true }).fill('কত জোড়া জুতা রাখা যায়?');
-  await tab.getByLabel('Answer 1', { exact: true }).fill('প্রতিটি তাকে বড়দের ৩–৪ জোড়া, মোট প্রায় ১৬ জোড়া।');
-  await tab.getByRole('button', { name: 'Add question' }).click();
-  await tab.getByLabel('Question 2', { exact: true }).fill('জোড়া লাগাতে হয়?');
-  await tab.getByLabel('Answer 2', { exact: true }).fill('না, সম্পূর্ণ তৈরি অবস্থায় পাঠানো হয়।');
-  await tab.locator('button[type=submit]').first().click();
-  await tab.waitForTimeout(4000);
-  const saved = await tab.evaluate(async (id) => {
-    const key = Object.keys(localStorage).find((k) => k.includes('auth-token'));
-    const token = key ? JSON.parse(localStorage.getItem(key)).access_token : '';
-    const r = await fetch(`/rest/v1/products?select=warranty_text,offer_ends_at,faqs&id=eq.${id}`, { headers: { apikey: 'x', authorization: `Bearer ${token}` } });
-    return (await r.json())[0];
-  }, p.id);
-  console.log('saved product fields:', JSON.stringify(saved).slice(0, 300));
-  if (!saved?.warranty_text || !saved?.offer_ends_at || (saved?.faqs || []).length !== 2) problems.push('product editor did not save warranty / offer end / questions');
-
-  // Clarity setting
-  await tab.goto(BASE + '/admin/settings?tab=clarity', { waitUntil: 'networkidle' });
-  await tab.fill('#clarity-id', 'zbtest1234');
-  await tab.getByRole('switch', { name: 'Clarity on or off' }).click();
-  await tab.getByRole('button', { name: 'Save' }).click();
-  await tab.waitForTimeout(2000);
-  await tab.screenshot({ path: `${OUT}/admin-clarity.png` });
-  const clarity = await tab.evaluate(async () => (await (await fetch('/rest/v1/site_settings?select=value&key=eq.clarity_config', { headers: { apikey: 'x' } })).json())[0]?.value);
-  console.log('clarity setting (public read):', JSON.stringify(clarity));
-  if (clarity?.project_id !== 'zbtest1234' || clarity?.enabled !== true) problems.push('Clarity setting not saved or not public');
-
-  await tab.goto(BASE + '/admin/settings?tab=purchase-info', { waitUntil: 'networkidle' });
-  await tab.waitForTimeout(1000);
-  await tab.getByRole('button', { name: 'Save' }).click();
-  await tab.waitForTimeout(1500);
-  await tab.screenshot({ path: `${OUT}/admin-purchase-info.png` });
+  await step(tab, 'admin: key benefits', async () => {
+    await tab.goto(`${BASE}/admin/products/${product.id}/edit`, { waitUntil: 'load' });
+    await tab.waitForSelector('#highlights', { timeout: 20_000 });
+    await tab.fill('#highlights', '১০০% স্টেইনলেস স্টিল, মরিচা ধরে না\n৪ লেয়ার, মোট প্রায় ১৬ জোড়া\nসম্পূর্ণ জোড়া লাগানো অবস্থায় আসে');
+    await tab.locator('button[type=submit]').first().click();
+    await tab.waitForTimeout(4000);
+    const r = await authed(tab, `/rest/v1/products?select=highlights&id=eq.${product.id}`);
+    if ((r.body?.[0]?.highlights || []).length !== 3) throw new Error('highlights not saved: ' + JSON.stringify(r.body));
+  });
+  await step(tab, 'admin: add a buyer review', async () => {
+    await tab.goto(`${BASE}/admin/reviews`, { waitUntil: 'load' });
+    await tab.getByRole('button', { name: 'Add review' }).click();
+    await tab.getByRole('combobox', { name: 'Product' }).click();
+    await tab.getByRole('option', { name: product.name_en }).click();
+    await tab.fill('#rv-name', 'রহিম উদ্দিন');
+    await tab.fill('#rv-district', 'গাজীপুর');
+    await tab.fill('#rv-text', 'মজবুত র‍্যাক, ভালো লেগেছে।');
+    await tab.screenshot({ path: `${OUT}/admin-add-review.png` });
+    await tab.getByRole('button', { name: 'Publish review' }).click();
+    await tab.waitForTimeout(2000);
+    const r = await tab.evaluate(async (id) => (await (await fetch(`/rest/v1/product_reviews?select=customer_name,district&product_id=eq.${id}`, { headers: { apikey: 'x' } })).json()), product.id);
+    if (!r.some((x) => x.district === 'গাজীপুর')) throw new Error('review not public: ' + JSON.stringify(r));
+  });
 }
-await admin.ctx.close();
 
-// ---- storefront
-for (const [label, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1366, height: 900 }]]) {
-  const { ctx, tab } = await ctxFor(viewport);
-  await tab.goto(`${BASE}/product/${slug}`, { waitUntil: 'networkidle' });
-  await tab.waitForTimeout(3000);
-  await tab.screenshot({ path: `${OUT}/${label}-product-top.png` });
-  // Walk down the page so the lazy sections (reviews, related products) mount.
-  for (let y = 0; y < 30; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(250); }
-  await tab.waitForTimeout(2500);
-  await tab.screenshot({ path: `${OUT}/${label}-product-full.png`, fullPage: true });
-  const text = await tab.evaluate(() => document.body.innerText);
-  for (const want of ['সাশ্রয়', 'ক্যাশ অন ডেলিভারি', 'হাতে পেয়ে দেখে টাকা দিন', 'লাইফটাইম গ্যারান্টি', 'অফার শেষ হবে', 'পণ্যের বিবরণ', 'সাধারণ প্রশ্ন', 'কত জোড়া জুতা রাখা যায়?', 'ক্রেতাদের রিভিউ', 'এখনই অর্ডার করুন']) {
-    if (!text.includes(want)) problems.push(`[${label}] product page missing "${want}"`);
-  }
-  const h1 = await tab.locator('h1').first().innerText();
-  console.log(`[${label}] h1:`, h1, '| has "|":', h1.includes('|'));
-  const faqLd = await tab.evaluate(() => [...document.querySelectorAll('script[type="application/ld+json"]')].some((s) => s.textContent?.includes('FAQPage')));
-  console.log(`[${label}] FAQ structured data:`, faqLd);
-  if (!faqLd) problems.push(`[${label}] no FAQPage structured data`);
-  const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  console.log(`[${label}] overflow px:`, overflow);
-  if (overflow > 2) problems.push(`[${label}] page ${overflow}px wider than the screen`);
-  if (label === 'phone') {
-    const overlap = await tab.evaluate(() => {
-      const bar = document.querySelector('.product-sticky-bar')?.getBoundingClientRect();
-      if (!bar) return 'no bar';
-      return [...document.querySelectorAll('[data-floating]')].map((el) => {
-        const r = el.getBoundingClientRect();
-        return r.bottom > bar.top + 1 && r.height > 0 ? `overlaps (${Math.round(r.bottom)} > ${Math.round(bar.top)})` : 'clear';
-      }).join(', ');
+const PHONE = { width: 375, height: 812 };
+async function openProduct(tab) {
+  await tab.goto(`${BASE}/product/${product.slug}`, { waitUntil: 'networkidle' });
+  await tab.waitForSelector('[data-order-source="price_box"]', { timeout: 20_000 });
+}
+async function closeCheckout(tab) {
+  await tab.keyboard.press('Escape');
+  await tab.waitForTimeout(400);
+}
+
+// ---- phone
+{
+  const { ctx, tab } = await ctxFor(PHONE);
+  await openProduct(tab);
+  await tab.waitForTimeout(1500);
+  await tab.screenshot({ path: `${OUT}/phone-first-screen.png` });
+
+  await step(tab, 'phone: price, trust row and order bar on the first screen', async () => {
+    const r = await tab.evaluate(() => {
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const bar = box('.product-sticky-bar');
+      return { price: box('[data-order-source="price_box"]')?.bottom, trust: box('[aria-label="অর্ডারের নিশ্চয়তা"]')?.bottom, barTop: bar?.top, h: innerHeight };
     });
-    console.log('[phone] floating buttons vs order bar:', overlap);
-    if (/overlaps|no bar/.test(overlap)) problems.push(`[phone] floating buttons: ${overlap}`);
-    await tab.screenshot({ path: `${OUT}/phone-product-bottom.png` });
+    console.log('  first screen:', JSON.stringify(r));
+    if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
+    if (!(r.price <= r.barTop)) throw new Error('price below the fold');
+    if (!(r.trust <= r.barTop + 2)) throw new Error('trust row below the fold');
+  });
+  await step(tab, 'phone: Bangla price and savings', async () => {
+    const t = await tab.locator('[data-order-source="price_box"]').innerText();
+    console.log('  price box:', t.replace(/\n/g, ' '));
+    if (!/৳[০-৯]/.test(t)) throw new Error('price not in Bangla digits');
+    if (product.compare_price > product.price) {
+      const want = `৳${(Math.round(product.compare_price - product.price)).toLocaleString('en-IN').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])}`;
+      if (!t.includes(want)) throw new Error(`savings should be ${want}`);
+    }
+  });
+  for (const [name, sel] of [['offer badge', '[data-order-source="badge"]'], ['price box', '[data-order-source="price_box"]'], ['order bar', '[data-order-source="sticky_bar"]']]) {
+    await step(tab, `phone: ${name} opens the order form`, async () => {
+      await tab.locator(sel).first().click();
+      await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).waitFor({ timeout: 5000 });
+      const focused = await tab.evaluate(() => document.activeElement?.tagName);
+      if (focused === 'INPUT' || focused === 'TEXTAREA') throw new Error('a field was focused on open (keyboard would pop up)');
+      await closeCheckout(tab);
+    });
   }
-  await tab.locator('#reviews').scrollIntoViewIfNeeded();
-  await tab.getByRole('button', { name: 'রিভিউ লিখুন' }).click();
-  await tab.waitForTimeout(800);
-  await tab.screenshot({ path: `${OUT}/${label}-review-form.png` });
+  await step(tab, 'phone: form errors in Bangla, Bangla digits accepted', async () => {
+    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
+    await tab.getByText('আপনার নাম লিখুন').waitFor({ timeout: 4000 });
+    await tab.getByText(/সঠিক মোবাইল নম্বর দিন/).waitFor({ timeout: 4000 });
+    await tab.screenshot({ path: `${OUT}/phone-form-errors.png` });
+    await tab.getByPlaceholder('01XXXXXXXXX').fill('০১৭১২৩৪৫৬৭৮');
+    await tab.waitForTimeout(300);
+    if (await tab.getByText(/সঠিক মোবাইল নম্বর দিন/).count()) throw new Error('Bangla-digit phone rejected');
+    await closeCheckout(tab);
+  });
+  await step(tab, 'phone: full-screen gallery with next photo', async () => {
+    await tab.getByRole('button', { name: 'Enlarge product image' }).click();
+    const dialog = tab.getByRole('dialog');
+    await dialog.waitFor({ timeout: 4000 });
+    if (await dialog.getByRole('button', { name: 'পরের ছবি' }).count()) {
+      await dialog.getByRole('button', { name: 'পরের ছবি' }).click();
+      await dialog.getByText(/^2 \//).waitFor({ timeout: 3000 });
+    }
+    await tab.screenshot({ path: `${OUT}/phone-gallery.png` });
+    await closeCheckout(tab);
+  });
+  await step(tab, 'phone: Clarity funnel events', async () => {
+    const calls = await tab.evaluate(() => window.__cl.map((c) => c.join(':')));
+    console.log('  clarity calls:', [...new Set(calls)].join(', ').slice(0, 600));
+    for (const want of ['event:order_button_click', 'set:order_source:badge', 'set:order_source:price_box', 'set:order_source:sticky_bar', 'event:order_form_open',
+      'event:order_form_submit', 'event:order_form_error', 'event:order_form_start', 'event:gallery_open']) {
+      if (!calls.includes(want)) throw new Error('missing ' + want);
+    }
+  });
+  await step(tab, 'phone: sections below the first screen', async () => {
+    for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(200); }
+    await tab.waitForTimeout(1500);
+    const text = await tab.evaluate(() => document.body.innerText);
+    for (const want of ['মূল সুবিধা', 'সাধারণ প্রশ্ন', 'পণ্যের বিবরণ', 'ক্রেতাদের রিভিউ', 'গাজীপুর', 'ডেলিভারির সময় পণ্য দেখে নিন']) {
+      if (!text.includes(want)) throw new Error(`missing "${want}"`);
+    }
+    if (/মাসের মধ্যে|দিনের মধ্যে ফেরত/.test(text)) throw new Error('a return period in days is promised');
+    const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 2) throw new Error(`page ${overflow}px wider than the screen`);
+    await tab.screenshot({ path: `${OUT}/phone-full.png`, fullPage: true });
+  });
+  await ctx.close();
+}
+
+// ---- desktop
+{
+  const { ctx, tab } = await ctxFor({ width: 1366, height: 900 });
+  await openProduct(tab);
+  await tab.waitForTimeout(1500);
+  await tab.screenshot({ path: `${OUT}/desktop-product-top.png` });
+  await step(tab, 'desktop: order button opens the form', async () => {
+    await tab.locator('[data-order-source="inline"]').click();
+    await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).waitFor({ timeout: 5000 });
+    await closeCheckout(tab);
+  });
+  await ctx.close();
+}
+
+// ---- free delivery switched off in Settings
+await step(admin.tab, 'settings: free delivery off', async () => {
+  const { tab } = admin;
+  await tab.goto(BASE + '/admin/settings?tab=shipping', { waitUntil: 'load' });
+  const sw = tab.locator('#free-delivery-enabled');
+  await sw.waitFor({ timeout: 15_000 });
+  if ((await sw.getAttribute('aria-checked')) === 'true') await sw.click();
+  await tab.fill('#inside-dhaka', '80');
+  await tab.fill('#outside-dhaka', '130');
+  await tab.getByRole('button', { name: 'Save Shipping Rates' }).click();
+  await tab.waitForTimeout(2000);
+  const v = await tab.evaluate(async () => (await (await fetch('/rest/v1/site_settings?select=value&key=eq.shipping_rates', { headers: { apikey: 'x' } })).json())[0]?.value);
+  console.log('  shipping_rates:', JSON.stringify(v));
+  if (v?.free_delivery_enabled !== false) throw new Error('not saved');
+});
+{
+  const { ctx, tab } = await ctxFor(PHONE);
+  await openProduct(tab);
+  await step(tab, 'free delivery off: page, FAQ and checkout follow', async () => {
+    const text = await tab.evaluate(() => document.body.innerText);
+    if (text.includes('ফ্রি ডেলিভারি')) throw new Error('page still says free delivery');
+    for (let y = 0; y < 25; y++) { await tab.mouse.wheel(0, 700); await tab.waitForTimeout(150); }
+    await tab.getByRole('button', { name: 'ডেলিভারি চার্জ কত?' }).click();
+    await tab.getByText('ঢাকার ভিতরে ৳৮০, ঢাকার বাইরে ৳১৩০').first().waitFor({ timeout: 4000 });
+    await tab.locator('[data-order-source="sticky_bar"]').click();
+    const btn = tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ });
+    await btn.waitFor({ timeout: 5000 });
+    const label = await btn.innerText();
+    console.log('  confirm button:', label);
+    if (!label.includes(String(product.price + 130))) throw new Error('outside-Dhaka total should include ৳130');
+    await tab.screenshot({ path: `${OUT}/phone-checkout-charged.png` });
+    await closeCheckout(tab);
+  });
+  await ctx.close();
+}
+
+// ---- Facebook in-app browser, storage blocked: the order still goes through
+{
+  const { ctx, tab } = await ctxFor(PHONE, { userAgent: FB_UA });
+  await ctx.addInitScript(() => {
+    for (const k of ['localStorage', 'sessionStorage']) {
+      try { Object.defineProperty(window, k, { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } }); } catch {}
+    }
+  });
+  await openProduct(tab);
+  await step(tab, 'Facebook in-app, no storage: order succeeds with the zone charge', async () => {
+    await tab.locator('[data-order-source="sticky_bar"]').click();
+    await tab.getByPlaceholder('আপনার নাম লিখুন').fill('পরীক্ষা অর্ডার');
+    await tab.getByPlaceholder('01XXXXXXXXX').fill('01712345679');
+    await tab.getByPlaceholder('বাসা, রোড, এলাকা, জেলা').fill('বাসা ১২, রোড ৩, মিরপুর, ঢাকা');
+    await tab.getByRole('radio', { name: 'ঢাকার ভিতরে' }).click();
+    await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
+    await tab.waitForURL((u) => u.pathname.startsWith('/order-success'), { timeout: 30_000 });
+    await tab.waitForTimeout(1500);
+    await tab.screenshot({ path: `${OUT}/fb-order-success.png` });
+    const calls = await tab.evaluate(() => window.__cl.map((c) => c.join(':')));
+    if (!calls.includes('event:order_success') || !calls.includes('upgrade:order_success')) throw new Error('order_success not sent to Clarity');
+    const order = await authed(admin.tab, '/rest/v1/orders?select=order_number,shipping_cost,total,customer_phone&customer_name=eq.' + encodeURIComponent('পরীক্ষা অর্ডার'));
+    console.log('  saved order:', JSON.stringify(order.body));
+    if (Number(order.body?.[0]?.shipping_cost) !== 80) throw new Error('inside-Dhaka order should pay ৳80');
+  });
   await ctx.close();
 }
 

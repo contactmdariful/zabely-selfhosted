@@ -1,5 +1,6 @@
 import { memo, useState, useCallback, useRef, useMemo } from 'react';
 import { isOfferLive } from '@/lib/productOffers';
+import { useFreeDelivery } from '@/hooks/useSettings';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ interface ProductCardProps {
 }
 
 const ProductCard = ({ product, ratingData, priority = false }: ProductCardProps) => {
+  const freeDelivery = useFreeDelivery(product.free_shipping);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'buy' | 'cart'>('buy');
   const [hoveredColor, setHoveredColor] = useState<string | null>(null);
@@ -173,7 +175,7 @@ const ProductCard = ({ product, ratingData, priority = false }: ProductCardProps
           <ProductOfferBadges
             compact
             discountPercent={hasDiscount ? discountPercent : 0}
-            freeShipping={!!product.free_shipping}
+            freeShipping={freeDelivery}
             limitedOffer={!!hasDiscount && isOfferLive((product as { offer_ends_at?: string | null }).offer_ends_at)}
           />
 

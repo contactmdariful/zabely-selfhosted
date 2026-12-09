@@ -38,12 +38,27 @@ export const useBanners = () => {
 
 // All hooks below now share the single `site-settings-all` query. Only ONE
 // SELECT from site_settings ever runs per session.
+export const DEFAULT_SHIPPING_RATES: Required<ShippingRates> = { inside_dhaka: 80, outside_dhaka: 130, free_delivery_enabled: true };
+
+/** Zone rates and the free-delivery switch, with defaults (৳80 / ৳130, free delivery on). */
+export function normalizeShippingRates(raw: unknown): Required<ShippingRates> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ShippingRates, unknown>>;
+  const rate = (v: unknown, d: number) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) && n >= 0 ? n : d; };
+  return {
+    inside_dhaka: rate(r.inside_dhaka, DEFAULT_SHIPPING_RATES.inside_dhaka),
+    outside_dhaka: rate(r.outside_dhaka, DEFAULT_SHIPPING_RATES.outside_dhaka),
+    free_delivery_enabled: r.free_delivery_enabled !== false,
+  };
+}
+
 export const useShippingRates = () =>
-  useSiteSetting<ShippingRates>(
-    'shipping_rates',
-    { inside_dhaka: 60, outside_dhaka: 120 } as ShippingRates,
-    (raw) => raw as ShippingRates,
-  );
+  useSiteSetting<Required<ShippingRates>>('shipping_rates', DEFAULT_SHIPPING_RATES, normalizeShippingRates);
+
+/** Is delivery free for a product marked free shipping? Only while the master switch is on. */
+export const useFreeDelivery = (productFreeShipping: boolean | null | undefined) => {
+  const { data } = useShippingRates();
+  return !!productFreeShipping && (data?.free_delivery_enabled ?? true);
+};
 
 export const useSiteInfo = () =>
   useSiteSetting<SiteInfo>(

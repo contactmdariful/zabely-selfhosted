@@ -255,6 +255,7 @@ const Settings = () => {
   // Shipping rates form state
   const [insideDhaka, setInsideDhaka] = useState<string>('');
   const [outsideDhaka, setOutsideDhaka] = useState<string>('');
+  const [freeDeliveryEnabled, setFreeDeliveryEnabled] = useState(true);
 
   // Site info form state
   const [nameEn, setNameEn] = useState<string>('');
@@ -645,9 +646,9 @@ const Settings = () => {
   });
 
   const handleSaveShipping = () => {
-    const inside = parseFloat(insideDhaka) || 60;
-    const outside = parseFloat(outsideDhaka) || 120;
-    updateShippingMutation.mutate({ inside_dhaka: inside, outside_dhaka: outside });
+    const inside = Number.isFinite(parseFloat(insideDhaka)) ? parseFloat(insideDhaka) : 80;
+    const outside = Number.isFinite(parseFloat(outsideDhaka)) ? parseFloat(outsideDhaka) : 130;
+    updateShippingMutation.mutate({ inside_dhaka: inside, outside_dhaka: outside, free_delivery_enabled: freeDeliveryEnabled });
   };
 
   const handleSaveSiteInfo = () => {
@@ -917,8 +918,9 @@ const Settings = () => {
   // Set initial values when data loads
   useEffect(() => {
     if (shippingRates) {
-      setInsideDhaka(shippingRates.inside_dhaka?.toString() || '60');
-      setOutsideDhaka(shippingRates.outside_dhaka?.toString() || '120');
+      setInsideDhaka(shippingRates.inside_dhaka?.toString() || '80');
+      setOutsideDhaka(shippingRates.outside_dhaka?.toString() || '130');
+      setFreeDeliveryEnabled(shippingRates.free_delivery_enabled !== false);
     }
   }, [shippingRates]);
 
@@ -993,6 +995,15 @@ const Settings = () => {
                   </div>
                 ) : (
                   <>
+                    <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+                      <div className="space-y-1">
+                        <Label htmlFor="free-delivery-enabled" className="text-base">Free delivery</Label>
+                        <p className="text-sm text-muted-foreground font-bangla">
+                          চালু থাকলে "Free shipping" দেওয়া প্রোডাক্টে ডেলিভারি ফ্রি। বন্ধ করলে সব অর্ডারে নিচের চার্জ লাগবে, আর পেজের ব্যাজ, FAQ, চেকআউট, ইনভয়েস, SMS ও Meta-র হিসাব একসাথে বদলে যাবে।
+                        </p>
+                      </div>
+                      <Switch id="free-delivery-enabled" checked={freeDeliveryEnabled} onCheckedChange={setFreeDeliveryEnabled} />
+                    </div>
                     <div className="grid gap-6 md:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="inside-dhaka">Inside Dhaka (৳)</Label>
@@ -1002,7 +1013,7 @@ const Settings = () => {
                           min="0"
                           value={insideDhaka}
                           onChange={(e) => setInsideDhaka(e.target.value)}
-                          placeholder="60"
+                          placeholder="80"
                         />
                         <p className="text-sm text-muted-foreground">
                           Shipping cost for orders within Dhaka city
@@ -1016,7 +1027,7 @@ const Settings = () => {
                           min="0"
                           value={outsideDhaka}
                           onChange={(e) => setOutsideDhaka(e.target.value)}
-                          placeholder="120"
+                          placeholder="130"
                         />
                         <p className="text-sm text-muted-foreground">
                           Shipping cost for orders outside Dhaka
@@ -1636,7 +1647,7 @@ const Settings = () => {
                         max="100"
                         value={ratingThreshold}
                         onChange={(e) => setRatingThreshold(e.target.value)}
-                        placeholder="60"
+                        placeholder="80"
                       />
                       <p className="text-sm text-muted-foreground">
                         Customers with delivery rating below this percentage will be required to pay in advance.

@@ -61,6 +61,7 @@ function initialFormData(product?: ProductWithDetails | null) {
     warranty_text: product?.warranty_text || '',
     warranty_terms: product?.warranty_terms || '',
     faqs: (product?.faqs || []).map((f) => ({ q: f.q || '', a: f.a || '' })),
+    highlights: (product?.highlights || []).join('\n'),
   };
 }
 
@@ -235,6 +236,7 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         warranty_text: formData.warranty_text.trim() || null,
         warranty_terms: formData.warranty_terms.trim() || null,
         faqs: formData.faqs.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q && f.a),
+        highlights: formData.highlights.split('\n').map((h) => h.trim()).filter(Boolean).slice(0, 8),
       };
 
       let productId = product?.id;
@@ -453,6 +455,13 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
         <div>
           <p className="font-semibold">Offer, warranty & questions</p>
           <p className="text-xs text-muted-foreground font-bangla">শুধু সত্যি তথ্য লিখুন। খালি রাখলে প্রোডাক্ট পেজে দেখাবে না।</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="highlights">Key benefits (one per line)</Label>
+          <Textarea id="highlights" rows={5} maxLength={1200} value={formData.highlights}
+            placeholder={'যেমন:\n১০০% স্টেইনলেস স্টিল, মরিচা ধরে না\n৪ লেয়ার, মোট প্রায় ১৬ জোড়া জুতা'}
+            onChange={(e) => setFormData({ ...formData, highlights: e.target.value })} />
+          <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>

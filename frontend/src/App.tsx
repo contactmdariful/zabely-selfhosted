@@ -14,12 +14,17 @@ import AppErrorBoundary from "@/components/common/AppErrorBoundary";
 import { useMetaTracking } from "@/hooks/useMetaTracking";
 import { syncClarity } from "@/lib/clarity";
 import { useClarityConfig } from "@/lib/storeSettings";
+import { useAuth } from "@/contexts/AuthContext";
+import { markStaffDevice } from "@/lib/clarity";
 const MetaTrackingRoot = () => { useMetaTracking(); return null; };
 const ClarityRoot = () => {
   const { pathname } = useLocation();
   const { data: clarity } = useClarityConfig();
+  const { isAdmin, isStaff, isSuperAdmin } = useAuth();
+  const staff = isAdmin || isStaff || isSuperAdmin;
   const id = clarity?.enabled ? clarity.project_id : '';
-  useEffect(() => { void syncClarity(pathname, id); }, [pathname, id]);
+  useEffect(() => { if (staff) markStaffDevice(); }, [staff]);
+  useEffect(() => { void syncClarity(pathname, id); }, [pathname, id, staff]);
   return null;
 };
 

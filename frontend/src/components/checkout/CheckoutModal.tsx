@@ -43,6 +43,7 @@ import CheckoutLineItems from '@/components/checkout/CheckoutLineItems';
 import { clearOrderRequestId, submitStorefrontOrder, type OrderSubmissionResult } from '@/services/orderSubmission';
 import { useCartFreeShipping } from '@/hooks/useCartFreeShipping';
 import { cacheCheckoutSuccess } from '@/lib/checkoutSuccessCache';
+import { clarityEvent, claritySet, clarityUpgrade, trackOrderFormError } from '@/lib/clarityEvents';
 
 import {
   checkoutErrorMessage,
@@ -140,6 +141,13 @@ const CheckoutModal = () => {
     if (isCheckoutOpen) warmCheckout();
   }, [isCheckoutOpen]);
 
+  // Clarity funnel: form opened, then the first time anything is typed.
+  const formStartedRef = useRef(false);
+  useEffect(() => {
+    if (!isCheckoutOpen) { formStartedRef.current = false; return; }
+    clarityEvent('order_form_open');
+  }, [isCheckoutOpen]);
+
   const form = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
     mode: 'onChange',
@@ -184,12 +192,19 @@ const CheckoutModal = () => {
   const watchedAddress = form.watch('address');
   const watchedNotes = form.watch('notes');
 
+  useEffect(() => {
+    if (!isCheckoutOpen || formStartedRef.current || !form.formState.isDirty) return;
+    formStartedRef.current = true;
+    clarityEvent('order_form_start');
+  }, [isCheckoutOpen, watchedName, phoneValue, watchedAddress, form.formState.isDirty]);
+  useEffect(() => { if (isCheckoutOpen && shippingZone) claritySet('delivery_zone', shippingZone === 'inside_dhaka' ? 'dhaka' : 'outside'); }, [isCheckoutOpen, shippingZone]);
+
   // A stale "order not placed" notice must not linger once the customer edits.
   useEffect(() => { setSubmitError(null); }, [watchedName, phoneValue, watchedAddress, shippingZone]);
 
   const freeShipping = useCartFreeShipping(items.map((i) => i.productId));
   const shippingCost = freeShipping ? 0 : shippingZone
-    ? (shippingRates?.[shippingZone] || (shippingZone === 'inside_dhaka' ? 60 : 120))
+    ? (shippingRates?.[shippingZone] ?? (shippingZone === 'inside_dhaka' ? 80 : 130))
     : 0;
   const subtotal = getCartTotal();
   const total = subtotal + shippingCost;
@@ -249,6 +264,8 @@ const CheckoutModal = () => {
     const {orderNumber,customerId}=saved;
     clearOrderRequestId();
     clearCheckoutDraft();
+    clarityEvent('order_success');
+    clarityUpgrade('order_success');
     draftCapture.converted(saved.orderId);
     // Cleanup abandoned checkout (immediate + delayed retry for race condition)
     const cleanupBody = { action: 'cleanup', phone: normalizeCheckoutPhone(data.phone), device_id: getDeviceId() };
@@ -286,6 +303,7 @@ const CheckoutModal = () => {
       trackCheckoutSubmit({ outcome: 'success' });
       handleSuccessfulOrder(saved, data);
     } catch (error: any) {
+      clarityEvent('order_failed');
       trackCheckoutSubmit({
         outcome: error?.errorCode === 'ORDER_COOLDOWN' || error?.errorCode === 'CUSTOMER_BLOCKED' ? 'blocked' : 'server_error',
         failure: error?.errorCode || classifyCheckoutError(error),
@@ -316,6 +334,7 @@ const CheckoutModal = () => {
     setSubmitError(message);
     toast.error(message);
     trackCheckoutSubmit({ outcome: 'invalid_form', fields });
+    trackOrderFormError(fields.join(','));
     const first = fields[0];
     if (first === 'shipping_zone') {
       const trigger = document.getElementById('shipping-zone');
@@ -357,7 +376,7 @@ const CheckoutModal = () => {
           setCheckoutOpen(open);
         }}
       >
-        <DialogContent aria-describedby={undefined} className="w-[calc(100%-24px)] max-w-2xl max-h-[calc(100dvh-24px)] gap-0 p-0 flex flex-col overflow-hidden">
+        <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-2xl max-h-[calc(100dvh-24px)] gap-0 p-0 flex flex-col overflow-hidden">
           <DialogTitle className="sr-only">Checkout</DialogTitle>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -389,7 +408,7 @@ const CheckoutModal = () => {
 
                   {/* Checkout Form */}
                   <Form {...form}>
-                    <form id="product-checkout-form" onSubmit={form.handleSubmit(onSubmit, onInvalid)} noValidate className="space-y-3">
+                    <form id="product-checkout-form" onSubmit={(e) => { clarityEvent('order_form_submit'); return form.handleSubmit(onSubmit, onInvalid)(e); }} noValidate className="space-y-3">
                       {/* Personal Info */}
                       <fieldset disabled={submitting} className="m-0 min-w-0 space-y-2.5 border-0 p-0 font-bangla">
 
@@ -404,7 +423,7 @@ const CheckoutModal = () => {
                         <FormField control={form.control} name="phone" render={({ field }) => (
                           <FormItem className="space-y-1">
                             <FormLabel>মোবাইল নম্বর *</FormLabel>
-                            <FormControl><Input type="tel" inputMode="tel" autoComplete="tel" className="h-11 text-base" placeholder="01XXXXXXXXX" {...field} /></FormControl>
+                            <FormControl><Input type="tel" inputMode="numeric" autoComplete="tel" className="h-11 text-base" placeholder="01XXXXXXXXX" {...field} /></FormControl>
                             <FormMessage />
                             <DuplicateOrderWarning duplicateProducts={duplicateProducts} />
                           </FormItem>

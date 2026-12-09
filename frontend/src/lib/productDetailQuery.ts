@@ -14,7 +14,7 @@ export function productDetailQuery(slug: string) {
       const { data, error } = await supabase.from('products').select(`
         id, name_en, slug, description_en, description_html, short_description, price, compare_price,
         sku, video_url, is_active, is_featured, free_shipping, brand_id, created_at, updated_at,
-        offer_ends_at, warranty_text, warranty_terms, faqs,
+        offer_ends_at, warranty_text, warranty_terms, faqs, highlights,
         product_images (id, product_id, image_url, alt_text, sort_order, created_at),
         product_variants (id, product_id, size_id, color_id, stock, sku_suffix, image_url, created_at,
           size:sizes(id, name, sort_order, is_active, created_at),
@@ -30,6 +30,7 @@ export function productDetailQuery(slug: string) {
         ...data,
         cost_price: null,
         faqs: (Array.isArray(data.faqs) ? data.faqs : []) as { q: string; a: string }[],
+        highlights: (Array.isArray(data.highlights) ? data.highlights : []).filter((h): h is string => typeof h === 'string' && h.trim() !== ''),
         images: data.product_images || [],
         variants: data.product_variants || [],
         categories: data.product_categories.map(pc => pc.categories).filter(Boolean),
