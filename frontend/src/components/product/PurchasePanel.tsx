@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Banknote, CheckCircle2, Clock, Ruler, ScanSearch, Truck } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useShippingRates } from '@/hooks/useSettings';
 import { usePurchaseInfo, type PurchaseInfo } from '@/lib/storeSettings';
@@ -55,7 +55,7 @@ export function OfferBlock({ price, comparePrice, discountPercent, savings, offe
         {discounted && <span className="text-base text-muted-foreground line-through sm:text-lg">{bnTaka(comparePrice!)}</span>}
       </span>
       {discounted && savings > 0 && (
-        <span className="mt-1 block text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="mt-1.5 block text-[15px] font-bold text-emerald-700 dark:text-emerald-400">
           {bnTaka(savings)} সাশ্রয়{discountPercent > 0 && <> • {bnNumber(discountPercent)}% ছাড়</>}
         </span>
       )}
@@ -97,17 +97,17 @@ export function TrustRow() {
   const { data: info } = usePurchaseInfo();
   const time = deliveryTime(info);
   const items = [
-    info?.cash_on_delivery && { icon: Banknote, text: 'পণ্য হাতে পেয়ে টাকা দিন' },
-    info?.check_before_pay && { icon: ScanSearch, text: 'ডেলিভারির সময় পণ্য দেখে নিন' },
-    time && { icon: Truck, text: `ডেলিভারি: ${time}` },
-  ].filter(Boolean) as { icon: typeof Truck; text: string }[];
+    info?.cash_on_delivery && 'পণ্য হাতে পেয়ে টাকা দিন',
+    info?.check_before_pay && 'ডেলিভারির সময় পণ্য দেখে নিন',
+    time && `ডেলিভারি: ${time}`,
+  ].filter(Boolean) as string[];
   if (!items.length) return null;
   return (
-    <ul className="grid gap-1.5 font-bangla" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }} aria-label="অর্ডারের নিশ্চয়তা">
-      {items.map((it) => (
-        <li key={it.text} className="flex flex-col items-center gap-1 rounded-lg bg-muted/60 px-1 py-2 text-center">
-          <it.icon className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
-          <span className="text-[12px] font-semibold leading-tight text-foreground sm:text-[13px]">{it.text}</span>
+    <ul className="grid divide-x divide-border rounded-lg border border-border font-bangla"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }} aria-label="অর্ডারের নিশ্চয়তা">
+      {items.map((text) => (
+        <li key={text} className="flex items-center justify-center px-1.5 py-2.5 text-center text-[13px] font-semibold leading-snug text-foreground">
+          {text}
         </li>
       ))}
     </ul>
@@ -121,10 +121,10 @@ export function HighlightsSection({ highlights }: { highlights?: string[] | null
   return (
     <section className="font-bangla" aria-labelledby="product-highlights-title">
       <h2 id="product-highlights-title" className="mb-2.5 text-lg font-bold md:text-2xl">মূল সুবিধা</h2>
-      <ul className="space-y-2">
+      <ul className="space-y-2.5">
         {rows.map((h) => (
-          <li key={h} className="flex items-start gap-2.5 text-[15px] leading-snug md:text-base">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
+          <li key={h} className="flex items-start gap-3 text-[15px] font-medium leading-snug text-foreground md:text-base">
+            <span className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
             <span>{h}</span>
           </li>
         ))}
@@ -138,12 +138,12 @@ export function SpecsSection({ specifications }: { specifications: Array<{ spec_
   if (!specifications.length) return null;
   return (
     <section className="font-bangla" aria-labelledby="product-specs-title">
-      <h2 id="product-specs-title" className="mb-2.5 flex items-center gap-2 text-lg font-bold md:text-2xl"><Ruler className="h-5 w-5 text-primary" aria-hidden />মাপ ও বিবরণ</h2>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <h2 id="product-specs-title" className="mb-2.5 text-lg font-bold md:text-2xl">মাপ ও বিবরণ</h2>
+      <dl className="divide-y divide-border rounded-lg border border-border">
         {specifications.map((s, i) => (
-          <div key={`${s.spec_key}-${i}`} className="rounded-lg border bg-card px-3 py-2">
-            <dt className="text-xs text-muted-foreground">{s.spec_key}</dt>
-            <dd className="text-[15px] font-semibold">{s.spec_value}</dd>
+          <div key={`${s.spec_key}-${i}`} className="flex items-baseline justify-between gap-4 px-3 py-2.5 text-[15px]">
+            <dt className="text-muted-foreground">{s.spec_key}</dt>
+            <dd className="text-right font-semibold text-foreground">{s.spec_value}</dd>
           </div>
         ))}
       </dl>
@@ -181,7 +181,7 @@ export function FaqSection({ freeShipping, faqs }: FaqProps) {
 
   return (
     <section className="font-bangla" aria-labelledby="product-faq-title">
-      <h2 id="product-faq-title" className="mb-2 flex items-center gap-2 text-lg font-bold md:text-2xl"><BadgeCheck className="h-5 w-5 text-primary" aria-hidden />সাধারণ প্রশ্ন</h2>
+      <h2 id="product-faq-title" className="mb-2 text-lg font-bold md:text-2xl">সাধারণ প্রশ্ন</h2>
       <Accordion type="multiple" className="rounded-xl border px-4">
         {all.map((f, i) => (
           <AccordionItem key={i} value={`q${i}`} className={cn(i === all.length - 1 && 'border-b-0')}>

@@ -40,7 +40,6 @@ import {
 } from '@/components/ui/alert-dialog';
 
 const ProductTabs = lazyWithRetry(() => import('@/components/product/ProductTabs'));
-const ShareButtons = lazyWithRetry(() => import('@/components/product/ShareButtons'));
 const RelatedProducts = lazyWithRetry(() => import('@/components/product/RelatedProducts'));
 const ProductReviews = lazyWithRetry(() => import('@/components/product/ProductReviews'));
 
@@ -221,7 +220,6 @@ const ProductDetail = () => {
     toast.success('Added to cart!');
   };
 
-  const productUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   const primaryCategory = productCategories.find(c => c.type === 'gender')
     || productCategories.find(c => c.type === 'product_type')
@@ -334,11 +332,11 @@ const ProductDetail = () => {
               </p>
             )}
 
-            <div className="space-y-6">
+            <div className="space-y-4">
             {/* Color Selection */}
             {hasColors && (
               <div className="space-y-3">
-                <h2 className="font-semibold text-foreground text-sm">Select Color</h2>
+                <h2 className="font-bangla text-[15px] font-semibold text-foreground">রং বাছুন</h2>
                 <div className="flex flex-wrap gap-3">
                   {availableColors.map((color) => {
                     const stock = getColorStock(color.name);
@@ -387,18 +385,16 @@ const ProductDetail = () => {
               </div>
             )}
 
-            {/* Quantity */}
+            {/* Quantity: one compact row */}
             {canBuy && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-semibold text-foreground text-sm">{t('product.quantity')}</h2>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button aria-label="Decrease quantity" variant="outline" size="icon" className="h-11 w-11 rounded-xl" onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1}>
+              <div className="flex items-center justify-between gap-3 font-bangla">
+                <h2 className="text-[15px] font-semibold text-foreground">পরিমাণ</h2>
+                <div className="flex items-center rounded-lg border border-border">
+                  <Button aria-label="Decrease quantity" variant="ghost" size="icon" className="h-10 w-10 rounded-none" onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1}>
                     <Minus className="h-4 w-4" />
                   </Button>
-                  <span className="text-lg font-bold w-14 text-center text-foreground">{quantity}</span>
-                  <Button aria-label="Increase quantity" variant="outline" size="icon" className="h-11 w-11 rounded-xl" onClick={() => setQuantity(Math.min(selectedStock, quantity + 1))} disabled={quantity >= selectedStock}>
+                  <span className="w-10 text-center text-base font-bold text-foreground">{quantity}</span>
+                  <Button aria-label="Increase quantity" variant="ghost" size="icon" className="h-10 w-10 rounded-none" onClick={() => setQuantity(Math.min(selectedStock, quantity + 1))} disabled={quantity >= selectedStock}>
                     <Plus className="h-4 w-4" />
                   </Button>
                 </div>
@@ -435,12 +431,6 @@ const ProductDetail = () => {
               )}
             </div>
 
-            {/* Share & WhatsApp */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <Suspense fallback={<Skeleton className="h-10 w-32" />}>
-                <ShareButtons productName={name} productUrl={productUrl} />
-              </Suspense>
-            </div>
             </div>
           </div>
         </div>

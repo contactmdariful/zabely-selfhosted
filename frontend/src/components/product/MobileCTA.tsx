@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/contexts/CartContext';
-import { Loader2, ShoppingCart, Truck } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { bnTaka } from '@/lib/bnNumber';
 import { trackOrderButton } from '@/lib/clarityEvents';
@@ -11,59 +11,36 @@ interface MobileCTAProps {
   savings?: number;
   freeShipping?: boolean;
   onBuyNow: () => void;
-  onAddToCart: () => void;
+  /** Kept for callers; the phone bar has one action only (order). */
+  onAddToCart?: () => void;
   disabled?: boolean;
   isAdding?: boolean;
 }
 
-const MobileCTA = ({ price, comparePrice, savings = 0, freeShipping, onBuyNow, onAddToCart, disabled, isAdding }: MobileCTAProps) => {
+const MobileCTA = ({ price, comparePrice, savings = 0, onBuyNow, disabled, isAdding }: MobileCTAProps) => {
   const { isCheckoutOpen } = useCart();
   
   const hasDiscount = comparePrice && comparePrice > price;
 
   if (isCheckoutOpen) return null;
 
+  // Two short lines on the left (price + old price, then savings), one clear button on the right.
+  // Nothing here may wrap into a third line: the bar's height follows its content.
   const cta = (
-    <div data-product-sticky-bar className="product-sticky-bar fixed left-0 right-0 bottom-0 z-40 bg-background/95 backdrop-blur-xl border-t border-border shadow-card-rest px-3 md:hidden">
-      <div className="flex h-[72px] items-center gap-2">
-        {/* Price */}
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-col items-start leading-tight">
-            <div className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="text-2xl font-extrabold text-primary">
-              {bnTaka(price)}
-            </span>
-            {hasDiscount && (
-              <span className="text-xs text-muted-foreground line-through">
-                {bnTaka(comparePrice!)}
-              </span>
-            )}
-            </div>
-            {(savings > 0 || freeShipping) && (
-              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 font-bangla text-xs font-semibold leading-tight">
-                {savings > 0 && <span className="text-emerald-700 dark:text-emerald-400">{bnTaka(savings)} সাশ্রয়</span>}
-                {freeShipping && <span className="inline-flex items-center gap-0.5 text-primary"><Truck className="h-3.5 w-3.5" aria-hidden="true" />ফ্রি ডেলিভারি</span>}
-              </span>
-            )}
+    <div data-product-sticky-bar className="product-sticky-bar fixed left-0 right-0 bottom-0 z-40 border-t border-border bg-background px-3 md:hidden">
+      <div className="flex items-center gap-3 py-2.5">
+        <div className="min-w-0 flex-1 font-bangla leading-tight">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-[22px] font-extrabold text-primary">{bnTaka(price)}</span>
+            {hasDiscount && <span className="text-[13px] text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
           </div>
+          {savings > 0 && (
+            <p className="mt-0.5 whitespace-nowrap text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">{bnTaka(savings)} সাশ্রয়</p>
+          )}
         </div>
 
         <Button
-          variant="outline"
-          size="icon"
-          className="h-12 w-11 shrink-0 rounded-lg border-primary text-primary"
-          aria-label="কার্টে যোগ করুন"
-          title="কার্টে যোগ করুন"
-          onClick={onAddToCart}
-          disabled={disabled || isAdding}
-        >
-          <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-        </Button>
-
-        {/* Primary mobile action */}
-        <Button
-          size="sm"
-          className="min-w-0 shrink-0 px-4 rounded-lg font-bangla text-base font-bold h-12"
+          className="h-12 shrink-0 rounded-lg px-5 font-bangla text-base font-bold"
           onClick={() => { trackOrderButton('sticky_bar'); onBuyNow(); }}
           data-order-source="sticky_bar"
           disabled={disabled || isAdding}

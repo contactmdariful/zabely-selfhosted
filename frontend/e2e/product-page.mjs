@@ -118,6 +118,14 @@ async function closeCheckout(tab) {
     if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
     if (!(r.price <= r.barTop)) throw new Error('price below the fold');
     if (!(r.trust <= r.barTop + 2)) throw new Error('trust row below the fold');
+    // Nothing in the order bar is cut off (every line fully inside the bar).
+    const clipped = await tab.evaluate(() => {
+      const bar = document.querySelector('[data-product-sticky-bar]');
+      const b = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('span, p, button')].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && (r.top < b.top - 1 || r.bottom > b.bottom + 1 || r.right > b.right + 1 || el.scrollWidth > el.clientWidth + 1); }).map((el) => el.textContent.trim().slice(0, 30));
+    });
+    if (clipped.length) throw new Error('order bar cuts off: ' + clipped.join(' | '));
+    if (await tab.locator('[data-floating]').count()) throw new Error('chat button covers the first screen');
   });
   await step(tab, 'phone: Bangla price and savings', async () => {
     const t = await tab.locator('[data-order-source="price_box"]').innerText();
