@@ -323,10 +323,6 @@ const ProductDetail = () => {
               onOrder={canBuy ? handleBuyNow : undefined} />
 
 
-            {canBuy && (product.quantity_tiers?.length ?? 0) > 0 && (
-              <QuantityOffer price={product.price} tiers={product.quantity_tiers!} quantity={quantity}
-                maxQuantity={selectedStock} onChange={setQuantity} />
-            )}
 
             {product.short_description && <ShortDescription text={product.short_description} />}
 
@@ -419,6 +415,10 @@ const ProductDetail = () => {
                   এখনই অর্ডার করুন
                 </Button>
               </div>
+              {canBuy && (product.quantity_tiers?.length ?? 0) > 0 && (
+                <QuantityOffer price={product.price} tiers={product.quantity_tiers!} quantity={quantity}
+                  maxQuantity={selectedStock} onChange={setQuantity} />
+              )}
               {footerSettings?.contact_phone && (
                 <p className="hidden items-center justify-center gap-1.5 font-bangla text-sm text-muted-foreground md:flex">
                   <Phone className="h-3.5 w-3.5 shrink-0" /> প্রশ্ন থাকলে কল করুন:

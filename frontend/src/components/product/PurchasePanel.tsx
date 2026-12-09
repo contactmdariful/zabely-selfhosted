@@ -242,12 +242,12 @@ export function QuantityOffer({ price, tiers, quantity, maxQuantity, onChange }:
                   {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
                 </span>
                 <span className="text-[15px] font-semibold text-foreground">
-                  {bnNumber(o.qty)}টি{o.qty > 1 && <span className="font-normal text-muted-foreground"> · প্রতিটি {bnTaka(o.price)}</span>}
+                  {o.qty} pcs{o.qty > 1 && <span className="font-normal text-muted-foreground"> · {bnTaka(o.price)} each</span>}
                 </span>
               </span>
               <span className="text-right">
                 <span className="block text-[15px] font-bold text-foreground">{bnTaka(o.price * o.qty)}</span>
-                {saving > 0 && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">{bnTaka(saving)} সাশ্রয়</span>}
+                {saving > 0 && <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400">Save {bnTaka(saving)}</span>}
               </span>
             </button>
           );
