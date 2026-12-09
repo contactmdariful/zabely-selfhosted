@@ -106,7 +106,15 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByRole('checkbox', { name: other.name_en }).click();
   console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
-  await tab.locator('button[type=submit]').first().click();
+  const netLog = [];
+  const onResp = (r) => { const u = r.url(); if (r.request().method() !== 'GET' && /\/(rest|functions)\/v1\//.test(u)) netLog.push(`${r.request().method()} ${u.replace(/^.*\/v1\//, '').slice(0, 80)} ${r.status()}`); };
+  tab.on('response', onResp);
+  const submit = tab.locator('button[type=submit]').first();
+  console.log('  submit button:', await submit.innerText(), await submit.isEnabled());
+  await submit.click();
+  await tab.waitForTimeout(3000);
+  console.log('  after submit:', netLog.join(' | '), '| toasts:', (await tab.locator('[data-sonner-toast]').allInnerTexts()).join(' / ').slice(0, 300));
+  tab.off('response', onResp);
   // Saving can take a while on CI: wait up to 20 s for the row to change.
   let r;
   for (let i = 0; i < 10; i++) {
@@ -237,7 +245,7 @@ async function closeCheckout(tab) {
     await panel('delivery').getByRole('button').click();
     await tab.waitForTimeout(300);
     if (await panel('details').getAttribute('data-state') !== 'closed') throw new Error('details stayed open when delivery opened');
-    await panel('delivery').getByText('ডেলিভারির সময় পণ্য দেখে নিন').waitFor({ timeout: 4000 });
+    await panel('delivery').getByText('ডেলিভারির সময় পণ্য দেখে নিন').first().waitFor({ timeout: 4000 });
     await panel('reviews').getByRole('button').first().click();
     await panel('reviews').getByText('গাজীপুর').waitFor({ timeout: 8000 });
     await tab.screenshot({ path: `${OUT}/phone-info-panels.png`, fullPage: true });
