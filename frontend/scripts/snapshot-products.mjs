@@ -111,7 +111,7 @@ async function main() {
       const [row] = await api(`/rest/v1/products?select=${encodeURIComponent(SELECT)}&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true`);
       if (!row) return;
       await page.goto(`${base}/product/${encodeURIComponent(slug)}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-      await page.waitForSelector('#root [data-order-source="inline"]', { timeout: 15_000 });
+      await page.waitForSelector('#root [data-order-source="inline"]', { state: 'attached', timeout: 15_000 });
       await page.evaluate(async () => {
         const img = document.querySelector('#root img[fetchpriority="high"]');
         if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 5000); });
