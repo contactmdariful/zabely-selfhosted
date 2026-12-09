@@ -93,7 +93,7 @@ jobs:
               $S 'bash -s' <<'SH'
           for f in ~/access-logs/zabely.com-ssl_log ~/access-logs/zabely.com; do [ -f "$f" ] || continue
             echo "== $f ($(head -1 "$f" | awk "{print \$4}") .. $(tail -1 "$f" | awk "{print \$4}"))"
-            echo "place-order by status:"; grep -E "\"POST /functions/v1/place-order" "$f" | awk "{print \$9}" | sort | uniq -c
+            echo "POST paths today:"; grep -E "\"POST " "$f" | awk "{print \$7, \$9}" | sed "s/?.*//" | sort | uniq -c | sort -rn | head -12
             echo "abandoned-checkout by status:"; grep -E "\"POST /functions/v1/abandoned-checkout" "$f" | awk "{print \$9}" | sort | uniq -c
             echo "product page views: $(grep -cE "\"GET /product/" "$f")  distinct IPs: $(grep -E "\"GET /product/" "$f" | awk "{print \$1}" | sort -u | wc -l)"
           done
