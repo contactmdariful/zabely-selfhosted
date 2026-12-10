@@ -176,6 +176,25 @@ final class MetaMatching
         return $ip === false ? null : $ip;
     }
 
+    /**
+     * The server's richer place for order events (OrderPlaced, Purchase): staff-checked orders.geo_* first, else
+     * BdAddress (upazila/thana → postcode). normalizeCustomer() itself stays identical to the page's metaCustomer.ts.
+     */
+    public static function withPlace(array $n, ?array $geo, ?string $address, ?string $zone): array
+    {
+        $geo = $geo !== null && ! empty($geo['district']) ? $geo : \App\Support\Geo\BdAddress::parse($address, $zone);
+        $district = $geo['district'] ?? null;
+        if ($district !== null && isset(self::divisionOf()[$district])) {
+            $n['ct'] = $district;
+            $n['st'] = self::divisionOf()[$district];
+        }
+        if (! empty($geo['postcode']) && preg_match('/^\d{4}$/', (string) $geo['postcode'])) {
+            $n['zp'] = (string) $geo['postcode'];
+        }
+
+        return $n;
+    }
+
     /** Hashed customer ID from the phone (sha256 of "zb_cust_" + 8801…): the same buyer across orders. */
     public static function customerId(?string $phone): ?string
     {
@@ -261,16 +280,15 @@ final class MetaMatching
             $out['em'] = $em;
         }
         $out += self::splitName($c['name'] ?? null);
-        // Saved/admin-checked place (orders.geo_*) wins; else read from the address (BdAddress: district, upazila/thana, postcode).
-        $geo = isset($c['geo']) && is_array($c['geo']) && ! empty($c['geo']['district']) ? $c['geo']
-            : \App\Support\Geo\BdAddress::parse(is_string($c['address'] ?? null) ? $c['address'] : null, $c['shippingZone'] ?? null);
-        $district = isset(self::divisionOf()[$geo['district'] ?? '']) ? $geo['district'] : null;
+        $district = self::districtFromAddress($c['address'] ?? null) ?? (($c['shippingZone'] ?? null) === 'inside_dhaka' ? 'dhaka' : null);
         if ($district) {
             $out['ct'] = $district;
             $out['st'] = self::divisionOf()[$district];
         }
-        if (! empty($geo['postcode']) && preg_match('/^\d{4}$/', (string) $geo['postcode'])) {
-            $out['zp'] = (string) $geo['postcode'];
+        if (isset($c['address']) && is_string($c['address'])
+            && preg_match('/(?:^|\D)(\d{4})(?:\D|$)/', strtr($c['address'], self::BN_DIGITS), $m)
+            && (int) $m[1] >= 1000 && (int) $m[1] <= 9499) {
+            $out['zp'] = $m[1];
         }
         $out['country'] = 'bd';
 

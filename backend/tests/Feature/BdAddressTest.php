@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Support\Geo\BdAddress;
 use App\Support\Meta\MetaMatching;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Place from a one-line address (Bangla, English, mixed, misspelt) for Meta's ct / st / zp. */
@@ -26,7 +27,7 @@ class BdAddressTest extends TestCase
         ];
     }
 
-    /** @dataProvider addresses */
+    #[DataProvider('addresses')]
     public function test_reads_the_place(string $address, string $zone, ?string $district, ?string $area, ?string $postcode): void
     {
         $r = BdAddress::parse($address, $zone);
@@ -42,10 +43,11 @@ class BdAddressTest extends TestCase
 
     public function test_meta_fields_carry_postcode_and_division(): void
     {
-        $n = MetaMatching::normalizeCustomer(['name' => 'মোঃ রহিম উদ্দিন', 'phone' => '০১৭১২৩৪৫৬৭৮', 'address' => 'Chandina, Comilla', 'shippingZone' => 'outside_dhaka']);
+        $c = ['name' => 'মোঃ রহিম উদ্দিন', 'phone' => '০১৭১২৩৪৫৬৭৮', 'address' => 'Chandina, Comilla', 'shippingZone' => 'outside_dhaka'];
+        $n = MetaMatching::withPlace(MetaMatching::normalizeCustomer($c), null, $c['address'], $c['shippingZone']);
         $this->assertSame(['8801712345678', 'cumilla', 'chattogram', '3510', 'bd'], [$n['ph'], $n['ct'], $n['st'], $n['zp'], $n['country']]);
         // Staff-checked place wins over the address
-        $n = MetaMatching::normalizeCustomer(['address' => 'Chandina, Comilla', 'geo' => ['district' => 'feni', 'postcode' => '3900']]);
+        $n = MetaMatching::withPlace(MetaMatching::normalizeCustomer($c), ['district' => 'feni', 'postcode' => '3900'], $c['address'], null);
         $this->assertSame(['feni', 'chattogram', '3900'], [$n['ct'], $n['st'], $n['zp']]);
         $this->assertSame(hash('sha256', 'zb_cust_8801712345678'), MetaMatching::customerId('01712-345678'));
         $this->assertSame('2400:c600:1:2::3', MetaMatching::publicIpv6('2400:c600:1:2::3'));

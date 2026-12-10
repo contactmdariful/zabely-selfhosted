@@ -117,7 +117,8 @@ final class FbPurchaseEvent extends EdgeFunction
             }
             $geo = $order->geo_district ? ['district' => $order->geo_district, 'postcode' => $order->geo_postcode] : null;
             $n = MetaMatching::normalizeCustomer(['name' => $order->customer_name, 'phone' => $order->customer_phone,
-                'address' => ($order->customer_address ?: ($customer->city ?? null)), 'shippingZone' => $order->shipping_zone, 'geo' => $geo]);
+                'address' => ($order->customer_address ?: ($customer->city ?? null)), 'shippingZone' => $order->shipping_zone]);
+            $n = MetaMatching::withPlace($n, $geo, $order->customer_address ?: ($customer->city ?? null), $order->shipping_zone);
             if (empty($n['ct']) && ! empty($customer?->city)) {
                 $city = MetaMatching::normalizeCustomer(['address' => $customer->city]);
                 if (! empty($city['ct'])) {
