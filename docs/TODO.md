@@ -22,6 +22,6 @@
 | 18 | Not ported: `cooldown-notify` (read columns that do not exist; never ran on the live site). The order-limit reminder rows are still stored by place-order | — |
 | 19 | After switch-over: Google Merchant / any feed URL → `https://zabely.com/functions/v1/generate-product-feed`; Search Console sitemap → `https://zabely.com/sitemap.xml` (the host must send /sitemap.xml and /functions/v1/* to Laravel, not the React index.html) | 6 |
 | 20 | ~~Low-stock daily alert time~~ done (5a) | 5 |
-| 21 | Mail for "Forgot password": set MAIL_MAILER=smtp + MAIL_HOST/PORT/USERNAME/PASSWORD/FROM in the host `.env` (a cPanel mailbox such as no-reply@zabely.com) | 6 |
+| 21 | ~~Mail for "Forgot password"~~ done: the deploy writes MAIL_MAILER=sendmail (host exim, from no-reply@<domain>); switch to SMTP only if deliverability needs it | 6 |
 | 22 | Deploy: `.github/workflows/deploy.yml` (Actions → Deploy to cPanel). Layout on the host: `~/zabely-app/{releases,shared/.env,shared/storage,current}`; the domain's document root holds the React build, `index.php` and `.htaccess` from `deploy/web/`. `import_data` replaces the target's data (type the domain in `confirm`); `sandbox` cuts outside services in that copy | 6 |
 | 23 | Prerender (`generate-routes` + `prerender`) is not run by the deploy yet (#9): add it once the real domain is live | 6 |
