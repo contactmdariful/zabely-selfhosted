@@ -147,13 +147,22 @@ trait ServesAppShell
         return $pos === false ? $html.$loader : substr($html, 0, $pos).$loader.substr($html, $pos);
     }
 
-    /** Puts a tag right after <meta charset> so its download starts before CSS and app code. */
+    /**
+     * Puts the photo preload right after <meta name="viewport"> (else after <meta charset>): early, so it
+     * starts before CSS and app code, but after the viewport tag — before it, the browser's preload scanner
+     * sizes images for a 980 px desktop page and downloads a second, much larger copy on phones.
+     */
     protected function afterCharset(string $html, string $tag): string
     {
-        if ($tag !== '' && preg_match('/<meta charset="[^"]*"\s*\/?>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
-            $at = $m[0][1] + strlen($m[0][0]);
+        if ($tag === '') {
+            return $html;
+        }
+        foreach (['/<meta name="viewport"[^>]*>/i', '/<meta charset="[^"]*"\s*\/?>/i'] as $re) {
+            if (preg_match($re, $html, $m, PREG_OFFSET_CAPTURE)) {
+                $at = $m[0][1] + strlen($m[0][0]);
 
-            return substr($html, 0, $at).$tag.substr($html, $at);
+                return substr($html, 0, $at).$tag.substr($html, $at);
+            }
         }
 
         return $html;

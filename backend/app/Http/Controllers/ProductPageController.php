@@ -142,11 +142,8 @@ class ProductPageController extends Controller
 
         $html = $this->codeAtLowPriority($this->inlineStylesheet($html));
 
-        // The photo preload goes right after <meta charset>, so it starts before CSS and app code.
-        if ($preload !== '' && preg_match('/<meta charset="[^"]*"\s*\/?>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
-            $at = $m[0][1] + strlen($m[0][0]);
-            $html = substr($html, 0, $at).$preload.substr($html, $at);
-        }
+        // The photo preload goes right after <meta name="viewport"> (see afterCharset).
+        $html = $this->afterCharset($html, $preload);
 
         return $html;
     }
