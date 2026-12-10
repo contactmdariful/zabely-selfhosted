@@ -6,6 +6,7 @@ use App\Support\Background;
 use App\Support\Courier\CourierHistory;
 use App\Support\Db\Rows;
 use App\Support\Meta\MetaCapi;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Support\Sms\OrderNotifier;
 
@@ -79,6 +80,26 @@ final class OrderEffects
         } catch (\Throwable) {
             Log::error('META_SNAPSHOT_E01');
         }
+        // The place in the address (district, upazila/thana, postcode), saved on the order for Purchase and the
+        // order page, and sent with this OrderPlaced (ct / st / zp, hashed by meta-capi).
+        $matching = self::record($context['matching_fields'] ?? null);
+        try {
+            $o = DB::table('orders')->where('id', $orderId)->first(['customer_address', 'shipping_zone', 'geo_source']);
+            $geo = \App\Support\Geo\BdAddress::parse($o?->customer_address, $o?->shipping_zone);
+            if ($o && $o->geo_source !== 'admin' && $geo['district'] !== null) {
+                DB::table('orders')->where('id', $orderId)->update(['geo_division' => $geo['division'], 'geo_district' => $geo['district'],
+                    'geo_upazila' => $geo['area'], 'geo_postcode' => $geo['postcode'], 'geo_confidence' => $geo['confidence'], 'geo_source' => 'dict']);
+            }
+            if ($matching !== [] && $geo['district'] !== null) {
+                $matching['ct'] = $geo['district'];
+                $matching['st'] = $geo['division'];
+                if ($geo['postcode'] !== null) {
+                    $matching['zp'] = $geo['postcode'];
+                }
+            }
+        } catch (\Throwable) {
+            Log::error('ORDER_GEO_E01');
+        }
         $visitor = [];
         foreach (['fbp', 'fbc'] as $k) {
             if ($v = self::browserId($context[$k] ?? null)) {
@@ -92,7 +113,7 @@ final class OrderEffects
         MetaCapi::send([
             'event_name' => 'OrderPlaced', 'event_id' => 'order_'.$orderId, 'event_time' => time(),
             'event_source_url' => $snapshot['meta_checkout_url'] ?? self::sourceUrl($context['event_source_url'] ?? null),
-            'user_data' => $visitor, 'matching_fields' => $context['matching_fields'] ?? null,
+            'user_data' => $visitor, 'matching_fields' => $matching !== [] ? $matching : null,
             'custom_data' => ['value' => $result['total'], 'currency' => 'BDT', 'order_id' => $result['orderNumber']],
         ], null, null, $orderId);
     }
@@ -184,6 +205,9 @@ final class OrderEffects
         $url = self::sourceUrl(($ctx['event_source_url'] ?? null) ?: ($body['event_source_url'] ?? null));
         if ($url !== null) {
             $out['meta_checkout_url'] = $url;
+        }
+        if ($ip6 = \App\Support\Meta\MetaMatching::publicIpv6($ctx['client_ip_hint'] ?? null)) {
+            $out['meta_client_ip'] = $ip6;
         }
         if ($userAgent !== null && self::text($userAgent, 2000) !== null) {
             $out['meta_client_user_agent'] = $userAgent;

@@ -71,6 +71,19 @@ class ProductPageTest extends TestCase
         $this->assertGreaterThan((time() - 60) * 1000, $payload['ts']);
     }
 
+    public function test_ad_click_id_is_stored_as_fbc_by_the_server(): void
+    {
+        $r = $this->get('https://zabely.com/product/shoe-rack?utm_source=facebook&fbclid=IwAR_Ab-1')->assertOk();
+        $c = collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === '_fbc');
+        $this->assertNotNull($c);
+        $this->assertMatchesRegularExpression('/^fb\.1\.\d{13}\.IwAR_Ab-1$/', $c->getValue());
+        $this->assertSame('zabely.com', $c->getDomain());
+        $this->assertFalse($c->isHttpOnly()); // the Pixel reads it
+        // Same click already stored: not set again
+        $r = $this->withUnencryptedCookie('_fbc', 'fb.1.1765000000000.IwAR_Ab-1')->get('https://zabely.com/product/shoe-rack?fbclid=IwAR_Ab-1');
+        $this->assertNull(collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === '_fbc'));
+    }
+
     public function test_price_change_shows_at_once_and_unknown_products_get_the_plain_shell(): void
     {
         $this->get('/product/shoe-rack')->assertOk();

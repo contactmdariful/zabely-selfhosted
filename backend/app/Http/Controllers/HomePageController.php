@@ -26,7 +26,7 @@ class HomePageController extends Controller
     /** Must match useBanners() in frontend/src/hooks/useSettings.ts. */
     public const BANNER_SELECT = 'id,title_en,subtitle_en,image_url,mobile_image_url,link_url,sort_order,is_active,created_at,updated_at';
 
-    public function show(): Response
+    public function show(): \Symfony\Component\HttpFoundation\Response
     {
         $shell = $this->shell();
         if ($shell === null) {
@@ -43,7 +43,7 @@ class HomePageController extends Controller
 
         $html = $this->withTrackingHints($html);
 
-        return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']);
+        return $this->withClickCookie(response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']));
     }
 
     private function load(): array

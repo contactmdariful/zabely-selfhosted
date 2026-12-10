@@ -53,6 +53,32 @@ trait ServesAppShell
         }
     }
 
+    /**
+     * The ad click ID as Meta's _fbc cookie, set by the server on the landing page itself (fb.1.<ms>.<fbclid>, 90 days),
+     * so every later event of this visitor carries it even if the page script never runs. The value is kept exactly.
+     */
+    protected function withClickCookie(\Symfony\Component\HttpFoundation\Response $response): \Symfony\Component\HttpFoundation\Response
+    {
+        try {
+            $req = request();
+            $id = $req->query('fbclid');
+            $host = strtolower($req->getHost());
+            if (! is_string($id) || ! preg_match('/^[A-Za-z0-9_-]{1,500}$/', $id) || ! in_array($host, ['zabely.com', 'www.zabely.com'], true)) {
+                return $response;
+            }
+            $current = (string) $req->cookies->get('_fbc', '');
+            if (preg_match('/^fb\.1\.\d{13}\.(.+)$/', $current, $m) && $m[1] === $id) {
+                return $response; // same click already stored
+            }
+            $ms = (int) floor(microtime(true) * 1000);
+            $response->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('_fbc', "fb.1.$ms.$id", time() + 90 * 86400, '/', 'zabely.com', true, false, true, 'lax'));
+        } catch (\Throwable) {
+            // tracking only
+        }
+
+        return $response;
+    }
+
     /** An anonymous /rest/v1 read (same access rules and response shape as the app's own request). */
     protected function read(string $table, array $query): array
     {

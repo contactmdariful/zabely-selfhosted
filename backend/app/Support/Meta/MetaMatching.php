@@ -138,7 +138,7 @@ final class MetaMatching
                 $out['fbc'] = $v;
             }
         }
-        if ($ip = OrderEffects::text($order['ip_address'] ?? null, 100)) {
+        if ($ip = self::publicIpv6($order['meta_client_ip'] ?? null) ?? OrderEffects::text($order['ip_address'] ?? null, 100)) {
             $out['client_ip_address'] = $ip;
         }
         if ($ua = OrderEffects::text($order['meta_client_user_agent'] ?? null, 2000)) {
@@ -163,6 +163,50 @@ final class MetaMatching
         }
 
         return $map;
+    }
+
+    /** A public IPv6 address, or null (only IPv6 is taken from the browser; never private or reserved ranges). */
+    public static function publicIpv6(mixed $value): ?string
+    {
+        if (! is_string($value) || strlen($value) > 45) {
+            return null;
+        }
+        $ip = filter_var(trim($value), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+
+        return $ip === false ? null : $ip;
+    }
+
+    /**
+     * The server's richer place for order events (OrderPlaced, Purchase): staff-checked orders.geo_* first, else
+     * BdAddress (upazila/thana → postcode). normalizeCustomer() itself stays identical to the page's metaCustomer.ts.
+     */
+    public static function withPlace(array $n, ?array $geo, ?string $address, ?string $zone): array
+    {
+        $geo = $geo !== null && ! empty($geo['district']) ? $geo : \App\Support\Geo\BdAddress::parse($address, $zone);
+        $district = $geo['district'] ?? null;
+        if ($district !== null && isset(self::divisionOf()[$district])) {
+            $n['ct'] = $district;
+            $n['st'] = self::divisionOf()[$district];
+        }
+        if (! empty($geo['postcode']) && preg_match('/^\d{4}$/', (string) $geo['postcode'])) {
+            $n['zp'] = (string) $geo['postcode'];
+        }
+
+        return $n;
+    }
+
+    /** Hashed customer ID from the phone (sha256 of "zb_cust_" + 8801…): the same buyer across orders. */
+    public static function customerId(?string $phone): ?string
+    {
+        $ph = $phone !== null ? self::phone($phone) : null;
+
+        return $ph ? hash('sha256', 'zb_cust_'.$ph) : null;
+    }
+
+    /** Division of a district in Meta format, or null. */
+    public static function divisionOfDistrict(string $district): ?string
+    {
+        return self::divisionOf()[$district] ?? null;
     }
 
     /** The district named in the address; only an unambiguous single match counts. */

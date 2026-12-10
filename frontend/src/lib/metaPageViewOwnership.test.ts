@@ -14,7 +14,7 @@ const relays:Array<Record<string,unknown>>=[];
 function early(){
  let finish:((value:Response)=>void)|undefined;
  const fakeDocument={cookie:'',createElement:()=>({dataset:{}}),getElementsByTagName:()=>[{parentNode:{insertBefore:()=>{}}}]};
- const scope:Record<string,unknown>={window,document:fakeDocument,location:{hostname:'zabely.com',protocol:'https:',pathname:location.pathname,search:'?fbclid=test123&utm_campaign=c1&phone=1',href:'https://zabely.com'+location.pathname+'?fbclid=test123&utm_campaign=c1&phone=1'},navigator:{userAgent:'test'},localStorage,crypto,URL,URLSearchParams,Date,Math,JSON,encodeURIComponent,fetch:(url:string,init?:{body?:string})=>{if(url==='/cdn-cgi/trace')return new Promise<Response>(resolve=>{finish=resolve;});relays.push(JSON.parse(init?.body||'{}'));return Promise.resolve(new Response('{}'));}};
+ const scope:Record<string,unknown>={window,document:fakeDocument,location:{hostname:'zabely.com',protocol:'https:',pathname:location.pathname,search:'?fbclid=test123&utm_campaign=c1&phone=1',href:'https://zabely.com'+location.pathname+'?fbclid=test123&utm_campaign=c1&phone=1'},navigator:{userAgent:'test'},localStorage,sessionStorage,setTimeout,Promise,crypto,URL,URLSearchParams,Date,Math,JSON,encodeURIComponent,fetch:(url:string,init?:{body?:string})=>{if(url.includes('ipify'))return Promise.resolve(new Response('{"ip":"2400:c600:1:2::3"}'));if(url==='/cdn-cgi/trace')return new Promise<Response>(resolve=>{finish=resolve;});relays.push(JSON.parse(init?.body||'{}'));return Promise.resolve(new Response('{}'));}};
  // fbq is a window alias in a real browser, while this VM has its own globals.
  Object.defineProperty(scope,'fbq',{get:()=>window.fbq});
  runInNewContext(earlyScript,scope);
@@ -37,6 +37,8 @@ describe('one browser/server PageView pair per navigation',()=>{
   const {e,release}=early();await release();await vi.waitFor(()=>expect(e.fired).toBe(true));
   // The snippet sent the server copy itself (same ID); the router sends nothing more for this landing.
   expect(e.serverSent).toBe(true);
+  await vi.waitFor(()=>expect(relays.length).toBeGreaterThan(0));
+  expect(relays[0].client_ip_hint).toBe('2400:c600:1:2::3');
   expect(relays.filter(r=>r.event_name==='PageView').map(r=>r.event_id)).toEqual([e.pageViewId]);
   expect(relays[0].event_source_url).toBe('https://zabely.com'+location.pathname+'?fbclid=test123&utm_campaign=c1');
   expect((relays[0].user_data as Record<string,unknown>).fbc).toMatch(/^fb\.1\.\d+\.test123$/);
@@ -51,7 +53,8 @@ describe('one browser/server PageView pair per navigation',()=>{
   expect(e.fired).toBe(true);
   const vc=window.fbq.queue.filter(call=>call[1]==='ViewContent');expect(vc).toHaveLength(1);
   expect(vc[0][2]).toMatchObject({content_ids:['p-1'],content_type:'product',value:2999,currency:'BDT'});
-  const relayed=relays.filter(r=>r.event_name==='ViewContent');expect(relayed).toHaveLength(1);
+  await vi.waitFor(()=>expect(relays.filter(r=>r.event_name==='ViewContent')).toHaveLength(1));
+  const relayed=relays.filter(r=>r.event_name==='ViewContent');
   expect(relayed[0].event_id).toBe((vc[0][3] as {eventID:string}).eventID);
   const p=await setup();
   expect(p.claimEarlyProductView('p-2')).toBe(false);
