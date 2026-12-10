@@ -116,7 +116,7 @@ trait ServesAppShell
 
     /**
      * With a prerendered first screen: the app's code starts downloading once the screen's main photo has
-     * loaded (or 2.5 s), so on a slow phone the photo gets the whole connection and paints first (PageSpeed
+     * loaded and painted (or 2.5 s), so on a slow phone the photo gets the whole connection and paints first (PageSpeed
      * LCP). The snapshot is on screen meanwhile; the app then replaces it as before (snapshotHandoff.ts).
      */
     protected function startAppAfterMainPhoto(string $html): string
@@ -141,7 +141,8 @@ trait ServesAppShell
             .'c.preloads.forEach(function(h){var l=d.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;d.head.appendChild(l)});'
             .'var t=d.createElement("script");t.type="module";t.crossOrigin="";t.src=c.entry;d.body.appendChild(t)}'
             .'var i=d.querySelector(\'#root img[fetchpriority="high"]\');if(!i||i.complete){go();return}'
-            .'i.addEventListener("load",go,{once:true});i.addEventListener("error",go,{once:true});setTimeout(go,2500)})('.$js.');</script>';
+            .'function painted(){requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(go,100)})})}'
+            .'i.addEventListener("load",painted,{once:true});i.addEventListener("error",go,{once:true});setTimeout(go,2500)})('.$js.');</script>';
         $pos = strripos($html, '</body>');
 
         return $pos === false ? $html.$loader : substr($html, 0, $pos).$loader.substr($html, $pos);
