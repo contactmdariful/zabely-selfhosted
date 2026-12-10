@@ -1,0 +1,63 @@
+name: Page snapshots only (no deploy)
+
+# Rebuilds the first-screen snapshots of a few pages from the live site and adds them to the site, without a
+# deploy. Read-only on the site except for the snapshot files; the browser sends no events, orders or sign-ins
+# (scripts/snapshot-products.mjs blocks /functions, /auth and every write). Existing snapshots of other pages stay.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: 'Product slugs, comma separated (empty = all products)'
+        default: 'zabely-luxesteel-shoe-organizer-rack'
+      home:
+        description: 'Also the home page'
+        type: boolean
+        default: true
+
+jobs:
+  snapshots:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: SSH
+        env:
+          KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          PASS: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+          printf '%s\n' "$K" | grep -q -- '-----BEGIN' || K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
+          printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
+          echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=20 $USER_@$HOST" >> $GITHUB_ENV
+      - name: Make the snapshots from the live site
+        working-directory: frontend
+        env:
+          SNAPSHOT_ONLY: ${{ inputs.slugs }}
+          SNAPSHOT_HOME: ${{ inputs.home && '1' || '0' }}
+        run: |
+          npm i --no-save --no-audit --no-fund playwright-core@1.49.1 >/dev/null 2>&1
+          mkdir -p dist/__snapshots/product
+          SITE_ORIGIN=https://zabely.com SNAPSHOT_FROM_LIVE=1 timeout 600 node scripts/snapshot-products.mjs
+          ls -la dist/__snapshots dist/__snapshots/product
+      - name: Add them to the site (merge; other snapshots stay)
+        working-directory: frontend
+        run: |
+          [ -n "$(find dist/__snapshots -type f -name '*.json' | head -1)" ] || { echo "::error::no snapshot was made"; exit 1; }
+          $SSH 'cat > ~/zabely-snapshots-install.sh' < ../deploy/snapshots-install.sh
+          tar -cf - -C dist/__snapshots . | $SSH "DOMAIN=zabely.com bash ~/zabely-snapshots-install.sh"
+      - name: Check the live pages
+        run: |
+          for p in / /product/zabely-luxesteel-shoe-organizer-rack; do
+            echo "$p -> $(curl -s --max-time 30 "https://zabely.com$p" | grep -o 'data-prerender-path="[^"]*"' | head -1 || true)"
+          done

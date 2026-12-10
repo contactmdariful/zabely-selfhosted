@@ -82,7 +82,11 @@ function serve() {
 
 async function main() {
   const { chromium } = await import('playwright-core');
-  const products = await api(`/rest/v1/products?select=slug&is_active=eq.true&order=created_at.desc&limit=200`);
+  // SNAPSHOT_ONLY=slug1,slug2: just these products (the snapshots workflow); SNAPSHOT_HOME=0 skips the home page.
+  const only = (process.env.SNAPSHOT_ONLY || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const withHome = process.env.SNAPSHOT_HOME !== '0';
+  const products = (await api(`/rest/v1/products?select=slug&is_active=eq.true&order=created_at.desc&limit=200`))
+    .filter((p) => only.length === 0 || only.includes(p.slug));
   const settings = await api('/rest/v1/site_settings?select=key,value&order=key.asc');
   // FROM_LIVE: open the live site itself (right after a deploy, so the snapshot is exactly what is live).
   const fromLive = process.env.SNAPSHOT_FROM_LIVE === '1';
@@ -103,8 +107,9 @@ async function main() {
   });
   mkdirSync(OUT, { recursive: true });
 
-  // Home page first screen (header + hero) — the page most visitors open first.
-  try {
+  // Home page first screen (header + hero) — the page most visitors open first. A busy server can drop a
+  // request, so a failed page is tried again (up to 3 times, a few seconds apart).
+  const home = async () => {
     const banners = await api(`/rest/v1/banners?select=${BANNER_SELECT}&is_active=eq.true&order=sort_order.asc`);
     const menus = await api('/rest/v1/menu_items?select=id,menu_id,title_en,url,parent_id,sort_order,is_active&is_active=eq.true&order=sort_order.asc,id.asc');
     const page = await ctx.newPage();
@@ -132,14 +137,20 @@ async function main() {
     if (!html.includes('data-hero') || html.length < 1000) throw new Error('home did not render');
     writeFileSync(join(DIST, '__snapshots', 'home.json'), JSON.stringify({ html, basis: basisOfHome(banners, settings, menus), made_at: new Date().toISOString() }));
     console.log(`snapshot home: ${Math.round(html.length / 1024)} KB`);
-  } catch (e) {
-    console.log(`snapshot home: skipped (${String(e.message).split('\n')[0].slice(0, 160)})`);
+  };
+  for (let attempt = 1; withHome && attempt <= 3; attempt++) {
+    try { await home(); break; } catch (e) {
+      console.log(`snapshot home: ${attempt < 3 ? 'retrying' : 'skipped'} (${String(e.message).split('\n')[0].slice(0, 160)})`);
+      await ctx.pages().reduce((p, pg) => p.then(() => pg.close().catch(() => {})), Promise.resolve());
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 4000 * attempt));
+    }
   }
   // Time-boxed: the deploy never waits long for this. Ad landing pages first.
   const first = (process.env.SNAPSHOT_FIRST || 'zabely-luxesteel-shoe-organizer-rack').split(',');
   const queue = [...products].sort((a, b) => (first.includes(b.slug) ? 1 : 0) - (first.includes(a.slug) ? 1 : 0));
   const deadline = Date.now() + Number(process.env.SNAPSHOT_BUDGET_MS || 6 * 60_000);
   let made = 0;
+  const attempts = new Map();
   const one = async ({ slug }) => {
     const page = await ctx.newPage();
     const notes = [];
@@ -174,6 +185,14 @@ async function main() {
       made++;
       console.log(`snapshot ${slug}: ${Math.round(html.length / 1024)} KB`);
     } catch (e) {
+      const tries = (attempts.get(slug) || 0) + 1;
+      attempts.set(slug, tries);
+      if (tries < 3) {
+        console.log(`snapshot ${slug}: retrying (${String(e.message).split('\n')[0].slice(0, 120)})`);
+        await new Promise((r) => setTimeout(r, 3000 * tries));
+        queue.push({ slug }); // tried again at the end of the queue
+        return;
+      }
       console.log(`snapshot ${slug}: skipped (${String(e.message).split('\n')[0].slice(0, 160)})`);
       if (made === 0) for (const n of notes.slice(0, 12)) console.log('   ', n);
     } finally {

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Reads a tar of product snapshots on stdin and puts it in the site's __snapshots/ folder in one step.
+# Reads a tar of snapshots on stdin and adds them to the site's __snapshots/ folder.
+# Merges: a page whose new snapshot failed keeps its previous one (Laravel shows a snapshot only while it still
+# matches today's product and settings, so an older file is never shown out of date). Each file is replaced
+# atomically (written next to it, then renamed).
 set -euo pipefail
 DOMAIN="${DOMAIN:-zabely.com}"
 PHP=$(command -v php)
@@ -11,9 +14,15 @@ fi
 NEW="$DOCROOT/__snapshots.incoming"
 rm -rf "$NEW" && mkdir -p "$NEW"
 tar -xf - -C "$NEW"
-[ -d "$NEW/product" ] || { echo "no snapshots received"; rm -rf "$NEW"; exit 1; }
-rm -rf "$DOCROOT/__snapshots.previous"
-if [ -d "$DOCROOT/__snapshots" ]; then mv "$DOCROOT/__snapshots" "$DOCROOT/__snapshots.previous"; fi
-mv "$NEW" "$DOCROOT/__snapshots"
-rm -rf "$DOCROOT/__snapshots.previous"
-echo "snapshots installed: $(ls "$DOCROOT/__snapshots/product" | wc -l) products"
+if [ -z "$(find "$NEW" -type f -name '*.json' | head -1)" ]; then echo "no snapshots received"; rm -rf "$NEW"; exit 1; fi
+DEST="$DOCROOT/__snapshots"
+mkdir -p "$DEST/product"
+n=0
+while IFS= read -r f; do
+  rel="${f#$NEW/}"
+  mkdir -p "$(dirname "$DEST/$rel")"
+  cp "$f" "$DEST/$rel.tmp" && mv -f "$DEST/$rel.tmp" "$DEST/$rel"
+  n=$((n+1))
+done < <(find "$NEW" -type f -name '*.json')
+rm -rf "$NEW"
+echo "snapshots installed: $n new; on the site now: $(ls "$DEST/product" | wc -l) products$([ -f "$DEST/home.json" ] && echo ' + home')"
