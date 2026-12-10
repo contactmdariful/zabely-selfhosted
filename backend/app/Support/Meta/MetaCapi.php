@@ -143,17 +143,26 @@ final class MetaCapi
         if ($ip) {
             $user['client_ip_address'] = $ip;
         }
+        // The visitor's IPv6 as their browser saw it (this host is IPv4-only, so the connection shows the shared
+        // mobile IPv4): the same address the Pixel reports, so Meta can match the two copies.
+        if ($hint = MetaMatching::publicIpv6($body['client_ip_hint'] ?? null)) {
+            $user['client_ip_address'] = $hint;
+        }
         $user['client_user_agent'] = ($body['client_user_agent'] ?? null) ?: ($userAgent ?? '');
         $savedSource = null;
         if ($orderPlacedFor !== null) {
             $order = DB::table('orders')->where('id', $orderPlacedFor)
-                ->first(['ip_address', 'meta_client_user_agent', 'meta_checkout_url', 'fbp', 'fbc', 'meta_click_time', 'fb_click_id', 'device_id']);
+                ->first(['ip_address', 'meta_client_ip', 'meta_client_user_agent', 'meta_checkout_url', 'fbp', 'fbc', 'meta_click_time', 'fb_click_id', 'device_id', 'customer_phone']);
             if (! $order) {
                 throw new \RuntimeException('Committed order unavailable');
             }
             unset($user['client_ip_address'], $user['client_user_agent']);
             $user = array_merge($user, MetaMatching::originalVisitor(Rows::json('orders', $order)));
             $savedSource = OrderEffects::sourceUrl($order->meta_checkout_url);
+            // The buyer as a customer (same ID on every later order and on Purchase), next to the browsing visitor.
+            if (isset($user['external_id']) && ($cfg['config']['purchase_customer_matching'] ?? null) === true && ($cid = MetaMatching::customerId($order->customer_phone))) {
+                $user['external_id'] = array_values(array_unique([...(array) $user['external_id'], $cid]));
+            }
         }
 
         $now = time();

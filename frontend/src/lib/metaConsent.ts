@@ -3,6 +3,7 @@ import { productionUrl, NOTICE_VERSION, canSend, type ConsentEvidence } from './
 import { supabase } from '@/integrations/supabase/client';
 import {normalizeCustomer,type CheckoutCustomer} from './metaBrowserMatching';
 import {visitorContext} from './metaVisitorContext';
+import {knownClientIpHint} from './clientIpHint';
 const KEY='zabely_meta_consent_v2';
 export interface ConsentSession { capability:string; evidence:ConsentEvidence }
 let session:ConsentSession|null=null;
@@ -93,12 +94,12 @@ export function checkoutMetaContextSnapshot(customer?:CheckoutCustomer){
   // Same permission as the page's own OrderPlaced copy, so moving it to place-order widens nothing.
   const source=productionUrl(window.location.href);const choice=readChoice('advertising');
   if(!source||isGpc()||choice==='denied'||(choice===null&&!localAllowed))return null;
-  return {capability:undefined as string|undefined,event_source_url:source,...visitorContext(),...(matchingChoice()&&customer?{matching_fields:normalizeCustomer(customer)}:{})};
+  return {capability:undefined as string|undefined,event_source_url:source,...visitorContext(),...(knownClientIpHint()?{client_ip_hint:knownClientIpHint()}:{}),...(matchingChoice()&&customer?{matching_fields:normalizeCustomer(customer)}:{})};
  }
  if(!enabled||!synchronized||isGpc()||readChoice('advertising')!=='granted')return null;
  const s=session||readSession();if(!s||!canSend(s.evidence,s.evidence))return null;
  const source=productionUrl(window.location.href);if(!source)return null;
- return {capability:s.capability,event_source_url:source,...(s.evidence.matching?{...visitorContext(),...(customer?{matching_fields:normalizeCustomer(customer)}:{})}:{})};
+ return {capability:s.capability,event_source_url:source,...(s.evidence.matching?{...visitorContext(),...(knownClientIpHint()?{client_ip_hint:knownClientIpHint()}:{}),...(customer?{matching_fields:normalizeCustomer(customer)}:{})}:{})};
 }
 export async function checkoutMetaContext(customer?:CheckoutCustomer){
  if(!await advertisingAllowed())return null;

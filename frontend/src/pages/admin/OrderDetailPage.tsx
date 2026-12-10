@@ -5,6 +5,7 @@ import { useState } from 'react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import OrderDetails from '@/components/admin/OrderDetails';
 import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
+import OrderGeoPanel from '@/components/admin/orders/OrderGeoPanel';
 import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -62,7 +63,10 @@ export default function OrderDetailPage() {
             <Link to="/admin/orders" className="mt-2 inline-block text-sm text-primary hover:underline">Back to orders</Link>
           </div>
         ) : (
-          <OrderDetails order={order} layout="page" />
+          <>
+            <OrderGeoPanel key={order.id + String((order as unknown as { geo_source?: string }).geo_source)} order={order as never} />
+            <OrderDetails order={order} layout="page" />
+          </>
         )}
       </div>
       <OrderQuickEdit order={order ?? null} open={quickEdit} onOpenChange={setQuickEdit} onOpenDetails={() => setQuickEdit(false)} />

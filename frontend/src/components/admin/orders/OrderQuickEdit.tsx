@@ -104,7 +104,10 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
       const { error } = await supabase.from('orders').update({
         customer_name: name.trim(), customer_phone: phone.trim(), customer_address: address.trim(),
         shipping_zone: zone as ShippingZone, shipping_cost: shipping, total,
-      }).eq('id', o.id);
+        // A new address: the place read from the old one no longer applies (Purchase reads the new address).
+        ...(address.trim() !== (o.customer_address || '') && (o as unknown as { geo_source?: string }).geo_source !== 'admin'
+          ? { geo_division: null, geo_district: null, geo_upazila: null, geo_postcode: null, geo_confidence: null, geo_source: null } : {}),
+      } as never).eq('id', o.id);
       if (error) throw error;
       if (o.customer_id) {
         await supabase.from('customers').update({ name: name.trim(), phone: phone.trim(), address: address.trim() }).eq('id', o.customer_id);

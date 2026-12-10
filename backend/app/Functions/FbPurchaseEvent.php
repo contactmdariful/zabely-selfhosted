@@ -115,8 +115,9 @@ final class FbPurchaseEvent extends EdgeFunction
             if ($detailsResend && (! $matching || ! $order->customer_phone)) {
                 return $this->json(['error' => 'Customer matching is off or this order has no phone number', 'reason' => 'configuration'], 400);
             }
+            $geo = $order->geo_district ? ['district' => $order->geo_district, 'postcode' => $order->geo_postcode] : null;
             $n = MetaMatching::normalizeCustomer(['name' => $order->customer_name, 'phone' => $order->customer_phone,
-                'address' => ($order->customer_address ?: ($customer->city ?? null)), 'shippingZone' => $order->shipping_zone]);
+                'address' => ($order->customer_address ?: ($customer->city ?? null)), 'shippingZone' => $order->shipping_zone, 'geo' => $geo]);
             if (empty($n['ct']) && ! empty($customer?->city)) {
                 $city = MetaMatching::normalizeCustomer(['address' => $customer->city]);
                 if (! empty($city['ct'])) {
@@ -128,7 +129,7 @@ final class FbPurchaseEvent extends EdgeFunction
             }
             $userData = [];
             if ($matching) {
-                foreach (['ph', 'fn', 'ln', 'ct', 'st'] as $k) {
+                foreach (['ph', 'fn', 'ln', 'ct', 'st', 'zp'] as $k) {
                     if (! empty($n[$k])) {
                         $userData[$k] = [MetaMatching::hash($n[$k])];
                     }
@@ -139,6 +140,10 @@ final class FbPurchaseEvent extends EdgeFunction
                 // Same device identity as browser/CFC/OrderPlaced; legacy rows keep the customer ID.
                 if ($external = ($order->device_id ?: $order->customer_id)) {
                     $userData['external_id'] = [MetaMatching::hash($external)];
+                }
+                // The buyer as a customer: the same second ID as on OrderPlaced.
+                if ($cid = MetaMatching::customerId($order->customer_phone)) {
+                    $userData['external_id'] = array_values(array_unique([...($userData['external_id'] ?? []), $cid]));
                 }
             }
             $userData['country'] = [MetaMatching::hash('bd')];

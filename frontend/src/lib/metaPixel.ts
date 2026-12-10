@@ -4,6 +4,7 @@ import {BROWSER_EVENTS,productionUrl,safeCustomData} from './metaPolicy';
 import {scheduleMetaPixelLoad} from './metaPixelLoader';
 import {normalizeCustomer,readStoredMatching,hashFields,storeMatching,clearStoredMatching,type CheckoutCustomer} from './metaBrowserMatching';
 import {visitorContext,clearVisitorContext} from './metaVisitorContext';
+import {clientIpHint,knownClientIpHint} from './clientIpHint';
 export const META_STANDARD_EVENTS=['PageView','ViewContent','Search','AddToCart','InitiateCheckout'] as const;
 export interface MetaTrackingPublicConfig {pixel_id:string;browser_pixel_enabled:boolean;server_capi_enabled:boolean;debug_enabled:boolean;site_url?:string;phase2_enabled?:boolean;}
 export interface TrackEventOptions {eventSourceUrl?:string;eventId?:string;serverOnly?:boolean;customer?:CheckoutCustomer;}
@@ -138,7 +139,9 @@ export async function trackMetaEvent(name:string,data:Record<string,unknown>={},
  if(config.server_capi_enabled&&(name!=='PageView'||browserSent||options.serverOnly||!config.browser_pixel_enabled)){
   // Same event_id as the browser pixel so Meta deduplicates; consent already checked above.
   const headers=config.phase2_enabled&&session?.evidence.matching?{'x-meta-capability':session.capability}:undefined;
-  await supabase.functions.invoke('meta-capi',{headers,body:{event_name:name,event_id:id,event_time:eventTime,event_source_url:source,client_user_agent:navigator.userAgent,user_data:{...browserIds(),...(matchingChoice()?submittedMatching||{}:{})},...eventMatching(),custom_data:custom}}).catch(()=>{console.warn('Meta event delivery unavailable');});
+  // Never waits: the landing events (HTML snippet) wait for the lookup; later events use the result.
+  const ipHint=knownClientIpHint();if(!ipHint)void clientIpHint();
+  await supabase.functions.invoke('meta-capi',{headers,body:{...(ipHint?{client_ip_hint:ipHint}:{}),event_name:name,event_id:id,event_time:eventTime,event_source_url:source,client_user_agent:navigator.userAgent,user_data:{...browserIds(),...(matchingChoice()?submittedMatching||{}:{})},...eventMatching(),custom_data:custom}}).catch(()=>{console.warn('Meta event delivery unavailable');});
  }
  return true;
  }catch{console.warn('Meta event unavailable');return false;}

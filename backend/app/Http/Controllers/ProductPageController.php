@@ -42,7 +42,7 @@ class ProductPageController extends Controller
 
     private const SIZES = '(max-width: 768px) calc(100vw - 24px), 50vw';
 
-    public function show(string $slug): Response
+    public function show(string $slug): \Symfony\Component\HttpFoundation\Response
     {
         $shell = $this->shell();
         if ($shell === null) {
@@ -60,7 +60,7 @@ class ProductPageController extends Controller
             $html = $shell; // the app still loads the product itself
         }
 
-        return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']);
+        return $this->withClickCookie(response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']));
     }
 
     /** @return array{row: array, colors: array}|null */

@@ -138,7 +138,7 @@ final class MetaMatching
                 $out['fbc'] = $v;
             }
         }
-        if ($ip = OrderEffects::text($order['ip_address'] ?? null, 100)) {
+        if ($ip = self::publicIpv6($order['meta_client_ip'] ?? null) ?? OrderEffects::text($order['ip_address'] ?? null, 100)) {
             $out['client_ip_address'] = $ip;
         }
         if ($ua = OrderEffects::text($order['meta_client_user_agent'] ?? null, 2000)) {
@@ -163,6 +163,31 @@ final class MetaMatching
         }
 
         return $map;
+    }
+
+    /** A public IPv6 address, or null (only IPv6 is taken from the browser; never private or reserved ranges). */
+    public static function publicIpv6(mixed $value): ?string
+    {
+        if (! is_string($value) || strlen($value) > 45) {
+            return null;
+        }
+        $ip = filter_var(trim($value), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+
+        return $ip === false ? null : $ip;
+    }
+
+    /** Hashed customer ID from the phone (sha256 of "zb_cust_" + 8801…): the same buyer across orders. */
+    public static function customerId(?string $phone): ?string
+    {
+        $ph = $phone !== null ? self::phone($phone) : null;
+
+        return $ph ? hash('sha256', 'zb_cust_'.$ph) : null;
+    }
+
+    /** Division of a district in Meta format, or null. */
+    public static function divisionOfDistrict(string $district): ?string
+    {
+        return self::divisionOf()[$district] ?? null;
     }
 
     /** The district named in the address; only an unambiguous single match counts. */
@@ -236,15 +261,16 @@ final class MetaMatching
             $out['em'] = $em;
         }
         $out += self::splitName($c['name'] ?? null);
-        $district = self::districtFromAddress($c['address'] ?? null) ?? (($c['shippingZone'] ?? null) === 'inside_dhaka' ? 'dhaka' : null);
+        // Saved/admin-checked place (orders.geo_*) wins; else read from the address (BdAddress: district, upazila/thana, postcode).
+        $geo = isset($c['geo']) && is_array($c['geo']) && ! empty($c['geo']['district']) ? $c['geo']
+            : \App\Support\Geo\BdAddress::parse(is_string($c['address'] ?? null) ? $c['address'] : null, $c['shippingZone'] ?? null);
+        $district = isset(self::divisionOf()[$geo['district'] ?? '']) ? $geo['district'] : null;
         if ($district) {
             $out['ct'] = $district;
             $out['st'] = self::divisionOf()[$district];
         }
-        if (isset($c['address']) && is_string($c['address'])
-            && preg_match('/(?:^|\D)(\d{4})(?:\D|$)/', strtr($c['address'], self::BN_DIGITS), $m)
-            && (int) $m[1] >= 1000 && (int) $m[1] <= 9499) {
-            $out['zp'] = $m[1];
+        if (! empty($geo['postcode']) && preg_match('/^\d{4}$/', (string) $geo['postcode'])) {
+            $out['zp'] = (string) $geo['postcode'];
         }
         $out['country'] = 'bd';
 
