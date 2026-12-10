@@ -106,8 +106,6 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByRole('checkbox', { name: other.name_en }).click();
   const tierVals = () => tab.evaluate(() => [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value).join('/') + ' forms=' + document.querySelectorAll('form[data-form-instance]').length + ' w=' + innerWidth);
   console.log('  t0:', await tierVals());
-  await tab.waitForTimeout(1500);
-  console.log('  t+1.5s:', await tierVals());
   console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   console.log('  after screenshot:', await tierVals());
