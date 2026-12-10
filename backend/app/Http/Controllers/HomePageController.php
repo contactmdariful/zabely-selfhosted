@@ -79,7 +79,7 @@ class HomePageController extends Controller
             $html = preg_replace('/<html\b/i', '<html data-prerender-path="/"', $html, 1);
         }
 
-        return $this->afterCharset($this->inlineStylesheet($html), $this->bannerPreload($banners));
+        return $this->afterCharset($this->codeAtLowPriority($this->inlineStylesheet($html)), $this->bannerPreload($banners));
     }
 
     /** Same URLs, srcset and sizes as HeroBanner's first slide, so the browser reuses this download. */

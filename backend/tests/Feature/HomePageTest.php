@@ -44,7 +44,7 @@ class HomePageTest extends TestCase
     {
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#<meta charset="UTF-8" /><link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/branding/banners/big.webp\?width=1200&amp;quality=80&amp;resize=contain" imagesrcset="[^"]*width=480[^"]*width=1600[^"]*" imagesizes="\(min-width: 1280px\) 1216px, 100vw" fetchpriority="high"#', $html);
-        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/Index-c.js">', $html);
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/Index-c.js">', $html);
         $this->assertMatchesRegularExpression('#<script id="__HOMEPAGE_BOOTSTRAP__" type="application/json">\{"banners":\[\{[^<]*"title_en":"Big offer"#', $html);
         $this->assertStringNotContainsString('off.webp', $html);
         $this->assertStringContainsString('<div id="root"></div>', $html); // no snapshot made yet
