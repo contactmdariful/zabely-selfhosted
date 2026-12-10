@@ -55,8 +55,8 @@ class ProductPageTest extends TestCase
         // Photo preload first in <head>, phone-sized render URL
         $this->assertMatchesRegularExpression('#<meta charset="UTF-8" /><link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/product-images/rack.webp\?width=600&amp;quality=75&amp;resize=contain"#', $html);
         // Only the product page's own code (not the entry's)
-        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/ProductDetail-c.js">', $html);
-        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/offers-d.js">', $html);
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/ProductDetail-c.js">', $html);
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/offers-d.js">', $html);
         $this->assertStringNotContainsString('href="/assets/query-b.js"', $html);
         preg_match('#<script id="__PRODUCT_BOOTSTRAP__" type="application/json">(.*?)</script>#s', $html, $m);
         $payload = json_decode($m[1], true);

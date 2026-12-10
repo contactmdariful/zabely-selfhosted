@@ -102,6 +102,18 @@ trait ServesAppShell
         }, $html, 1) ?? $html;
     }
 
+    /**
+     * The app's code at low network priority: on a slow phone the photo (the largest paint) and the
+     * prerendered first screen come before the code that replaces them (PageSpeed counts high-priority
+     * downloads that start before the first paint).
+     */
+    protected function codeAtLowPriority(string $html): string
+    {
+        $html = preg_replace('#<script type="module" crossorigin src="#', '<script type="module" crossorigin fetchpriority="low" src="', $html) ?? $html;
+
+        return preg_replace('#<link rel="modulepreload" crossorigin href="#', '<link rel="modulepreload" crossorigin fetchpriority="low" href="', $html) ?? $html;
+    }
+
     /** Puts a tag right after <meta charset> so its download starts before CSS and app code. */
     protected function afterCharset(string $html, string $tag): string
     {
