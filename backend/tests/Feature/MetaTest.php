@@ -283,6 +283,22 @@ class MetaTest extends TestCase
         $this->assertCount(0, $this->sentEvents());
     }
 
+    public function test_meta_capi_refuses_purchases_and_unknown_events(): void
+    {
+        config(['services.meta_capi_queue' => true]);
+        $this->configure();
+        foreach (['Purchase', 'Lead', 'CompleteRegistration'] as $name) {
+            $this->postJson('/functions/v1/meta-capi', ['event_name' => $name, 'event_id' => 'x_'.$name, 'custom_data' => ['value' => 99999, 'currency' => 'BDT']])
+                ->assertStatus(202)->assertExactJson(['success' => false, 'skipped' => true, 'reason' => 'Event not accepted']);
+        }
+        $this->postJson('/functions/v1/meta-capi', ['event_name' => 'PageView', 'event_id' => 'big', 'custom_data' => ['x' => str_repeat('a', 40000)]])
+            ->assertStatus(202)->assertJson(['reason' => 'Event too large']);
+        $this->assertSame(0, DB::table('meta_event_queue')->count());
+        foreach (\App\Functions\MetaCapiFunction::BROWSER_EVENTS as $name) {
+            $this->postJson('/functions/v1/meta-capi', ['event_name' => $name, 'event_id' => 'ok_'.$name])->assertStatus(202)->assertJson(['queued' => true]);
+        }
+    }
+
     public function test_place_order_sends_the_one_server_orderplaced(): void
     {
         $this->configure();

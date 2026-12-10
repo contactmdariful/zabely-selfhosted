@@ -26,6 +26,7 @@ use App\Functions\SyncCourierStatus;
 use App\Functions\TrackOrder;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -59,6 +60,21 @@ class FunctionsController extends Controller
         'backfill-storage-cache' => BackfillStorageCache::class,
     ];
 
+    /**
+     * Public endpoints: requests per minute from one IP. Generous on purpose: Bangladeshi mobile operators put many
+     * phones behind one shared IPv4, so this only stops floods (bots, fake orders, SMS cost, junk Meta events).
+     *
+     * @var array<string, int>
+     */
+    public const PER_MINUTE = [
+        'place-order' => 20,
+        'abandoned-checkout' => 60,
+        'check-duplicate-order' => 60,
+        'track-order' => 30,
+        'customer-auth' => 20,
+        'meta-capi' => 300,
+    ];
+
     public function handle(Request $request, string $name, string $subpath = ''): Response
     {
         $class = self::FUNCTIONS[$name] ?? null;
@@ -68,6 +84,14 @@ class FunctionsController extends Controller
         $fn = app($class);
         if ($request->isMethod('OPTIONS')) {
             return response('ok', 200, $fn->cors());
+        }
+        if (($max = self::PER_MINUTE[$name] ?? null) !== null) {
+            $key = "fn:$name:".$request->ip();
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                return response()->json(['error' => 'Too many requests, please try again in a minute', 'reason' => 'rate_limited'], 429,
+                    $fn->cors() + ['Retry-After' => (string) max(1, RateLimiter::availableIn($key))]);
+            }
+            RateLimiter::hit($key, 60);
         }
 
         return $fn->handle($request, $subpath);
