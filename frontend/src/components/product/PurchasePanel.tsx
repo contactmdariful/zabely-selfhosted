@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { Clock, Truck } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useShippingRates } from '@/hooks/useSettings';
 import { usePurchaseInfo, type PurchaseInfo } from '@/lib/storeSettings';
@@ -37,6 +37,8 @@ interface OfferBlockProps {
   discountPercent: number;
   savings: number;
   offerEndsAt?: string | null;
+  /** Free delivery is on for this product (and switched on in Settings): say it right under the price. */
+  freeShipping?: boolean;
   /** Tapping the price orders (customers tap it expecting to buy). */
   onOrder?: () => void;
 }
@@ -45,7 +47,7 @@ interface OfferBlockProps {
  * Price row, one line: ৳2,999 (big), the old price struck out, then a green "Save ৳1,501" pill.
  * Every number comes from the product's price and regular (compare) price. The whole row is a button.
  */
-export function OfferBlock({ price, comparePrice, savings, offerEndsAt, onOrder }: OfferBlockProps) {
+export function OfferBlock({ price, comparePrice, savings, offerEndsAt, freeShipping, onOrder }: OfferBlockProps) {
   const left = useCountdown(offerEndsAt);
   const discounted = !!comparePrice && comparePrice > price;
   const body = (
@@ -66,6 +68,11 @@ export function OfferBlock({ price, comparePrice, savings, offerEndsAt, onOrder 
           {body}
         </button>
       ) : <div>{body}</div>}
+      {freeShipping && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1.5 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-testid="free-delivery-note">
+          <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />সারা বাংলাদেশে ফ্রি ডেলিভারি
+        </p>
+      )}
       {left && (
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
           <Clock className="h-4 w-4" />অফার শেষ হবে {left} পর
