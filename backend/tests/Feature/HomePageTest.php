@@ -24,8 +24,10 @@ class HomePageTest extends TestCase
         Cache::flush();
         $this->dir = sys_get_temp_dir().'/zb-home-'.Str::random(6);
         mkdir($this->dir.'/.vite', 0777, true);
+        mkdir($this->dir.'/assets');
+        file_put_contents($this->dir.'/assets/index-s.css', 'body{color:red}');
         file_put_contents($this->dir.'/index.html', '<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><title>Zabely</title>'
-            .'<link rel="canonical" href="https://zabely.com/" /><script type="module" src="/assets/index-a.js"></script></head><body><div id="root"></div></body></html>');
+            .'<link rel="canonical" href="https://zabely.com/" /><script type="module" src="/assets/index-a.js"></script><link rel="stylesheet" crossorigin href="/assets/index-s.css"></head><body><div id="root"></div></body></html>');
         file_put_contents($this->dir.'/.vite/manifest.json', json_encode([
             'index.html' => ['file' => 'assets/index-a.js', 'isEntry' => true],
             '_Index-c.js' => ['file' => 'assets/Index-c.js', 'name' => 'Index', 'isDynamicEntry' => true, 'imports' => ['index.html']],
@@ -46,6 +48,9 @@ class HomePageTest extends TestCase
         $this->assertMatchesRegularExpression('#<script id="__HOMEPAGE_BOOTSTRAP__" type="application/json">\{"banners":\[\{[^<]*"title_en":"Big offer"#', $html);
         $this->assertStringNotContainsString('off.webp', $html);
         $this->assertStringContainsString('<div id="root"></div>', $html); // no snapshot made yet
+        // The stylesheet is in the page itself (no render-blocking request)
+        $this->assertStringContainsString('<style data-inline-css="/assets/index-s.css">body{color:red}</style>', $html);
+        $this->assertStringNotContainsString('<link rel="stylesheet" crossorigin href="/assets/index-s.css">', $html);
     }
 
     public function test_phone_banner_images_get_their_own_preload(): void

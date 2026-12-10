@@ -88,6 +88,20 @@ trait ServesAppShell
         return $snap['basis'] == $now ? $snap['html'] : null;
     }
 
+    /**
+     * The app's stylesheet written into the page instead of linked: the browser can paint the first screen
+     * (snapshot) without waiting for one more request (PageSpeed "render-blocking resource"). ~26 KB gzip.
+     */
+    protected function inlineStylesheet(string $html): string
+    {
+        return preg_replace_callback('#<link rel="stylesheet" crossorigin href="/(assets/[A-Za-z0-9_.-]+\.css)">#', function ($m) {
+            $path = public_path($m[1]);
+            $css = is_file($path) ? Cache::remember('inline-css:'.$m[1], 86400, fn () => (string) file_get_contents($path)) : '';
+
+            return ($css === '' || str_contains($css, '</style')) ? $m[0] : '<style data-inline-css="/'.$m[1].'">'.$css.'</style>';
+        }, $html, 1) ?? $html;
+    }
+
     /** Puts a tag right after <meta charset> so its download starts before CSS and app code. */
     protected function afterCharset(string $html, string $tag): string
     {

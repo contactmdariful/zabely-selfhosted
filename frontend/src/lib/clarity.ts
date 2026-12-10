@@ -30,10 +30,18 @@ export function isStaffDevice(): boolean {
 function load(id: string) {
   const c = ((...args: unknown[]) => { (c.q = c.q || []).push(args); }) as ClarityFn;
   window.clarity = window.clarity || c;
-  const s = document.createElement('script');
-  s.async = true;
-  s.src = `https://www.clarity.ms/tag/${encodeURIComponent(id)}`;
-  document.head.appendChild(s);
+  // The recorder (~30 KB, heavy to run) starts on the first touch, scroll or key, or after 15 s, so it never
+  // slows the first screen; calls made before then wait in the queue above.
+  const go = () => {
+    if (document.querySelector('script[data-clarity-tag]')) return;
+    const s = document.createElement('script');
+    s.async = true;
+    s.dataset.clarityTag = 'true';
+    s.src = `https://www.clarity.ms/tag/${encodeURIComponent(id)}`;
+    document.head.appendChild(s);
+  };
+  for (const ev of ['pointerdown', 'touchstart', 'scroll', 'keydown']) window.addEventListener(ev, go, { once: true, passive: true });
+  window.setTimeout(go, 15_000);
   loaded = true;
 }
 

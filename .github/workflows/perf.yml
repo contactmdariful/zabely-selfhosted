@@ -67,7 +67,8 @@ jobs:
       - name: PageSpeed-style mobile test (Lighthouse, slow 4G simulated)
         run: |
           npm i -g lighthouse@12 >/dev/null 2>&1
-          for url in "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack" "https://zabely.com/"; do
+          echo "home snapshot: $(curl -s https://zabely.com/ | grep -o 'data-prerender-path="[^"]*"\|__HOMEPAGE_BOOTSTRAP__\|data-hero-preload' | sort -u | tr '\n' ' ')"
+          for url in "https://zabely.com/" "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack"; do
             for i in 1 2 3; do
               lighthouse "$url" --quiet --only-categories=performance --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=/tmp/lh.json >/dev/null 2>&1 || { echo "lighthouse failed"; continue; }
               node -e '
@@ -76,6 +77,12 @@ jobs:
                 const br=a["lcp-breakdown-insight"]?.details?.items?.[0]?.items||a["largest-contentful-paint-element"]?.details?.items?.[1]?.items||[];
                 console.log(process.argv[1], "score="+Math.round(r.categories.performance.score*100), "FCP="+Math.round(n("first-contentful-paint")), "LCP="+Math.round(n("largest-contentful-paint")), "TBT="+Math.round(n("total-blocking-time")), "CLS="+n("cumulative-layout-shift")?.toFixed(3), "SI="+Math.round(n("speed-index")), "JS="+Math.round((a["resource-summary"]?.details?.items||[]).find(x=>x.resourceType==="script")?.transferSize/1024)+"KB");
                 console.log("   LCP element:", lcpEl.slice(0,160));
+                const it=k=>a[k]?.details?.items||[];
+                console.log("   blocking:", JSON.stringify(it("render-blocking-resources").map(x=>[String(x.url).slice(-60),Math.round(x.wastedMs||0)])));
+                console.log("   bootup:", JSON.stringify(it("bootup-time").slice(0,8).map(x=>[String(x.url).slice(-50),Math.round(x.scripting),Math.round(x.scriptParseCompile)])));
+                console.log("   mainthread:", JSON.stringify(it("mainthread-work-breakdown").map(x=>[x.group,Math.round(x.duration)])));
+                console.log("   third-party:", JSON.stringify(it("third-party-summary").map(x=>[x.entity?.text||x.entity,Math.round(x.mainThreadTime||0),Math.round((x.transferSize||0)/1024)])));
+                console.log("   long-tasks:", JSON.stringify(it("long-tasks").slice(0,8).map(x=>[String(x.url).slice(-45),Math.round(x.startTime),Math.round(x.duration)])));
                 console.log("   LCP phases:", JSON.stringify(br).slice(0,300));
                 if(process.argv[1].endsWith("#1")){const nr=(a["network-requests"]?.details?.items||[]).filter(x=>x.resourceType==="Script"||x.resourceType==="Font"||x.resourceType==="Stylesheet"||x.resourceType==="Image"||x.resourceType==="Fetch");
                   for(const x of nr) console.log("   req", x.resourceType, Math.round((x.transferSize||0)/1024)+"KB", "start="+Math.round(x.networkRequestTime||x.startTime||0), "end="+Math.round(x.networkEndTime||x.endTime||0), String(x.url).replace("https://zabely.com","").slice(0,110));}
