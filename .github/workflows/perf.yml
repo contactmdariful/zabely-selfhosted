@@ -93,6 +93,36 @@ jobs:
             done
           done
 
+  psi:
+    # Google's own PageSpeed Insights (the same lab test as pagespeed.web.dev), run from Google's servers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: PageSpeed Insights, mobile and desktop
+        run: |
+          for url in "https://zabely.com/" "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack"; do
+            for st in mobile desktop; do
+              for i in 1 2; do
+                curl -s --max-time 120 "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$url")&strategy=$st&category=performance" > /tmp/psi.json
+                python3 - "$url" "$st" <<'PY'
+          import json, sys
+          j = json.load(open('/tmp/psi.json'))
+          if 'lighthouseResult' not in j: print(sys.argv[2], sys.argv[1], 'error', str(j.get('error', {}).get('message', ''))[:150]); sys.exit()
+          lh = j['lighthouseResult']; a = lh['audits']
+          v = lambda k: a[k].get('displayValue', '')
+          print(f"{sys.argv[2]:7} {sys.argv[1]:70} score={round(lh['categories']['performance']['score']*100)} FCP={v('first-contentful-paint')} LCP={v('largest-contentful-paint')} TBT={v('total-blocking-time')} CLS={v('cumulative-layout-shift')} SI={v('speed-index')}")
+          for k in ('largest-contentful-paint-element', 'render-blocking-resources', 'unused-javascript', 'bootup-time'):
+              it = (a.get(k, {}).get('details') or {}).get('items') or []
+              if k == 'largest-contentful-paint-element':
+                  for x in it[1:2] if len(it) > 1 else []:
+                      print('   lcp phases:', json.dumps([(p.get('phase'), round(p.get('timing', 0))) for p in x.get('items', [])]))
+              else:
+                  print('  ', k, json.dumps([(str(x.get('url', ''))[-50:], round(x.get('wastedMs') or x.get('wastedBytes', 0) / 1024 if 'wastedBytes' in x else x.get('total', 0))) for x in it[:5]]))
+          PY
+              done
+            done
+          done
+
   lcp-probe:
     runs-on: ubuntu-latest
     timeout-minutes: 15
