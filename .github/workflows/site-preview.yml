@@ -66,7 +66,7 @@ jobs:
       - name: Cut outside services and add a temporary admin
         working-directory: backend
         run: |
-          echo "ADMIN_PASSWORD=$(openssl rand -hex 16)" >> $GITHUB_ENV
+          P=$(openssl rand -hex 16); echo "::add-mask::$P"; echo "ADMIN_PASSWORD=$P" >> $GITHUB_ENV
           echo "ADMIN_EMAIL=preview-$(openssl rand -hex 4)@zabely.test" >> $GITHUB_ENV
       - working-directory: backend
         run: php artisan zabely:preview-sandbox "$ADMIN_EMAIL" "$ADMIN_PASSWORD"
