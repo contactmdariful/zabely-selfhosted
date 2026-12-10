@@ -22,9 +22,14 @@ function early(){
  const release=async()=>{finish?.(new Response('h=zabely.com\nloc=BD\n'));await Promise.resolve();await Promise.resolve();await Promise.resolve();};
  return {e,release};
 }
-beforeEach(()=>{relays.length=0;Reflect.deleteProperty(window,'__zbView');Reflect.deleteProperty(window,'__zbGeo');vi.resetModules();localStorage.clear();sessionStorage.clear();state.invoke.mockClear();Reflect.deleteProperty(window,'__zbMetaEarly');Reflect.deleteProperty(window,'fbq');Reflect.deleteProperty(window,'_fbq');});
+beforeEach(()=>{relays.length=0;(window as unknown as {__zbPixel?:string}).__zbPixel='1683882529414931';Reflect.deleteProperty(window,'__zbView');Reflect.deleteProperty(window,'__zbGeo');vi.resetModules();localStorage.clear();sessionStorage.clear();state.invoke.mockClear();Reflect.deleteProperty(window,'__zbMetaEarly');Reflect.deleteProperty(window,'fbq');Reflect.deleteProperty(window,'_fbq');});
 async function setup(){const p=await import('./metaPixel');p.setMetaConfig({pixel_id:'1683882529414931',browser_pixel_enabled:true,server_capi_enabled:true,debug_enabled:false});return p;}
 describe('one browser/server PageView pair per navigation',()=>{
+ it('stays silent when the server wrote no Pixel into the page (browser Pixel off or a static page)',()=>{
+  Reflect.deleteProperty(window,'__zbPixel');
+  const {e}=early();
+  expect(e).toBeUndefined();expect(window.fbq).toBeUndefined();expect(relays).toHaveLength(0);
+ });
  it('claims a pending early loader before the router sends, preventing a late duplicate',async()=>{
   const {e,release}=early();const p=await setup();p.trackNavigation('success-1');p.trackNavigation('success-1');expect(e.claimed).toBe(true);
   await vi.waitFor(()=>expect(state.invoke).toHaveBeenCalledTimes(1));await release();

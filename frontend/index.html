@@ -152,7 +152,10 @@ function mem(){var m={};return{getItem:function(k){return Object.prototype.hasOw
    the app then skips these two. The visitor's country comes with the page (window.__zbGeo, set by the server) so
    there is no region request first; pages without it ask /cdn-cgi/trace as before. */
 (function(){try{
- var P="1683882529414931",h=location.hostname;
+ /* The Pixel comes from Admin → Settings → Meta, written into the page by the server (home and product pages). Other
+    pages have none here: the app sends their PageView with the configured Pixel itself. */
+ var P=window.__zbPixel,h=location.hostname;
+ if(typeof P!=="string"||!/^\d{5,30}$/.test(P))return;
  if(location.protocol!=="https:"||(h!=="zabely.com"&&h!=="www.zabely.com")||/^\/admin(\/|$)/.test(location.pathname))return;
  var q=new URLSearchParams(location.search).get("fbclid");
  if(navigator.globalPrivacyControl===true||navigator.doNotTrack==="1"||navigator.doNotTrack==="yes")return;
