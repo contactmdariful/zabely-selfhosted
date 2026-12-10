@@ -90,9 +90,14 @@ export const fontOptions = [
   { name: 'Lora', value: 'Lora', url: 'https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap', category: 'Serif' },
 ];
 
+const SELF_HOSTED_FONTS = new Set(['Inter', 'Outfit', 'Hind Siliguri']);
+
 const loadFont = (fontValue: string) => {
   const font = fontOptions.find(f => f.value === fontValue);
   if (!font) return;
+
+  // Self-hosted in src/index.css (Latin Inter/Outfit, Bangla Hind Siliguri): no Google Fonts download.
+  if (SELF_HOSTED_FONTS.has(fontValue)) return;
 
   // Already loaded by a previous applyTheme call.
   if (document.querySelector(`link[data-font="${fontValue}"]`)) return;
