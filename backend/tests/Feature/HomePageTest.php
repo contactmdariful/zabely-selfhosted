@@ -27,7 +27,7 @@ class HomePageTest extends TestCase
         mkdir($this->dir.'/assets');
         file_put_contents($this->dir.'/assets/index-s.css', 'body{color:red}');
         file_put_contents($this->dir.'/index.html', '<!doctype html><html lang="bn"><head><meta charset="UTF-8" /><title>Zabely</title>'
-            .'<link rel="canonical" href="https://zabely.com/" /><script type="module" src="/assets/index-a.js"></script><link rel="stylesheet" crossorigin href="/assets/index-s.css"></head><body><div id="root"></div></body></html>');
+            .'<link rel="canonical" href="https://zabely.com/" /><script type="module" crossorigin src="/assets/index-a.js"></script><link rel="stylesheet" crossorigin href="/assets/index-s.css"></head><body><div id="root"></div></body></html>');
         file_put_contents($this->dir.'/.vite/manifest.json', json_encode([
             'index.html' => ['file' => 'assets/index-a.js', 'isEntry' => true],
             '_Index-c.js' => ['file' => 'assets/Index-c.js', 'name' => 'Index', 'isDynamicEntry' => true, 'imports' => ['index.html']],
@@ -74,6 +74,10 @@ class HomePageTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('<div id="root"><header>H</header>', $html);
         $this->assertStringContainsString('data-prerender-path="/"', $html);
+        // With the snapshot, the app's code starts after the banner photo (loader at the end of <body>)
+        $this->assertStringNotContainsString('<script type="module"', $html);
+        $this->assertStringContainsString('<script data-app-loader>', $html);
+        $this->assertStringContainsString('"entry":"/assets/index-a.js"', $html);
 
         DB::table('banners')->where('title_en', 'Big offer')->update(['link_url' => '/shop']);
         DB::table('storefront_revision')->where('id', 1)->update(['rev' => 2]);
