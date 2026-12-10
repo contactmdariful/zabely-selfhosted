@@ -67,7 +67,9 @@ jobs:
       - name: PageSpeed-style mobile test (Lighthouse, slow 4G simulated)
         run: |
           npm i -g lighthouse@12 >/dev/null 2>&1
-          curl -s https://zabely.com/ > /tmp/home.html; echo "home html bytes: $(wc -c < /tmp/home.html)"; grep -o '<link rel="preload"[^>]*>\|<img [^>]*>\|<source [^>]*>' /tmp/home.html | cut -c1-400 | head -12
+          curl -s https://zabely.com/ > /tmp/home.html; echo "home html bytes: $(wc -c < /tmp/home.html)"; grep -o '<link rel="preload"[^>]*>\|<img [^>]*>\|<source [^>]*>' /tmp/home.html | head -6
+          echo "encoding: $(curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' https://zabely.com/ | grep -i 'content-encoding' | tr -d '\r')"
+          echo "gzip size home: $(curl -s -H 'Accept-Encoding: gzip' https://zabely.com/ | wc -c)"
                     echo "home snapshot: $(curl -s https://zabely.com/ | grep -o 'data-prerender-path="[^"]*"\|__HOMEPAGE_BOOTSTRAP__\|data-hero-preload' | sort -u | tr '\n' ' ')"
           for url in "https://zabely.com/" "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack"; do
             for i in 1 2 3; do
