@@ -62,3 +62,12 @@ if (count($merged) < (getenv("GEO_MIN")!==false?0:20000) || count($v6) < (getenv
     fwrite(STDERR, "geo: too few ranges, refusing\n");
     exit(1);
 }
+// The storefront's own market must be there: without Bangladesh every visitor counts as "unknown country" and the
+// Pixel stays off for them (consent rule), with no error anywhere. Fail the deploy instead.
+$bd4 = count(array_filter($merged, fn ($r) => $r[2] === 'BD'));
+$bd6 = count(array_filter($v6, fn ($r) => $r[2] === 'BD'));
+fwrite(STDOUT, sprintf("geo: Bangladesh %d IPv4, %d IPv6 ranges\n", $bd4, $bd6));
+if (getenv('GEO_MIN') === false && ($bd4 < 200 || $bd6 < 50)) {
+    fwrite(STDERR, "geo: Bangladesh ranges missing (APNIC list incomplete?), refusing\n");
+    exit(1);
+}

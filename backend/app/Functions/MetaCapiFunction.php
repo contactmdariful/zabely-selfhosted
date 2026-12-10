@@ -27,6 +27,17 @@ final class MetaCapiFunction extends EdgeFunction
         if ($cid = \App\Support\Meta\ReturningCustomer::fromRequest($request)) {
             $body['server_customer_id'] = $cid;
         }
+        // The page's own Meta cookies come with this same-site request: they fill a missing fbc/fbp (the early page
+        // script only knows the click from the URL or its own storage; the server-set or Pixel-set _fbc is here too).
+        $ud = $body['user_data'] ?? [];
+        if (is_array($ud) && ($ud === [] || ! array_is_list($ud))) {
+            foreach (['fbc' => '_fbc', 'fbp' => '_fbp'] as $key => $cookie) {
+                if (empty($ud[$key]) && ($v = \App\Support\Orders\OrderEffects::browserId($request->cookies->get($cookie)))) {
+                    $ud[$key] = $v;
+                }
+            }
+            $body['user_data'] = $ud;
+        }
         // On the shared host browser events are queued (no PHP worker waits on Facebook); see MetaCapi::queue
         [$status, $out] = config('services.meta_capi_queue')
             ? MetaCapi::queue($body, $this->clientIp($request), $request->userAgent())
