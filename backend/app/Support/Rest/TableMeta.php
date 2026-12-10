@@ -152,7 +152,7 @@ final class TableMeta
                 $file = self::file();
                 $saved = is_file($file) ? (@include $file) : [];
                 $saved = is_array($saved) ? $saved : [];
-                $data = ['columns' => self::$columns + ($saved['columns'] ?? []), 'pk' => self::$pk + ($saved['pk'] ?? []),
+                $data = ['columns' => array_filter(self::$columns + ($saved['columns'] ?? [])), 'pk' => self::$pk + ($saved['pk'] ?? []),
                     'fks' => self::$fks + ($saved['fks'] ?? [])];
                 $tmp = $file.'.'.getmypid().'.tmp';
                 if (file_put_contents($tmp, '<?php return '.var_export($data, true).';'.PHP_EOL, LOCK_EX) !== false) {
