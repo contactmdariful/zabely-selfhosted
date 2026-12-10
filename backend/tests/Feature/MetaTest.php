@@ -72,7 +72,7 @@ class MetaTest extends TestCase
         $this->assertStringNotContainsString('8801712345678', $cookie->getValue());
         $ev = ['event_name' => 'ViewContent', 'event_id' => 'vc_rc', 'event_source_url' => 'https://zabely.com/product/rack',
             'user_data' => ['external_id' => 'device-abc123'], 'server_customer_id' => (string) Str::uuid()]; // a page cannot claim a customer
-        $this->withUnencryptedCookie('zb_cid', $cookie->getValue())->postJson('/functions/v1/meta-capi', $ev)->assertOk();
+        $this->withCredentials()->withUnencryptedCookie('zb_cid', $cookie->getValue())->postJson('/functions/v1/meta-capi', $ev)->assertOk();
         $u = $this->sentEvents()[0]['user_data'];
         $this->assertSame([hash('sha256', '8801712345678')], $u['ph']);
         $this->assertSame([hash('sha256', 'cumilla')], $u['ct']);
@@ -80,7 +80,7 @@ class MetaTest extends TestCase
         $this->assertSame([hash('sha256', 'device-abc123'), hash('sha256', 'zb_cust_8801712345678')], $u['external_id']);
 
         // A forged or missing cookie adds nothing
-        $this->withUnencryptedCookie('zb_cid', $cust.'.'.str_repeat('0', 32))->postJson('/functions/v1/meta-capi', ['event_id' => 'vc_2'] + $ev)->assertOk();
+        $this->withCredentials()->withUnencryptedCookie('zb_cid', $cust.'.'.str_repeat('0', 32))->postJson('/functions/v1/meta-capi', ['event_id' => 'vc_2'] + $ev)->assertOk();
         $this->assertArrayNotHasKey('ph', $this->sentEvents()[1]['user_data']);
     }
 
