@@ -23,6 +23,7 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <env name="CACHE_LIMITER" value="array"/>
         <!-- Tests run on MySQL (the production engine); see .github/workflows/ci.yml -->
         <env name="DB_CONNECTION" value="mysql"/>
         <env name="DB_DATABASE" value="zabely_test"/>
