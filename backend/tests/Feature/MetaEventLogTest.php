@@ -35,13 +35,13 @@ class MetaEventLogTest extends TestCase
         MetaEventLog::write([
             ['event_name' => 'PageView', 'event_id' => 'a', 'event_source_url' => 'https://zabely.com/product/rack?utm_source=fb'],
             ['event_name' => 'ViewContent', 'event_id' => 'b', 'event_source_url' => 'https://zabely.com/product/rack'],
-        ], 'browser-relay', 'sent');
-        MetaEventLog::write([['event_name' => 'ViewContent', 'event_id' => 'c']], 'browser-relay', 'refused-400');
-        $this->assertSame('/product/rack', DB::table('meta_event_log')->where('event_id', 'a')->value('url'));
+        ], 'browser', true, 200);
+        MetaEventLog::write([['event_name' => 'ViewContent', 'event_id' => 'c']], 'browser', false, 400);
+        $this->assertSame('/product/rack', DB::table('meta_event_log')->where('event_id', 'a')->value('event_url'));
 
         $r = $this->postJson('/rest/v1/rpc/admin_meta_event_stats', ['_day' => '2026-12-10'], $this->admin())->assertOk()->json();
         $vc = collect($r['events'])->firstWhere('event', 'ViewContent');
-        $this->assertSame(['hour' => 11, 'event' => 'ViewContent', 'source' => 'browser-relay', 'sent' => 1, 'not_sent' => 1], $vc);
+        $this->assertSame(['hour' => 11, 'event' => 'ViewContent', 'source' => 'browser', 'sent' => 1, 'not_sent' => 1], $vc);
         $this->assertSame('2026-12-10', $r['day']);
 
         $this->flushHeaders();

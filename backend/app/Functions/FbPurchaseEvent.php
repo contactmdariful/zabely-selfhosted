@@ -169,7 +169,7 @@ final class FbPurchaseEvent extends EdgeFunction
             $meta = json_decode($res->body(), true);
             $meta = is_array($meta) ? $meta : [];
             $status = $res->successful() ? 'sent' : 'failed';
-            \App\Support\Meta\MetaEventLog::write([$event], 'server', $res->successful() ? 'sent' : 'failed-'.$res->status());
+            \App\Support\Meta\MetaEventLog::write([$event], 'server', $res->successful(), $res->status(), $orderId);
             $this->record($orderId, $existing, $status, $event, $meta, $res->successful() ? null : json_encode($meta === [] ? new \stdClass : $meta), $eventId);
 
             $out = ['success' => $res->successful(), 'status' => $status, 'event_id' => $eventId, 'test_mode' => false];

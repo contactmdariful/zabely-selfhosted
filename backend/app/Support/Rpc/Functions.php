@@ -656,7 +656,8 @@ final class Functions
         $range = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')];
         $hour = 'hour(date_add(created_at, interval 6 hour))';
         $events = DB::table('meta_event_log')->whereBetween('created_at', $range)
-            ->selectRaw("$hour h, event_name, source, sum(status = 'sent') sent, sum(status <> 'sent') not_sent")
+            ->where('test_mode', 0)->whereIn('source', ['browser', 'server'])
+            ->selectRaw("$hour h, event_name, source, sum(success = 1) sent, sum(coalesce(success, 0) = 0) not_sent")
             ->groupBy('h', 'event_name', 'source')->get()
             ->map(fn ($r) => ['hour' => (int) $r->h, 'event' => $r->event_name, 'source' => $r->source, 'sent' => (int) $r->sent, 'not_sent' => (int) $r->not_sent])->all();
         $orders = DB::table('orders')->whereBetween('created_at', $range)->where('is_deleted', 0)
@@ -666,7 +667,7 @@ final class Functions
 
         return ['day' => $day, 'events' => $events, 'orders' => $orders,
             'waiting' => DB::table('meta_event_queue')->count(),
-            'last_sent_at' => DB::table('meta_event_log')->where('status', 'sent')->max('created_at')];
+            'last_sent_at' => DB::table('meta_event_log')->where('success', 1)->max('created_at')];
     }
 
     private function requireAccounting(): void

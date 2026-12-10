@@ -27,7 +27,7 @@ final class MetaCapi
             $event = self::event($body, $ip, $userAgent, $orderPlacedFor, $cfg);
             [$ok, $status, $meta] = self::post($cfg, [$event], $testEventCode);
             if ($testEventCode === null) {
-                MetaEventLog::write([$event], $orderPlacedFor !== null ? 'server' : 'browser-relay', $ok ? 'sent' : 'failed-'.$status);
+                MetaEventLog::write([$event], $orderPlacedFor !== null ? 'server' : 'browser', $ok, $status, $orderPlacedFor);
             }
 
             return [$ok ? 200 : 502, ['success' => $ok, 'status' => $status,
@@ -91,7 +91,7 @@ final class MetaCapi
         }
         [$ok, $status] = $events === [] ? [true, 200] : self::post($cfg, $events, null);
         if ($events !== []) {
-            MetaEventLog::write($events, 'browser-relay', $ok ? 'sent' : (($status >= 400 && $status < 500 && $status !== 429) ? 'refused-' : 'retry-').$status);
+            MetaEventLog::write($events, 'browser', $ok, $status);
         }
         if ($ok || ($status >= 400 && $status < 500 && $status !== 429)) {
             // Sent — or Facebook refused the batch as invalid, which a retry would not change

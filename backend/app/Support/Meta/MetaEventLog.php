@@ -3,12 +3,16 @@
 namespace App\Support\Meta;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
-/** Best-effort record of what went to Meta and what Meta answered (Admin → Meta events). Never throws. */
+/**
+ * Best-effort record of what went to Meta and what Meta answered, in meta_event_log (Admin → Meta events).
+ * source: browser (the page asked us to send its server copy) or server (OrderPlaced / Purchase). Never throws.
+ */
 final class MetaEventLog
 {
     /** @param list<array> $events Conversions API events as sent */
-    public static function write(array $events, string $source, string $status): void
+    public static function write(array $events, string $source, bool $success, ?int $httpStatus, ?string $orderId = null): void
     {
         try {
             $now = now('UTC')->format('Y-m-d H:i:s.u');
@@ -16,12 +20,15 @@ final class MetaEventLog
             foreach ($events as $e) {
                 $url = is_string($e['event_source_url'] ?? null) ? (string) parse_url($e['event_source_url'], PHP_URL_PATH) : null;
                 $rows[] = [
-                    'event_name' => substr((string) ($e['event_name'] ?? '?'), 0, 64),
-                    'event_id' => isset($e['event_id']) ? substr((string) $e['event_id'], 0, 128) : null,
-                    'source' => $source,
-                    'url' => $url !== null ? substr($url, 0, 512) : null,
-                    'status' => substr($status, 0, 20),
+                    'id' => (string) Str::uuid(),
                     'created_at' => $now,
+                    'event_name' => substr((string) ($e['event_name'] ?? '?'), 0, 64),
+                    'event_id' => isset($e['event_id']) ? substr((string) $e['event_id'], 0, 255) : null,
+                    'order_id' => $orderId,
+                    'source' => $source,
+                    'http_status' => $httpStatus,
+                    'success' => $success,
+                    'event_url' => $url !== null && $url !== '' ? substr($url, 0, 512) : null,
                 ];
             }
             foreach (array_chunk($rows, 200) as $chunk) {

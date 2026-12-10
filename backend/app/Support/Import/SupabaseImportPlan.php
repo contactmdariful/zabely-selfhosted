@@ -51,6 +51,7 @@ final class SupabaseImportPlan
             'order_items' => ['extra_cost', 'regular_price'],
             'product_reviews' => ['is_verified', 'district', 'image_url'],
             'banners' => ['mobile_image_url'],
+            'meta_event_log' => ['event_url'],
         ];
     }
 
