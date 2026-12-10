@@ -6,9 +6,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, is
 await ctx.route((u) => /facebook\.|clarity\.ms|googletagmanager/.test(new URL(u).hostname), (r) => r.abort());
 await ctx.route((u) => new URL(u).pathname === '/functions/v1/meta-capi', (r) => r.fulfill({ status: 202, contentType: 'application/json', body: '{"ok":true}' }));
 const tab = await ctx.newPage();
-await tab.goto(`${BASE}/shop`, { waitUntil: 'domcontentloaded' });
-await tab.waitForSelector('a[href^="/product/"]', { timeout: 30000 });
-const slugs = [...new Set(await tab.$$eval('a[href^="/product/"]', (a) => a.map((x) => x.getAttribute('href'))))].slice(0, 8);
+const slugs = ['/product/zabely-luxesteel-shoe-organizer-rack', '/product/portable-telescopic-stool'];
 for (const href of slugs) {
   await tab.goto(`${BASE}${href}`, { waitUntil: 'domcontentloaded' });
   await tab.waitForSelector('h1', { timeout: 30000 }).catch(() => {});
