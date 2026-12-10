@@ -1,6 +1,6 @@
 # Zabely on cPanel: the React build is served as static files; the Supabase-compatible API
 # paths go to Laravel (index.php); every other path is a React page (index.html).
-DirectoryIndex index.html
+DirectoryIndex index.php index.html
 
 # PHP 8.3 for this domain (same rule cPanel's MultiPHP Manager writes); Laravel 13 needs 8.3+
 <IfModule mime_module>
@@ -31,7 +31,8 @@ Options -MultiViews -Indexes +SymLinksIfOwnerMatch
     RewriteCond %{REQUEST_FILENAME} -f
     RewriteRule ^storage/v1/object/public/ - [L]
 
-    # Product pages → Laravel (adds the product, its photo preload and link-preview tags to the app shell)
+    # Home and product pages → Laravel (adds banners/product, photo preload, snapshot and link-preview tags)
+    RewriteRule ^$ index.php [L]
     RewriteRule ^product/[^/]+/?$ index.php [L]
 
     # API → Laravel

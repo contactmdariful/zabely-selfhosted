@@ -37,6 +37,13 @@ export function basisOf(row, settings) {
   return { product: { ...rest, images, variants }, settings };
 }
 
+/** The home snapshot shows the header and hero; Laravel compares the same data (HomePageController::basis). */
+const php2 = readFileSync(resolve(DIST, '../../backend/app/Http/Controllers/HomePageController.php'), 'utf8');
+const BANNER_SELECT = /public const BANNER_SELECT = '([^']+)';/.exec(php2)[1];
+export function basisOfHome(banners, settings, menus) {
+  return { banners, settings, menus };
+}
+
 async function api(path, init) {
   const res = await fetch(ORIGIN + path, { ...init, headers: { apikey: 'public', ...(init?.headers || {}) } });
   if (!res.ok) throw new Error(`${path} → ${res.status}`);
@@ -95,6 +102,39 @@ async function main() {
     return r.continue();
   });
   mkdirSync(OUT, { recursive: true });
+
+  // Home page first screen (header + hero) — the page most visitors open first.
+  try {
+    const banners = await api(`/rest/v1/banners?select=${BANNER_SELECT}&is_active=eq.true&order=sort_order.asc`);
+    const menus = await api('/rest/v1/menu_items?select=id,menu_id,title_en,url,parent_id,sort_order,is_active&is_active=eq.true&order=sort_order.asc,id.asc');
+    const page = await ctx.newPage();
+    await page.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await page.waitForSelector('#root [data-hero] img, #root [data-hero] .bg-muted', { state: 'attached', timeout: 15_000 });
+    await page.evaluate(async () => {
+      const img = document.querySelector('#root [data-hero] img');
+      if (img && !img.complete) await new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 5000); });
+      window.scrollTo(0, 0);
+    });
+    await page.waitForTimeout(300);
+    const html = await page.evaluate(() => {
+      const root = document.getElementById('root').cloneNode(true);
+      root.querySelectorAll('script, noscript, [data-radix-popper-content-wrapper], footer').forEach((n) => n.remove());
+      const main = root.querySelector('main');
+      if (!main) return '';
+      // Keep only the hero inside <main>; the sections below come with the app.
+      [...main.children].forEach((c) => { if (!(c.matches('[data-hero]') || c.querySelector('[data-hero]'))) c.remove(); });
+      // Only the first banner photo loads before the app runs.
+      root.querySelectorAll('[data-hero] img').forEach((img, i) => { if (i > 0) { img.setAttribute('loading', 'lazy'); img.removeAttribute('fetchpriority'); } else img.setAttribute('fetchpriority', 'high'); });
+      root.querySelectorAll('img:not([fetchpriority="high"])').forEach((img) => { img.setAttribute('loading', 'lazy'); img.setAttribute('decoding', 'async'); });
+      return root.innerHTML;
+    });
+    await page.close();
+    if (!html.includes('data-hero') || html.length < 1000) throw new Error('home did not render');
+    writeFileSync(join(DIST, '__snapshots', 'home.json'), JSON.stringify({ html, basis: basisOfHome(banners, settings, menus), made_at: new Date().toISOString() }));
+    console.log(`snapshot home: ${Math.round(html.length / 1024)} KB`);
+  } catch (e) {
+    console.log(`snapshot home: skipped (${String(e.message).split('\n')[0].slice(0, 160)})`);
+  }
   // Time-boxed: the deploy never waits long for this. Ad landing pages first.
   const first = (process.env.SNAPSHOT_FIRST || 'zabely-luxesteel-shoe-organizer-rack').split(',');
   const queue = [...products].sort((a, b) => (first.includes(b.slug) ? 1 : 0) - (first.includes(a.slug) ? 1 : 0));

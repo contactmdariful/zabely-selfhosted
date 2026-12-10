@@ -265,7 +265,7 @@ async function closeCheckout(tab) {
       const summary = await tab.locator('[data-order-summary]').innerText();
       console.log('  summary:', summary.replace(/\n/g, ' | '));
       const save = `৳${Math.round(product.compare_price - product.price).toLocaleString('en-US')}`;
-      if (!summary.includes('নিয়মিত মূল্য') || !summary.includes(save)) throw new Error('order summary lacks regular price / discount ' + save);
+      if (!summary.includes('রেগুলার মূল্য') || !summary.includes(save)) throw new Error('order summary lacks regular price / discount ' + save);
     }
     await tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ }).click();
     await tab.getByText('আপনার নাম লিখুন').waitFor({ timeout: 4000 });
