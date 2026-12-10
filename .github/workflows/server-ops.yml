@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose, perf-ips]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose, perf-ips, perf-who]
 
 jobs:
   run:
@@ -185,6 +185,48 @@ jobs:
           grep -iE "perClient|staticReqPerSec|dynReqPerSec|outBandwidth|softLimit|hardLimit|banPeriod|gracePeriod" /usr/local/lsws/conf/httpd_config.xml 2>&1 | head -12
           echo "== .htaccess hints"
           grep -inE "remoteip|cf-connecting|limit|throttle|rewritecond.*(user|ip)" ~/public_html/.htaccess 2>/dev/null | head -10
+          SH
+              ;;
+            perf-who)
+              # Read-only: which kinds of addresses reach the server (Cloudflare or visitors) and how busy each is. Counts only.
+              $S 'bash -s' <<'SH'
+          f=~/access-logs/zabely.com-ssl_log
+          curl -s --max-time 10 https://www.cloudflare.com/ips-v4 -o /tmp/cfv4; curl -s --max-time 10 https://www.cloudflare.com/ips-v6 -o /tmp/cfv6
+          python3 - "$f" <<'PY'
+          import sys, re, ipaddress, collections
+          nets = [ipaddress.ip_network(l.strip()) for fn in ("/tmp/cfv4", "/tmp/cfv6") for l in open(fn) if l.strip()]
+          cf = lambda a: any(a in n for n in nets if n.version == a.version)
+          rows = []
+          for line in open(sys.argv[1], errors="replace"):
+              m = re.match(r'(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d+) (\S+) "[^"]*" "([^"]*)"', line)
+              if m: rows.append(m.groups())
+          print("parsed lines:", len(rows), "first", rows[0][1][:20], "last", rows[-1][1][:20])
+          def kind(ip):
+              try: return "cloudflare" if cf(ipaddress.ip_address(ip)) else "visitor-or-other"
+              except Exception: return "unparsed"
+          by_hour = collections.defaultdict(lambda: collections.Counter())
+          for ip, ts, meth, path, st, size, ua in rows:
+              by_hour[ts[:14]][kind(ip)] += 1
+          print("-- requests per hour by address kind (hour in server time)")
+          for h in sorted(by_hour, key=lambda x: rows[[r[1][:14] for r in rows].index(x)] if False else x)[-14:]:
+              print(h, dict(by_hour[h]))
+          cfrows = [r for r in rows if kind(r[0]) == "cloudflare"]
+          print("-- since Cloudflare began: requests via Cloudflare addresses:", len(cfrows))
+          if cfrows:
+              c = collections.Counter(r[0] for r in cfrows)
+              print("distinct Cloudflare addresses:", len(c), " busiest share:", round(100 * c.most_common(1)[0][1] / len(cfrows)), "% (", c.most_common(1)[0][1], ")")
+              ps = collections.Counter((r[0], r[1]) for r in cfrows if r[3].startswith(("/assets/", "/storage/")))
+              top = ps.most_common(5)
+              print("busiest static seconds from one Cloudflare address:", [n for _, n in top])
+              ua = collections.Counter("fb-app" if re.search("FBAN|FBAV|FB_IAB", r[6]) else "other" for r in cfrows if r[3].startswith("/product/"))
+              print("product page loads via Cloudflare by browser:", dict(ua))
+              st = collections.Counter(r[4] for r in cfrows)
+              print("status via Cloudflare:", dict(st))
+              sizes = collections.Counter()
+              for r in cfrows:
+                  if r[3].startswith("/storage/v1/render") and r[5] == "-": sizes["render with empty body"] += 1
+              print(dict(sizes))
+          PY
           SH
               ;;
             tracking-audit)
