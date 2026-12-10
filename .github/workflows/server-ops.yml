@@ -139,7 +139,7 @@ jobs:
           echo "real orders (not abandoned) since: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->count().PHP_EOL;
           echo "orders 10 Dec 12:30-13:30 Dhaka: ".DB::table("orders")->whereBetween("created_at",["2026-12-10 06:30:00","2026-12-10 07:30:00"])->get(["order_number","status","created_at","fbp","fbc","meta_checkout_url"])->map(fn($o)=>"#$o->order_number $o->status $o->created_at fbp=".($o->fbp?"y":"n")." fbc=".($o->fbc?"y":"n")." url=".parse_url((string)$o->meta_checkout_url, PHP_URL_PATH))->join(" | ").PHP_EOL;
           echo "abandoned checkouts by Dhaka hour: ".DB::table("abandoned_checkouts")->where("created_at",">=",$since)->selectRaw("date_format(date_add(created_at, interval 6 hour), \"%d-%H\") h, count(*) n")->groupBy("h")->orderBy("h")->pluck("n","h")->toJson().PHP_EOL;
-          echo "order limit notifications since: ".DB::table("order_limit_notifications")->where("created_at",">=",$since)->count().PHP_EOL;
+          echo "order limit notifications since: ".DB::table("order_limit_notifications")->where("notified_at",">=",$since)->count().PHP_EOL;
           echo "blocked entries by type: ".DB::table("blocked_entries")->selectRaw("type, count(*) n")->groupBy("type")->pluck("n","type")->toJson().PHP_EOL;
           echo "order limit setting: ".DB::table("site_settings")->where("key","order_limit_config")->value("value").PHP_EOL;
           $cfg = json_decode((string) DB::table("site_settings")->where("key","meta_tracking_config")->value("value"), true) ?: [];
@@ -160,6 +160,7 @@ jobs:
           done
           for d in 2026-12-09 2026-12-10; do L=~/zabely-app/shared/storage/logs/laravel-$d.log; [ -f $L ] || continue
             echo "== laravel $d error/warning kinds:"; grep -oE "production\.(ERROR|WARNING|CRITICAL): [A-Za-z_ 0-9-]{0,60}" $L | sort | uniq -c | sort -rn | head -20
+            echo "-- order error details:"; grep -hE "PLACE_ORDER_E|NOTIFICATION_E|META_DISPATCH" $L | sed -E "s/^\[([^]]*)\].*(PLACE_ORDER_E[0-9]+|ORDER_STATUS_NOTIFICATION_E[0-9]+|META_DISPATCH_E[0-9]+)/\1 \2/" | cut -c1-200 | tail -5
           done
           SH
               ;;
