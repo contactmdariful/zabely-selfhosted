@@ -55,7 +55,7 @@ class ProductPageTest extends TestCase
         // Photo preload first in <head>, phone-sized render URL
         $this->assertMatchesRegularExpression('#<meta charset="UTF-8" />(<script>[^<]*</script>)?<link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/product-images/rack.webp\?width=600&amp;quality=75&amp;resize=contain"#', $html);
         // The product being viewed, for the Pixel snippet's ViewContent at parse time (public fields only)
-        $this->assertMatchesRegularExpression('#<script>(window.__zbGeo="[A-Z]{2}";)?window.__zbView=\{"id":"[0-9a-f-]{36}","name":"[^"]*","price":2999(\.0)?,"path":"/product/shoe-rack"\};</script>#', $html);
+        $this->assertMatchesRegularExpression('#<script>(window.__zbGeo="[A-Z]{2}";)?(window.__zbPixel="\d+";)?window.__zbView=\{"id":"[0-9a-f-]{36}","name":"[^"]*","price":2999(\.0)?,"path":"/product/shoe-rack"\};</script>#', $html);
         // Only the product page's own code (not the entry's)
         $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/ProductDetail-c.js">', $html);
         $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/offers-d.js">', $html);
@@ -69,6 +69,20 @@ class ProductPageTest extends TestCase
         $this->assertArrayNotHasKey('cost_price', $payload['row']);
         $this->assertStringNotContainsString('1234.56', $html);
         $this->assertGreaterThan((time() - 60) * 1000, $payload['ts']);
+    }
+
+    public function test_early_pixel_id_comes_from_the_meta_settings(): void
+    {
+        $set = fn (array $c) => DB::table('site_settings')->updateOrInsert(['key' => 'meta_tracking_config'], ['id' => (string) Str::uuid(), 'value' => json_encode($c)]);
+        $this->assertStringNotContainsString('__zbPixel', $this->get('/product/shoe-rack')->getContent());
+        $set(['pixel_id' => '1709214137264760', 'browser_pixel_enabled' => true]);
+        $this->assertStringContainsString('window.__zbPixel="1709214137264760";', $this->get('/product/shoe-rack')->getContent());
+        $this->assertStringContainsString('window.__zbPixel="1709214137264760";', $this->get('/')->getContent());
+        // browser Pixel off, or a malformed ID: nothing, so the early script stays silent
+        $set(['pixel_id' => '1709214137264760', 'browser_pixel_enabled' => false]);
+        $this->assertStringNotContainsString('__zbPixel', $this->get('/product/shoe-rack')->getContent());
+        $set(['pixel_id' => '170"</script>', 'browser_pixel_enabled' => true]);
+        $this->assertStringNotContainsString('__zbPixel', $this->get('/product/shoe-rack')->getContent());
     }
 
     public function test_ad_click_id_is_stored_as_fbc_by_the_server(): void

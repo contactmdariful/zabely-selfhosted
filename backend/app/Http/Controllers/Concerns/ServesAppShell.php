@@ -43,6 +43,11 @@ trait ServesAppShell
             if ($cc !== null && preg_match('/^[A-Z]{2}$/', $cc)) {
                 $js .= 'window.__zbGeo="'.$cc.'";';
             }
+            // The Pixel of Admin → Settings → Meta for the early page script, so changing the Pixel there changes
+            // it everywhere (it was written into index.html, and kept firing the old Pixel after a change).
+            if ($pixel = self::browserPixelId()) {
+                $js .= 'window.__zbPixel="'.$pixel.'";';
+            }
             if ($view !== null) {
                 $js .= 'window.__zbView='.json_encode($view, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).';';
             }
@@ -51,6 +56,19 @@ trait ServesAppShell
         } catch (\Throwable) {
             return $html;
         }
+    }
+
+    /** The configured Pixel when the browser Pixel is on, else null (then the early script stays silent). */
+    protected static function browserPixelId(): ?string
+    {
+        $raw = \Illuminate\Support\Facades\DB::table('site_settings')->where('key', 'meta_tracking_config')->value('value');
+        $c = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($c) || (($c['browser_pixel_enabled'] ?? null) !== true && ($c['phase2_enabled'] ?? null) !== true)) {
+            return null;
+        }
+        $id = (string) ($c['pixel_id'] ?? '');
+
+        return preg_match('/^\d{5,30}$/', $id) ? $id : null;
     }
 
     /**
