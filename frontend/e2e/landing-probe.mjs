@@ -13,7 +13,7 @@ const PATH = '/product/zabely-luxesteel-shoe-organizer-rack';
 const FB_UA = 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/489.0.0.53.79;]';
 const browser = await chromium.launch();
 
-async function visit(label, { slow = false, touchAt = null, stayMs = 10_000 } = {}) {
+async function visit(label, { slow = false, touchAt = null, stayMs = 10_000, checkout = null } = {}) {
   const ctx = await browser.newContext({ userAgent: FB_UA, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'bn-BD', timezoneId: 'Asia/Dhaka' });
   const t0 = Date.now();
   const log = [];
@@ -32,6 +32,11 @@ async function visit(label, { slow = false, touchAt = null, stayMs = 10_000 } = 
       const b = JSON.parse(req.postData() || '{}');
       log.push(`${at()}ms capi ${b.event_name} url=${String(b.event_source_url || '').replace(origin, '').slice(0, 70)} ids=${Object.keys(b.user_data || {}).join(',')}`);
       return route.fulfill({ status: 202, contentType: 'application/json', body: '{"success":true,"queued":true}' });
+    }
+    if (u.origin === origin && u.pathname === '/functions/v1/place-order') {
+      const b = JSON.parse(req.postData() || '{}');
+      log.push(`${at()}ms PLACE-ORDER sent (intercepted) phone=${b.phone} zone=${b.shipping_zone || b.shippingZone} fbc=${b.fbc ? 'y' : 'n'} fbp=${b.fbp ? 'y' : 'n'}`);
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false,"message":"probe"}' });
     }
     if (u.origin === origin && /^\/functions\/v1\/(place-order|abandoned-checkout|track)/.test(u.pathname)) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' });
@@ -58,6 +63,24 @@ async function visit(label, { slow = false, touchAt = null, stayMs = 10_000 } = 
     await tab.touchscreen.tap(200, 700).catch(() => {});
     log.push(`${at()}ms visitor touched/scrolled`);
   }
+  if (checkout) {
+    try {
+      await tab.locator('[data-order-source="sticky_bar"]').first().click({ timeout: 20_000 });
+      log.push(`${at()}ms order form opened`);
+      await tab.getByPlaceholder('আপনার নাম লিখুন').fill('প্রোব টেস্ট');
+      await tab.getByPlaceholder('01XXXXXXXXX').fill(checkout);
+      await tab.getByPlaceholder('বাসা, রোড, এলাকা, জেলা').fill('বাসা ১২, রোড ৩, মিরপুর, ঢাকা');
+      await tab.getByRole('radio', { name: 'ঢাকার ভিতরে' }).click();
+      const btn = tab.getByRole('button', { name: /অর্ডার কনফার্ম করুন/ });
+      const box = await btn.boundingBox();
+      const top = await tab.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e?.closest('button')?.textContent?.slice(0, 30) || e?.tagName + '.' + String(e?.className).slice(0, 60); }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      log.push(`${at()}ms submit button at y=${Math.round(box.y)}..${Math.round(box.y + box.height)} of 844; topmost element there: ${top}`);
+      await tab.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await tab.waitForTimeout(4000);
+      const shown = await tab.locator('[role="alert"], [data-sonner-toast]').allInnerTexts().catch(() => []);
+      log.push(`${at()}ms after tap, messages: ${shown.join(' / ').slice(0, 200) || '(none)'}`);
+    } catch (e) { log.push(`${at()}ms checkout step failed: ${String(e.message).split('\n')[0].slice(0, 200)}`); }
+  }
   await tab.waitForTimeout(Math.max(0, stayMs - at()));
   const queued = await tab.evaluate(() => (window.fbq?.queue || []).map((a) => `${a[0]}:${a[1]}`).join(' ')).catch(() => '?');
   const lcp = await tab.evaluate(() => new Promise((r) => new PerformanceObserver((l) => r(Math.round(l.getEntries().at(-1)?.startTime || 0))).observe({ type: 'largest-contentful-paint', buffered: true }))).catch(() => 0);
@@ -71,4 +94,7 @@ await visit('A: fast network, never touches, leaves at 8 s', { stayMs: 8000 });
 await visit('B: fast network, scrolls at 2 s', { touchAt: 2000, stayMs: 10_000 });
 await visit('C: slow 3G, scrolls at 4 s', { slow: true, touchAt: 4000, stayMs: 20_000 });
 await visit('D: slow 3G, never touches, leaves at 12 s', { slow: true, stayMs: 12_000 });
+await visit('E: order form, phone 01XXXXXXXXX', { touchAt: 1500, stayMs: 3000, checkout: '01712345678' });
+await visit('F: order form, phone +880 with spaces', { touchAt: 1500, stayMs: 3000, checkout: '+880 1712-345678' });
+await visit('G: order form, Bangla digits', { touchAt: 1500, stayMs: 3000, checkout: '০১৭১২৩৪৫৬৭৮' });
 await browser.close();
