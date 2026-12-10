@@ -37,7 +37,9 @@ trait ServesAppShell
     {
         try {
             $req = request();
-            $ip = config('services.trust_cloudflare') && $req->header('cf-connecting-ip') ? (string) $req->header('cf-connecting-ip') : (string) $req->ip();
+            // CloudflareClientIp has already made the visitor's IP the request IP, and only for requests that
+            // really come from Cloudflare; reading the header here would believe one sent straight to the server.
+            $ip = (string) $req->ip();
             $cc = \App\Support\Geo\GeoCountry::of($ip);
             $js = '';
             if ($cc !== null && preg_match('/^[A-Z]{2}$/', $cc)) {
