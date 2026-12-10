@@ -21,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FbPurchaseEvent extends EdgeFunction
 {
-    private const PURCHASE_SEND_FROM = '2026-11-21T18:00:00Z';
+    public const PURCHASE_SEND_FROM = '2026-11-21T18:00:00Z';
 
-    private const ELIGIBLE = ['confirmed', 'shipped', 'delivered'];
+    public const ELIGIBLE = ['confirmed', 'shipped', 'delivered'];
 
     public function handle(Request $request, string $subpath): Response
     {
@@ -45,6 +45,24 @@ final class FbPurchaseEvent extends EdgeFunction
                 return $this->json(['error' => 'Only staff can send Purchase events', 'reason' => 'not_authorized'], 403);
             }
 
+            [$code, $out] = self::deliver($orderId, ($body['with_customer_details'] ?? null) === true);
+
+            return $this->json($out, $code);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage() ?: 'Internal error'], 500);
+        }
+    }
+
+    /**
+     * Sends this order's Purchase (the checks, matching and recording of the original function). Used by staff through
+     * handle() and by the server's own catch-up (zabely:send-purchases), so a Purchase no longer depends on a staff
+     * browser tab staying open. Returns [HTTP status, JSON body].
+     *
+     * @return array{0: int, 1: array}
+     */
+    public static function deliver(string $orderId, bool $withDetails = false): array
+    {
+        try {
             $existing = DB::table('fb_purchase_events')->where('order_id', $orderId)->first(['id', 'status', 'retry_count', 'event_id', 'payload']);
             $hasPhone = false;
             if ($existing && $existing->payload) {
@@ -53,19 +71,18 @@ final class FbPurchaseEvent extends EdgeFunction
             }
             // Owner-approved one-time correction: a Purchase that reached Meta without the customer's
             // phone may be sent once more with customer details under a new, fixed ID (purchase_<id>_cd).
-            $withDetails = ($body['with_customer_details'] ?? null) === true;
             $detailsResend = $withDetails && $existing?->status === 'sent' && ! $hasPhone && ! str_ends_with((string) $existing->event_id, '_cd');
             if ($existing?->status === 'sent' && ! $detailsResend) {
-                return $this->json(['message' => 'Purchase event already sent', 'status' => 'already_sent', 'event_id' => $existing->id]);
+                return [200, ['message' => 'Purchase event already sent', 'status' => 'already_sent', 'event_id' => $existing->id]];
             }
 
             $order = DB::table('orders')->where('id', $orderId)->first();
             if (! $order) {
-                return $this->json(['error' => 'Order not found'], 404);
+                return [404, ['error' => 'Order not found']];
             }
             // Never report cancelled, pending, incomplete, returned or trashed orders as purchases.
             if ((int) $order->is_deleted || ! in_array($order->status, self::ELIGIBLE, true)) {
-                return $this->json(['success' => false, 'status' => 'skipped', 'reason' => 'Order status "'.$order->status.'" is not a purchase']);
+                return [200, ['success' => false, 'status' => 'skipped', 'reason' => 'Order status "'.$order->status.'" is not a purchase']];
             }
             $items = DB::table('order_items')->where('order_id', $orderId)->orderBy('created_at')->orderBy('id')
                 ->get(['product_id', 'product_name', 'product_price', 'quantity', 'total']);
@@ -73,9 +90,9 @@ final class FbPurchaseEvent extends EdgeFunction
 
             $rows = DB::table('site_settings')->whereIn('key', ['meta_tracking_config', 'meta_tracking_secrets'])->pluck('value', 'key');
             if (! isset($rows['meta_tracking_config'])) {
-                $this->record($orderId, $existing, 'failed', null, null, 'Meta tracking config not found');
+                self::record($orderId, $existing, 'failed', null, null, 'Meta tracking config not found');
 
-                return $this->json(['error' => 'Meta tracking config not found'], 404);
+                return [404, ['error' => 'Meta tracking config not found']];
             }
             $config = json_decode((string) $rows['meta_tracking_config'], true);
             $config = is_array($config) ? $config : [];
@@ -86,16 +103,16 @@ final class FbPurchaseEvent extends EdgeFunction
             $token = (($secrets['capi_access_token'] ?? null) ?: ($config['capi_access_token'] ?? null)) ?: null;
             $siteUrl = ($config['site_url'] ?? null) ?: 'https://zabely.com';
             if (($config['server_capi_enabled'] ?? null) !== true) {
-                return $this->json(['error' => 'Server CAPI is switched off in Settings → Meta', 'reason' => 'configuration'], 400);
+                return [400, ['error' => 'Server CAPI is switched off in Settings → Meta', 'reason' => 'configuration']];
             }
             if (! $pixel || ! $token) {
-                $this->record($orderId, $existing, 'failed', null, null, 'Pixel ID or Access Token not configured');
+                self::record($orderId, $existing, 'failed', null, null, 'Pixel ID or Access Token not configured');
 
-                return $this->json(['error' => 'Pixel ID or Access Token not configured'], 400);
+                return [400, ['error' => 'Pixel ID or Access Token not configured']];
             }
             // Owner-scoped window: only orders placed from 22 Nov 2026 (Bangladesh time) onward.
             if (Carbon::parse($order->created_at, 'UTC')->lt(Carbon::parse(self::PURCHASE_SEND_FROM))) {
-                return $this->json(['success' => false, 'status' => 'skipped', 'reason' => 'Earlier orders are not resent']);
+                return [200, ['success' => false, 'status' => 'skipped', 'reason' => 'Earlier orders are not resent']];
             }
 
             $eventId = $detailsResend || str_ends_with((string) ($existing->event_id ?? ''), '_cd') ? "purchase_{$orderId}_cd" : "purchase_$orderId";
@@ -105,15 +122,15 @@ final class FbPurchaseEvent extends EdgeFunction
             $confirmedMs = (int) floor((float) Carbon::parse($confirmed ?? $order->created_at, 'UTC')->format('U.u') * 1000);
             $nowMs = (int) floor(microtime(true) * 1000);
             if ($nowMs - $confirmedMs > 7 * 24 * 3600 * 1000 - 3600 * 1000) {
-                $this->record($orderId, $existing, 'failed', null, null, 'Order is older than 7 days; Meta no longer accepts this Purchase');
+                self::record($orderId, $existing, 'failed', null, null, 'Order is older than 7 days; Meta no longer accepts this Purchase');
 
-                return $this->json(['error' => 'Meta only accepts Purchases from the last 7 days', 'reason' => 'too_old'], 400);
+                return [400, ['error' => 'Meta only accepts Purchases from the last 7 days', 'reason' => 'too_old']];
             }
             $eventTime = intdiv(min($confirmedMs, $nowMs), 1000);
 
             $matching = ($config['purchase_customer_matching'] ?? null) === true;
             if ($detailsResend && (! $matching || ! $order->customer_phone)) {
-                return $this->json(['error' => 'Customer matching is off or this order has no phone number', 'reason' => 'configuration'], 400);
+                return [400, ['error' => 'Customer matching is off or this order has no phone number', 'reason' => 'configuration']];
             }
             $geo = $order->geo_district ? ['district' => $order->geo_district, 'postcode' => $order->geo_postcode] : null;
             $n = MetaMatching::normalizeCustomer(['name' => $order->customer_name, 'phone' => $order->customer_phone,
@@ -170,27 +187,27 @@ final class FbPurchaseEvent extends EdgeFunction
                 ],
             ];
             $endpoint = $dataset ?: $pixel;
-            $res = Http::withBody(json_encode(['data' => [$event]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json')
+            $res = Http::timeout(15)->withBody(json_encode(['data' => [$event]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'application/json')
                 ->post(MetaCapi::GRAPH.'/'.$endpoint.'/events?access_token='.$token);
             $meta = json_decode($res->body(), true);
             $meta = is_array($meta) ? $meta : [];
             $status = $res->successful() ? 'sent' : 'failed';
             \App\Support\Meta\MetaEventLog::write([$event], 'server', $res->successful(), $res->status(), $orderId);
-            $this->record($orderId, $existing, $status, $event, $meta, $res->successful() ? null : json_encode($meta === [] ? new \stdClass : $meta), $eventId);
+            self::record($orderId, $existing, $status, $event, $meta, $res->successful() ? null : json_encode($meta === [] ? new \stdClass : $meta), $eventId);
 
             $out = ['success' => $res->successful(), 'status' => $status, 'event_id' => $eventId, 'test_mode' => false];
             if (! $res->successful()) {
                 $out['error'] = $meta['error']['message'] ?? 'Meta rejected the event';
             }
 
-            return $this->json($out + ['meta_response' => $meta === [] ? new \stdClass : $meta], $res->successful() ? 200 : 502);
+            return [$res->successful() ? 200 : 502, $out + ['meta_response' => $meta === [] ? new \stdClass : $meta]];
         } catch (\Throwable $e) {
-            return $this->json(['error' => $e->getMessage() ?: 'Internal error'], 500);
+            return [500, ['error' => $e->getMessage() ?: 'Internal error']];
         }
     }
 
     /** upsertEvent(): the fb_purchase_events row of this order. */
-    private function record(string $orderId, ?object $existing, string $status, ?array $payload, ?array $response, ?string $error, ?string $eventId = null): void
+    private static function record(string $orderId, ?object $existing, string $status, ?array $payload, ?array $response, ?string $error, ?string $eventId = null): void
     {
         $now = now('UTC')->format('Y-m-d H:i:s.u');
         $json = fn ($v) => $v === null ? null : json_encode($v === [] ? new \stdClass : $v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

@@ -20,12 +20,15 @@ class MetaTest extends TestCase
 
     private int $graphStatus = 200;
 
+    /** Optional per-request answer from "Facebook" (takes the request). */
+    private ?\Closure $graphFn = null;
+
     protected function setUp(): void
     {
         parent::setUp();
         TableMeta::flush();
         DB::table('storefront_revision')->insert(['id' => 1, 'rev' => 1]);
-        Http::fake(['graph.facebook.com/*' => fn () => Http::response($this->graph, $this->graphStatus), '*' => Http::response([], 404)]);
+        Http::fake(['graph.facebook.com/*' => fn ($r) => $this->graphFn ? ($this->graphFn)($r) : Http::response($this->graph, $this->graphStatus), '*' => Http::response([], 404)]);
     }
 
     private function configure(array $config = [], ?array $secrets = ['capi_access_token' => 'EAAG-TOKEN']): void
@@ -94,7 +97,7 @@ class MetaTest extends TestCase
             'matching_fields' => ['external_id' => 'device-abc123'], 'custom_data' => ['value' => 499, 'currency' => 'BDT', 'content_ids' => ['p1']],
         ])->assertOk();
         $this->assertSame(['success' => true, 'status' => 200, 'meta_response' => $this->graph, 'endpoint_used' => 'dataset_id'], $r->json());
-        Http::assertSent(fn (HttpRequest $q) => str_starts_with($q->url(), 'https://graph.facebook.com/v21.0/222/events?access_token=EAAG-TOKEN'));
+        Http::assertSent(fn (HttpRequest $q) => str_starts_with($q->url(), 'https://graph.facebook.com/v26.0/222/events?access_token=EAAG-TOKEN'));
         $ev = $this->sentEvents()[0];
         $this->assertSame(['AddToCart', 'atc_1', 'website', 'https://zabely.com/product/rack', ['value' => 499, 'currency' => 'BDT', 'content_ids' => ['p1']]],
             [$ev['event_name'], $ev['event_id'], $ev['action_source'], $ev['event_source_url'], $ev['custom_data']]);
@@ -145,20 +148,94 @@ class MetaTest extends TestCase
         // Each sent event is logged for Admin → Meta events, with Meta's answer
         $this->assertSame(3, DB::table('meta_event_log')->where('event_name', 'ViewContent')->where('source', 'browser')->where('success', 1)->where('event_url', '/product/rack')->count());
 
-        // Facebook down: kept and retried; after 5 failed tries dropped
+        // Facebook down (or a token problem): kept and retried, however many runs; dropped only past Meta's 7-day window
         $this->graphStatus = 503;
         $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'vc_4'])->assertStatus(202);
-        foreach (range(1, 4) as $i) {
+        foreach (range(1, 6) as $i) {
             \App\Support\Meta\MetaCapi::flushQueue();
         }
         $this->assertSame(1, DB::table('meta_event_queue')->count());
+        $this->graphStatus = 400;
+        $this->graph = ['error' => ['message' => 'Error validating access token', 'type' => 'OAuthException', 'code' => 190]];
         \App\Support\Meta\MetaCapi::flushQueue();
+        $this->assertSame(1, DB::table('meta_event_queue')->count());
+        DB::table('meta_event_queue')->update(['created_at' => now()->subDays(7)]);
+        $this->assertSame([0, 1], \App\Support\Meta\MetaCapi::flushQueue());
         $this->assertSame(0, DB::table('meta_event_queue')->count());
+        $this->graphStatus = 200;
+        $this->graph = ['events_received' => 1, 'fbtrace_id' => 'X'];
 
         // Tracking switched off: nothing is queued, same answer as before
         DB::table('site_settings')->where('key', 'meta_tracking_config')->update(['value' => json_encode(['pixel_id' => '111', 'server_capi_enabled' => false])]);
         $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'vc_5'])->assertOk()->assertExactJson(['message' => 'Server CAPI is disabled']);
         $this->assertSame(0, DB::table('meta_event_queue')->count());
+    }
+
+    public function test_one_bad_event_no_longer_drops_the_whole_batch(): void
+    {
+        config(['services.meta_capi_queue' => true]);
+        $this->configure();
+        // Facebook refuses any call that carries the bad event, as it does with an invalid parameter
+        $this->graphFn = function ($r) {
+            $ids = array_column(json_decode($r->body(), true)['data'], 'event_id');
+
+            return in_array('bad', $ids, true)
+                ? Http::response(['error' => ['message' => 'Invalid parameter', 'type' => 'OAuthException', 'code' => 100]], 400)
+                : Http::response(['events_received' => count($ids)], 200);
+        };
+        $ev = ['event_name' => 'PageView', 'event_time' => time() - 5, 'event_source_url' => 'https://zabely.com/'];
+        foreach (['a', 'b', 'bad', 'c', 'd', 'e', 'f'] as $id) {
+            $this->postJson('/functions/v1/meta-capi', $ev + ['event_id' => $id])->assertStatus(202);
+        }
+        $this->assertSame([6, 1], \App\Support\Meta\MetaCapi::flushQueue());
+        $this->assertSame(0, DB::table('meta_event_queue')->count());
+        $delivered = Http::recorded(fn ($r) => str_contains($r->url(), 'graph.facebook.com'))
+            ->filter(fn ($p) => $p[1]->successful())
+            ->flatMap(fn ($p) => array_column(json_decode($p[0]->body(), true)['data'], 'event_id'))->sort()->values()->all();
+        $this->assertSame(['a', 'b', 'c', 'd', 'e', 'f'], $delivered);
+        // Logged once each: six sent, the bad one failed
+        $this->assertSame(6, DB::table('meta_event_log')->where('success', 1)->count());
+        $this->assertSame(['bad'], DB::table('meta_event_log')->where('success', 0)->pluck('event_id')->all());
+    }
+
+    public function test_server_sends_a_purchase_the_staff_browser_missed_and_retries_failures(): void
+    {
+        $this->configure();
+        $old = now('UTC')->subMinutes(10)->format('Y-m-d H:i:s.u');
+        $missed = $this->order('confirmed', ['updated_at' => $old]);
+        $fresh = $this->order('confirmed', ['order_number' => '190']); // just confirmed: the staff screen sends it
+        $pending = $this->order('pending', ['order_number' => '191', 'updated_at' => $old]);
+        $cancelled = $this->order('cancelled', ['order_number' => '192', 'updated_at' => $old]);
+        $deleted = $this->order('delivered', ['order_number' => '193', 'updated_at' => $old, 'is_deleted' => 1]);
+
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertSame(["purchase_$missed"], array_column($this->sentEvents(), 'event_id'));
+        $this->assertSame('sent', DB::table('fb_purchase_events')->where('order_id', $missed)->value('status'));
+        foreach ([$fresh, $pending, $cancelled, $deleted] as $id) {
+            $this->assertNull(DB::table('fb_purchase_events')->where('order_id', $id)->value('status'));
+        }
+        // Already sent: never again
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertCount(1, $this->sentEvents());
+
+        // Meta refuses: recorded as failed, retried only after the pause
+        $this->graphStatus = 500;
+        DB::table('orders')->where('id', $fresh)->update(['updated_at' => $old]);
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertSame(['failed', 0], [DB::table('fb_purchase_events')->where('order_id', $fresh)->value('status'), (int) DB::table('fb_purchase_events')->where('order_id', $fresh)->value('retry_count')]);
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertCount(2, $this->sentEvents()); // not yet: still within the pause
+        $this->graphStatus = 200;
+        DB::table('fb_purchase_events')->where('order_id', $fresh)->update(['last_retry_at' => now('UTC')->subMinutes(30)->format('Y-m-d H:i:s.u')]);
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertSame('sent', DB::table('fb_purchase_events')->where('order_id', $fresh)->value('status'));
+        $this->assertSame("purchase_$fresh", $this->sentEvents()[2]['event_id']);
+
+        // Tracking off: nothing is sent
+        $off = $this->order('confirmed', ['order_number' => '194', 'updated_at' => $old]);
+        DB::table('site_settings')->where('key', 'meta_tracking_config')->update(['value' => json_encode(['pixel_id' => '111', 'server_capi_enabled' => false])]);
+        $this->artisan('zabely:send-purchases')->assertSuccessful();
+        $this->assertNull(DB::table('fb_purchase_events')->where('order_id', $off)->value('status'));
     }
 
     public function test_matching_off_keeps_only_visitor_identity_and_time_is_clamped(): void

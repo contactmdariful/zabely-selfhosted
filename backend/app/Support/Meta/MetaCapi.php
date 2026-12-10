@@ -8,14 +8,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Port of supabase/functions/meta-capi: one Conversions API event to Graph v21.0. The access token
+ * Port of supabase/functions/meta-capi: one Conversions API event to the Graph API (v26.0; v21.0 is removed on 21 Jan 2027). The access token
  * is read only from the staff-only meta_tracking_secrets row, never from the public config row.
  *
  * @return array{0: int, 1: array} HTTP status and JSON body, as the function answered.
  */
 final class MetaCapi
 {
-    public const GRAPH = 'https://graph.facebook.com/v21.0';
+    public const GRAPH = 'https://graph.facebook.com/v26.0';
 
     /** @param ?string $orderPlacedFor server-owned OrderPlaced: use the visitor saved on this order */
     public static function send(array $body, ?string $ip, ?string $userAgent, ?string $orderPlacedFor = null, ?string $testEventCode = null): array
@@ -64,48 +64,94 @@ final class MetaCapi
         }
     }
 
-    /** Send queued browser events, up to 500 per Graph call. Returns [sent, dropped]. */
+    /**
+     * Send queued browser events, up to 500 per Graph call. Returns [sent, dropped].
+     *
+     * One bad event makes Facebook refuse the whole call, so a refused batch is split in halves and resent until only
+     * the bad events are left; they alone are dropped. Rate limits, outages, timeouts and token problems keep the
+     * events for the next run; nothing older than Meta's 7-day window is kept.
+     */
     public static function flushQueue(int $limit = 500): array
     {
+        $stale = DB::table('meta_event_queue')->where('created_at', '<', now()->subDays(7)->addHour())->delete();
         $rows = DB::table('meta_event_queue')->orderBy('id')->limit($limit)->get();
         if ($rows->isEmpty()) {
-            return [0, 0];
+            return [0, $stale];
         }
         $ids = $rows->pluck('id')->all();
         $cfg = null;
-        $empty = [];
         if (self::precheck(['event_name' => 'x', 'event_id' => 'x'], $cfg)) {
             // Tracking was switched off after these were queued: drop them, as send() would have.
             DB::table('meta_event_queue')->whereIn('id', $ids)->delete();
 
-            return [0, count($ids)];
+            return [0, $stale + count($ids)];
         }
-        $events = [];
+        $pairs = [];
+        $malformed = [];
         foreach ($rows as $r) {
             $body = json_decode((string) $r->body, true);
             try {
-                $events[] = self::event(is_array($body) ? $body : [], $r->ip, $r->user_agent, null, $cfg);
+                $pairs[] = [$r->id, self::event(is_array($body) ? $body : [], $r->ip, $r->user_agent, null, $cfg)];
             } catch (\Throwable) {
-                $empty[] = $r->id; // malformed: never sendable
+                $malformed[] = $r->id; // never sendable
             }
         }
-        [$ok, $status] = $events === [] ? [true, 200] : self::post($cfg, $events, null);
-        if ($events !== []) {
-            MetaEventLog::write($events, 'browser', $ok, $status);
+        if ($malformed !== []) {
+            DB::table('meta_event_queue')->whereIn('id', $malformed)->delete();
         }
-        if ($ok || ($status >= 400 && $status < 500 && $status !== 429)) {
-            // Sent — or Facebook refused the batch as invalid, which a retry would not change
-            DB::table('meta_event_queue')->whereIn('id', $ids)->delete();
-            if (! $ok) {
-                logger()->warning('Meta CAPI batch refused', ['status' => $status, 'events' => count($events)]);
-            }
-
-            return $ok ? [count($events), count($empty)] : [0, count($ids)];
+        $done = ['sent' => [], 'invalid' => [], 'retry' => []];
+        if ($pairs !== []) {
+            self::sendSplitting($cfg, $pairs, $done);
         }
-        DB::table('meta_event_queue')->whereIn('id', $ids)->increment('attempts');
-        $dropped = DB::table('meta_event_queue')->whereIn('id', $ids)->where('attempts', '>=', 5)->delete();
+        $finished = [...$done['sent'], ...$done['invalid']];
+        if ($finished !== []) {
+            DB::table('meta_event_queue')->whereIn('id', $finished)->delete();
+        }
+        if ($done['invalid'] !== []) {
+            logger()->warning('Meta CAPI refused events', ['events' => count($done['invalid'])]);
+        }
+        if ($done['retry'] !== []) {
+            DB::table('meta_event_queue')->whereIn('id', $done['retry'])->increment('attempts');
+        }
 
-        return [0, $dropped];
+        return [count($done['sent']), $stale + count($malformed) + count($done['invalid'])];
+    }
+
+    /** @param list<array{0: int, 1: array}> $pairs queue row id + event */
+    private static function sendSplitting(array $cfg, array $pairs, array &$done): void
+    {
+        $events = array_column($pairs, 1);
+        try {
+            [$ok, $status, $meta] = self::post($cfg, $events, null);
+        } catch (\Throwable) {
+            [$ok, $status, $meta] = [false, 0, null]; // timeout / connection: try again next run
+        }
+        $class = $ok ? 'sent' : self::failureClass($status, $meta);
+        if ($class === 'invalid' && count($pairs) > 1) {
+            // Not logged here: each event is logged once, with the answer its own smaller batch gets.
+            $half = intdiv(count($pairs), 2);
+            self::sendSplitting($cfg, array_slice($pairs, 0, $half), $done);
+            self::sendSplitting($cfg, array_slice($pairs, $half), $done);
+
+            return;
+        }
+        MetaEventLog::write($events, 'browser', $ok, $status);
+        array_push($done[$class], ...array_column($pairs, 0));
+    }
+
+    /** 'retry' for rate limits, outages and token/permission trouble (a resend can work later); 'invalid' otherwise. */
+    private static function failureClass(int $status, mixed $meta): string
+    {
+        if ($status === 0 || $status === 429 || $status >= 500) {
+            return 'retry';
+        }
+        $code = is_array($meta) ? (int) ($meta['error']['code'] ?? 0) : 0;
+        // 1/2 temporary, 4/17/32/613/80004 rate limits, 10/200-299 permissions, 102/190 token. 100 (invalid parameter) is the event's own fault.
+        if (in_array($code, [1, 2, 4, 10, 17, 32, 102, 190, 613, 80004], true) || ($code >= 200 && $code < 300)) {
+            return 'retry';
+        }
+
+        return 'invalid';
     }
 
     /** The early answers of the original function; fills $cfg when the event can be sent. */
