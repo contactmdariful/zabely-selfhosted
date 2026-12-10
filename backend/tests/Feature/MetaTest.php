@@ -120,6 +120,9 @@ class MetaTest extends TestCase
         $this->assertArrayHasKey('client_ip_address', $data[0]['user_data']);
         $this->assertSame($ev['event_time'], $data[0]['event_time']);
         $this->assertSame(0, DB::table('meta_event_queue')->count());
+        // Each sent event is logged for Admin → Meta events, with Meta's answer
+        $this->assertSame(['sent'], DB::table('meta_event_log')->distinct()->pluck('status')->all());
+        $this->assertSame(3, DB::table('meta_event_log')->where('event_name', 'ViewContent')->where('source', 'browser-relay')->where('url', '/product/rack')->count());
 
         // Facebook down: kept and retried; after 5 failed tries dropped
         $this->graphStatus = 503;

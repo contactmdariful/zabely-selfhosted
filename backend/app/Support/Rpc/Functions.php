@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -641,6 +641,32 @@ final class Functions
 
             return ['success' => true, 'status' => $ev->old_value, 'payment_status' => $changes['payment_status'] ?? $o->payment_status];
         });
+    }
+
+    /**
+     * Meta events per Dhaka hour of one day (default today) from meta_event_log, next to the orders that came in,
+     * so a sudden drop in PageView / ViewContent / OrderPlaced is visible at a glance. Counts only.
+     */
+    public function admin_meta_event_stats(array $a): array
+    {
+        $this->requireStaff();
+        $day = is_string($a['_day'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $a['_day']) ? $a['_day'] : now('Asia/Dhaka')->format('Y-m-d');
+        $from = \Illuminate\Support\Carbon::parse($day.' 00:00:00', 'Asia/Dhaka')->utc();
+        $to = $from->copy()->addDay();
+        $range = [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')];
+        $hour = 'hour(date_add(created_at, interval 6 hour))';
+        $events = DB::table('meta_event_log')->whereBetween('created_at', $range)
+            ->selectRaw("$hour h, event_name, source, sum(status = 'sent') sent, sum(status <> 'sent') not_sent")
+            ->groupBy('h', 'event_name', 'source')->get()
+            ->map(fn ($r) => ['hour' => (int) $r->h, 'event' => $r->event_name, 'source' => $r->source, 'sent' => (int) $r->sent, 'not_sent' => (int) $r->not_sent])->all();
+        $orders = DB::table('orders')->whereBetween('created_at', $range)->where('is_deleted', 0)
+            ->selectRaw("$hour h, sum(status <> 'abandoned') orders, sum(status = 'abandoned') incomplete")
+            ->groupBy('h')->get()
+            ->map(fn ($r) => ['hour' => (int) $r->h, 'orders' => (int) $r->orders, 'incomplete' => (int) $r->incomplete])->all();
+
+        return ['day' => $day, 'events' => $events, 'orders' => $orders,
+            'waiting' => DB::table('meta_event_queue')->count(),
+            'last_sent_at' => DB::table('meta_event_log')->where('status', 'sent')->max('created_at')];
     }
 
     private function requireAccounting(): void

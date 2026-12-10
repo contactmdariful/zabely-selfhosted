@@ -28,6 +28,31 @@ trait ServesAppShell
         return null;
     }
 
+    /**
+     * The visitor's country (from their IP, the same lookup as /cdn-cgi/trace) and, on a product page, the product
+     * being viewed — placed at the top of <head> so the Meta Pixel snippet can send PageView and ViewContent while
+     * the HTML is still parsing, without waiting for a region request or for the app. Per visitor; never cached.
+     */
+    protected function withTrackingHints(string $html, ?array $view = null): string
+    {
+        try {
+            $req = request();
+            $ip = config('services.trust_cloudflare') && $req->header('cf-connecting-ip') ? (string) $req->header('cf-connecting-ip') : (string) $req->ip();
+            $cc = \App\Support\Geo\GeoCountry::of($ip);
+            $js = '';
+            if ($cc !== null && preg_match('/^[A-Z]{2}$/', $cc)) {
+                $js .= 'window.__zbGeo="'.$cc.'";';
+            }
+            if ($view !== null) {
+                $js .= 'window.__zbView='.json_encode($view, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).';';
+            }
+
+            return $js === '' ? $html : $this->afterCharset($html, '<script>'.$js.'</script>');
+        } catch (\Throwable) {
+            return $html;
+        }
+    }
+
     /** An anonymous /rest/v1 read (same access rules and response shape as the app's own request). */
     protected function read(string $table, array $query): array
     {

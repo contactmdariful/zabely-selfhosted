@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -27,7 +27,7 @@ import LazyMount from '@/components/common/LazyMount';
 import { productOffers } from '@/lib/productOffers';
 
 import { toast } from 'sonner';
-import { trackMetaEvent } from '@/lib/metaPixel';
+import { trackMetaEvent, claimEarlyProductView } from '@/lib/metaPixel';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 import {
   AlertDialog,
@@ -43,6 +43,7 @@ import {
 const RelatedProducts = lazyWithRetry(() => import('@/components/product/RelatedProducts'));
 
 const ProductDetail = () => {
+  const location = useLocation();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -109,8 +110,10 @@ const ProductDetail = () => {
   const selectedColorData = selectedColor 
     ? globalColors.find(c => c.name === selectedColor) : null;
 
+  // Exactly once per product view: a direct landing was already sent by the HTML snippet (same event for
+  // browser and server); every later view, including SPA navigation back to this product, is sent here.
   useEffect(() => {
-    if (product) {
+    if (product && !claimEarlyProductView(product.id)) {
       trackMetaEvent('ViewContent', {
         content_ids: [product.id],
         content_name: product.name_en,
@@ -120,7 +123,7 @@ const ProductDetail = () => {
         content_category: productCategories.length > 0 ? productCategories[0].name_en : undefined,
       });
     }
-  }, [product?.id]);
+  }, [product?.id, location.key]);
 
   if (isLoading) {
     return (

@@ -34,6 +34,12 @@ function isConsentRequiredRegion(): Promise<boolean> {
 }
 
 async function lookupConsentRegion(): Promise<boolean> {
+  // Pages the server renders carry the visitor's country already (same lookup as /cdn-cgi/trace): no request.
+  const given = typeof window !== "undefined" ? (window as unknown as { __zbGeo?: unknown }).__zbGeo : undefined;
+  if (typeof given === "string" && /^[A-Z]{2}$/.test(given) && given !== "XX" && given !== "T1") {
+    resolvedCountry = given;
+    return CONSENT_COUNTRIES.includes(given);
+  }
   try {
     const res = await fetch("/cdn-cgi/trace", { signal: AbortSignal.timeout(2000) });
     if (!res.ok) return true;
