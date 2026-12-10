@@ -227,7 +227,6 @@ const CheckoutModal = () => {
   // Regular price of the cart (each item's struck-out price where it has one) and what the offer saves.
   const regularTotal = items.reduce((sum, i) => sum + (i.comparePrice && i.comparePrice > i.price ? i.comparePrice : i.price) * i.quantity, 0);
   const offerSaving = Math.max(0, Math.round(regularTotal - subtotal));
-  const totalSaving = offerSaving + couponDiscount;
 
   // Draft persistence is local-only and cheap, so it stays on a short debounce.
   useEffect(() => {
@@ -495,42 +494,38 @@ const CheckoutModal = () => {
           </div>
 
           <div className="shrink-0 border-t border-border bg-background p-3 space-y-2">
-                        <div className="bg-muted/30 rounded-lg p-3 space-y-1" data-order-summary>
+                        {/* Compact summary (owner, Dec 2026): small rows, only the total stands out. */}
+                        <div className="space-y-0.5 rounded-lg bg-muted/30 px-3 py-2 text-[13px] leading-snug" data-order-summary>
                           {offerSaving > 0 && (
                             <>
-                              <div className="flex justify-between text-sm">
-                                <span className="text-muted-foreground">নিয়মিত মূল্য</span>
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">রেগুলার মূল্য</span>
                                 <span className="text-muted-foreground line-through">{bnTaka(regularTotal)}</span>
                               </div>
-                              <div className="flex justify-between text-sm" data-offer-discount>
+                              <div className="flex justify-between" data-offer-discount>
                                 <span className="text-muted-foreground">অফার ডিসকাউন্ট</span>
                                 <span className="font-semibold text-emerald-700">−{bnTaka(offerSaving)}</span>
                               </div>
                             </>
                           )}
-                          <div className="flex justify-between text-sm">
+                          <div className="flex justify-between">
                             <span className="text-muted-foreground">{offerSaving > 0 ? 'অফার মূল্য' : 'সাবটোটাল'}</span>
                             <span className="font-semibold">{bnTaka(subtotal)}</span>
                           </div>
-                          <div className="flex justify-between text-sm">
+                          <div className="flex justify-between">
                             <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
-                            <span className={freeShipping ? 'font-semibold text-primary' : ''}>{freeShipping ? 'ফ্রি' : shippingZone ? bnTaka(shippingCost) : 'ডেলিভারি এলাকা নির্বাচন করুন'}</span>
+                            <span className={freeShipping ? 'font-semibold text-primary' : ''}>{freeShipping ? 'ফ্রি' : shippingZone ? bnTaka(shippingCost) : 'এলাকা বেছে নিন'}</span>
                           </div>
                           {couponDiscount > 0 && (
-                            <div className="flex justify-between text-sm" data-coupon-line>
+                            <div className="flex justify-between" data-coupon-line>
                               <span className="text-muted-foreground">কুপন {couponQuote?.code}</span>
                               <span className="font-semibold text-emerald-700">−{bnTaka(couponDiscount)}</span>
                             </div>
                           )}
-                          <div className="flex justify-between font-bold text-base pt-1 border-t">
+                          <div className="mt-1 flex justify-between border-t pt-1.5 text-base font-bold">
                             <span>মোট</span>
                             <span className="text-primary">{bnTaka(total)}</span>
                           </div>
-                          {totalSaving > 0 && (
-                            <p className="mt-1 rounded-md bg-emerald-50 px-2 py-1.5 text-center text-sm font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" data-total-saving>
-                              এই অর্ডারে আপনি {bnTaka(totalSaving)} সাশ্রয় করছেন
-                            </p>
-                          )}
                         </div>
 
                       {submitError && (
