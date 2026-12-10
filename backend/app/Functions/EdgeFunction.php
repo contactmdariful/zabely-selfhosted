@@ -56,16 +56,13 @@ abstract class EdgeFunction
     }
 
     /**
-     * The visitor's IP. Like the Edge runtime this prefers Cloudflare's header — but only when the site
-     * is really behind Cloudflare (TRUST_CLOUDFLARE=true); otherwise the connection address, which a
-     * visitor cannot fake (on Supabase the platform proxy set X-Forwarded-For; here nothing does).
+     * The visitor's IP. Behind Cloudflare, CloudflareClientIp has already made CF-Connecting-IP the request IP —
+     * but only for requests that really come from a Cloudflare address. The header itself is never read here:
+     * the server's own address is public, and a request sent straight to it could put any IP in that header
+     * (to get round order IP blocks, order limits and fraud checks).
      */
     protected function clientIp(Request $request): ?string
     {
-        if (config('services.trust_cloudflare') && ($cf = $request->header('cf-connecting-ip'))) {
-            return $cf;
-        }
-
         return $request->ip();
     }
 }
