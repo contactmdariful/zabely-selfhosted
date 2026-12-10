@@ -83,7 +83,7 @@ async function visit(label, { slow = false, touchAt = null, stayMs = 10_000, che
   }
   await tab.waitForTimeout(Math.max(0, stayMs - at()));
   const queued = await tab.evaluate(() => (window.fbq?.queue || []).map((a) => `${a[0]}:${a[1]}`).join(' ')).catch(() => '?');
-  const lcp = await tab.evaluate(() => new Promise((r) => new PerformanceObserver((l) => r(Math.round(l.getEntries().at(-1)?.startTime || 0))).observe({ type: 'largest-contentful-paint', buffered: true }))).catch(() => 0);
+  const lcp = await tab.evaluate(() => new Promise((r) => { setTimeout(() => r(0), 500); new PerformanceObserver((l) => r(Math.round(l.getEntries().at(-1)?.startTime || 0))).observe({ type: 'largest-contentful-paint', buffered: true }); })).catch(() => 0);
   console.log(`\n=== ${label} (left after ${stayMs / 1000}s, LCP ${lcp}ms)`);
   for (const l of log) console.log('  ' + l);
   console.log(`  still waiting in fbq queue when the visitor left: ${queued || '(none)'}`);
