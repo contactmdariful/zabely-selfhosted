@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose, perf-ips]
 
 jobs:
   run:
@@ -154,6 +154,37 @@ jobs:
           for w in 421 422 423 424 425 426 427 428; do ( curl -s -o /dev/null -w "w=$w %{http_code} total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com/storage/v1/render/image/public/$P?width=$w&quality=75&resize=contain" ) & done; wait
           echo "-- direct object (static file via app)"
           for i in 1 2 3; do curl -s -o /dev/null -w "object try $i: %{http_code} %{size_download}B ttfb=%{time_starttransfer}s total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com/storage/v1/object/public/$P"; done
+          SH
+              ;;
+            perf-ips)
+              # Read-only: is one proxy address carrying most requests (the server may be throttling it)? Counts only.
+              $S 'bash -s' <<'SH'
+          f=~/access-logs/zabely.com-ssl_log
+          echo "== lines: $(wc -l < $f)  first $(head -1 $f | awk "{print \$4}")  last $(tail -1 $f | awk "{print \$4}")"
+          curl -s --max-time 10 https://www.cloudflare.com/ips-v4 -o /tmp/cfv4 && echo "cloudflare list: $(wc -l < /tmp/cfv4) ranges" || echo "cloudflare list: not reachable"
+          echo "-- top 10 client addresses (count, and whether in a Cloudflare range)"
+          awk '{print $1}' $f | sort | uniq -c | sort -rn | head -10 | while read n ip; do
+            in=$(python3 - "$ip" <<'PY'
+          import sys, ipaddress
+          ip = ipaddress.ip_address(sys.argv[1])
+          try:
+              nets = [ipaddress.ip_network(l.strip()) for l in open("/tmp/cfv4") if l.strip()]
+              print("cloudflare" if any(ip in n for n in nets if n.version == ip.version) else "other")
+          except Exception:
+              print("unknown")
+          PY
+            ); echo "$n $in"; done
+          echo "-- busiest second per address (requests in one second), top 8"
+          awk '{print $1, substr($4,2,20)}' $f | sort | uniq -c | sort -rn | head -8 | awk '{print $1" req in one second"}'
+          echo "-- static requests per second: how many seconds had more than 40 / 80 / 120 from a single address"
+          grep -E "\"GET /(assets|storage)/" $f | awk '{print $1, substr($4,2,20)}' | sort | uniq -c | awk '{ if ($1>40) a++; if ($1>80) b++; if ($1>120) c++ } END {print ">40: "a+0"  >80: "b+0"  >120: "c+0}'
+          echo "-- same for the last 2 hours of the log"
+          tail -n 6000 $f | grep -E "\"GET /(assets|storage)/" | awk '{print $1, substr($4,2,20)}' | sort | uniq -c | sort -rn | head -3 | awk '{print $1" static req in one second"}'
+          echo "== web server per-client limit settings (if readable)"
+          ls -la /usr/local/lsws/conf/ 2>&1 | head -5
+          grep -iE "perClient|staticReqPerSec|dynReqPerSec|outBandwidth|softLimit|hardLimit|banPeriod|gracePeriod" /usr/local/lsws/conf/httpd_config.xml 2>&1 | head -12
+          echo "== .htaccess hints"
+          grep -inE "remoteip|cf-connecting|limit|throttle|rewritecond.*(user|ip)" ~/public_html/.htaccess 2>/dev/null | head -10
           SH
               ;;
             tracking-audit)
