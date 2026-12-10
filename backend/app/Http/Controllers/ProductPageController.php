@@ -137,6 +137,7 @@ class ProductPageController extends Controller
         if ($snap !== null && str_contains($html, '<div id="root"></div>')) {
             $html = str_replace('<div id="root"></div>', '<div id="root">'.$snap.'</div>', $html);
             $html = preg_replace('/<html\b/i', '<html data-prerender-path="'.$e('/product/'.$slug).'"', $html, 1);
+            $html = $this->startAppAfterMainPhoto($html);
         }
 
         $html = $this->codeAtLowPriority($this->inlineStylesheet($html));

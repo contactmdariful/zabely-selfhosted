@@ -74,6 +74,10 @@ class HomePageTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('<div id="root"><header>H</header>', $html);
         $this->assertStringContainsString('data-prerender-path="/"', $html);
+        // With the snapshot, the app's code starts after the banner photo (loader at the end of <body>)
+        $this->assertStringNotContainsString('<script type="module"', $html);
+        $this->assertStringContainsString('<script data-app-loader>', $html);
+        $this->assertStringContainsString('"entry":"/assets/index-a.js"', $html);
 
         DB::table('banners')->where('title_en', 'Big offer')->update(['link_url' => '/shop']);
         DB::table('storefront_revision')->where('id', 1)->update(['rev' => 2]);

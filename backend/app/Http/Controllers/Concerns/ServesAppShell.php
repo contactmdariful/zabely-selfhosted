@@ -114,6 +114,39 @@ trait ServesAppShell
         return preg_replace('#<link rel="modulepreload" crossorigin href="#', '<link rel="modulepreload" crossorigin fetchpriority="low" href="', $html) ?? $html;
     }
 
+    /**
+     * With a prerendered first screen: the app's code starts downloading once the screen's main photo has
+     * loaded (or 2.5 s), so on a slow phone the photo gets the whole connection and paints first (PageSpeed
+     * LCP). The snapshot is on screen meanwhile; the app then replaces it as before (snapshotHandoff.ts).
+     */
+    protected function startAppAfterMainPhoto(string $html): string
+    {
+        $files = [];
+        $html = preg_replace_callback('#<script type="module" crossorigin(?: fetchpriority="low")? src="(/assets/[^"]+\.js)"></script>#', function ($m) use (&$files) {
+            $files['entry'] = $m[1];
+
+            return '';
+        }, $html, 1) ?? $html;
+        if (! isset($files['entry'])) {
+            return $html;
+        }
+        $preloads = [];
+        $html = preg_replace_callback('#<link rel="modulepreload" crossorigin(?: fetchpriority="low")? href="(/assets/[^"]+\.js)">#', function ($m) use (&$preloads) {
+            $preloads[] = $m[1];
+
+            return '';
+        }, $html) ?? $html;
+        $js = json_encode(['entry' => $files['entry'], 'preloads' => array_values(array_unique($preloads))], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
+        $loader = '<script data-app-loader>(function(c){var d=document,s=false;function go(){if(s)return;s=true;'
+            .'c.preloads.forEach(function(h){var l=d.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;d.head.appendChild(l)});'
+            .'var t=d.createElement("script");t.type="module";t.crossOrigin="";t.src=c.entry;d.body.appendChild(t)}'
+            .'var i=d.querySelector(\'#root img[fetchpriority="high"]\');if(!i||i.complete){go();return}'
+            .'i.addEventListener("load",go,{once:true});i.addEventListener("error",go,{once:true});setTimeout(go,2500)})('.$js.');</script>';
+        $pos = strripos($html, '</body>');
+
+        return $pos === false ? $html.$loader : substr($html, 0, $pos).$loader.substr($html, $pos);
+    }
+
     /** Puts a tag right after <meta charset> so its download starts before CSS and app code. */
     protected function afterCharset(string $html, string $tag): string
     {

@@ -77,6 +77,7 @@ class HomePageController extends Controller
         if ($snap !== null && str_contains($html, '<div id="root"></div>')) {
             $html = str_replace('<div id="root"></div>', '<div id="root">'.$snap.'</div>', $html);
             $html = preg_replace('/<html\b/i', '<html data-prerender-path="/"', $html, 1);
+            $html = $this->startAppAfterMainPhoto($html);
         }
 
         return $this->afterCharset($this->codeAtLowPriority($this->inlineStylesheet($html)), $this->bannerPreload($banners));
