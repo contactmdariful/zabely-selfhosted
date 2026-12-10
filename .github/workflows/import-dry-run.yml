@@ -17,6 +17,7 @@ jobs:
     defaults:
       run:
         working-directory: backend
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     services:
       mysql:
         image: mysql:8.0

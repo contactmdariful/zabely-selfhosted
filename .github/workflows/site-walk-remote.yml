@@ -15,6 +15,9 @@ on:
 jobs:
   walk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

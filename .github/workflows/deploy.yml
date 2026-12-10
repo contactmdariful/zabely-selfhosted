@@ -43,6 +43,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 45
     services:
       db:
@@ -62,6 +65,7 @@ jobs:
       CATCHUP: ${{ inputs.catchup && '1' || '0' }}
       CLOUDFLARE: ${{ inputs.cloudflare && 'true' || 'false' }}
     steps:
+      - uses: actions/checkout@v4
       - name: Check inputs
         env:
           CONFIRM: ${{ inputs.confirm }}
@@ -80,7 +84,6 @@ jobs:
           echo "RELEASE=$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}" >> $GITHUB_ENV
           echo "COPY_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
 
-      - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -240,4 +243,4 @@ jobs:
           echo "product page -> $(curl -s --max-time 20 "$SITE_URL/product/zabely-luxesteel-shoe-organizer-rack" | grep -o '__PRODUCT_BOOTSTRAP__\|data-prerender-path="[^"]*"' | sort -u | tr '\n' ' ')"
           echo "products -> $(curl -s --max-time 20 "$SITE_URL/rest/v1/products?select=id,cost_price&limit=1" -H 'apikey: x' | head -c 200)"
           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/up")
-          [ "$code" = 200 ] || { echo "Laravel /up answered $code"; $SSH "tail -n 40 ~/zabely-app/shared/storage/logs/laravel-\$(date -u +%F).log 2>/dev/null; ls ~/zabely-app/shared/storage/logs"; exit 1; }
+          [ "$code" = 200 ] || { echo "Laravel /up answered $code"; $SSH "grep -hE '\\.(ERROR|CRITICAL):' ~/zabely-app/shared/storage/logs/laravel-\$(date -u +%F).log 2>/dev/null | tail -n 20 | cut -c1-200"; exit 1; }
