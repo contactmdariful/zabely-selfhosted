@@ -322,7 +322,7 @@ const ProductDetail = () => {
             </div>
 
             <OfferBlock price={product.price} comparePrice={product.compare_price} discountPercent={offers.discountPercent}
-              savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null}
+              savings={offers.savings} offerEndsAt={offers.limitedOffer ? product.offer_ends_at : null} freeShipping={freeDelivery}
               onOrder={canBuy ? handleBuyNow : undefined} />
 
 
