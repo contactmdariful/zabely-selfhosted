@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose]
 
 jobs:
   run:
@@ -124,6 +124,36 @@ jobs:
           echo "zone of real orders: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->selectRaw("shipping_zone, count(*) n")->groupBy("shipping_zone")->pluck("n","shipping_zone")->toJson().PHP_EOL;
           '
           tail -n 2000 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep -oE "OrderRejected[^\"]{0,120}" | sort | uniq -c | head
+          SH
+              ;;
+            perf-diagnose)
+              # Read-only: why images are slow or broken for visitors (status codes in the access log, server load, origin speed).
+              $S 'bash -s' <<'SH'
+          echo "== load: $(cut -d" " -f1-3 /proc/loadavg)  cpus: $(nproc)"; free -m | head -2
+          for f in ~/access-logs/zabely.com-ssl_log ~/access-logs/zabely.com; do [ -f "$f" ] || continue
+            echo "== $f: $(head -1 "$f" | awk "{print \$4}") .. $(tail -1 "$f" | awk "{print \$4}")  lines: $(wc -l < "$f")"
+            echo "-- status by path class (all lines)"
+            awk '{p=$7; c="other"; if (p ~ /^\/storage\/v1\/render/) c="storage-render"; else if (p ~ /^\/storage\/v1\/object/) c="storage-object"; else if (p ~ /^\/assets\//) c="assets"; else if (p ~ /^\/rest\//) c="rest"; else if (p ~ /^\/functions\//) c="functions"; else if (p ~ /^\/product\//) c="product-page"; n[c" "$9]++} END {for (k in n) print n[k], k}' "$f" | sort -k2,2 -k3,3 | head -60
+            echo "-- non-2xx/3xx on images and assets, last 40"
+            grep -E "\"GET /(storage|assets)/" "$f" | awk '$9 !~ /^(200|206|301|302|304)$/ {print $4, $9, $7}' | cut -c1-160 | tail -n 40
+            echo "-- the same, by status"
+            grep -E "\"GET /(storage|assets)/" "$f" | awk '{print $9}' | sort | uniq -c | sort -rn | head
+            echo "-- distinct client IPs in the last 5000 lines and top 5"
+            tail -n 5000 "$f" | awk '{print $1}' | sort | uniq -c | sort -rn | head -5
+          done
+          echo "== error logs mentioning limits or timeouts"
+          for f in ~/logs/*error* ~/public_html/error_log ~/zabely-app/current/public/error_log; do [ -f "$f" ] || continue; echo "-- $f"; tail -n 300 "$f" | grep -iE "limit|timeout|timed out|memory|killed|resource|508|php-fpm|lsphp" | cut -c1-200 | tail -n 10; done
+          echo "== running php processes: $(ps -u $(id -u) -o comm= | grep -c php)"
+          echo "== origin timing (direct to server, no Cloudflare), 3 tries each"
+          for u in /assets/logo-CaB0T72F.png /favicon.ico /up; do for i in 1 2 3; do curl -s -o /dev/null -w "$u try $i: %{http_code} %{size_download}B connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com$u"; done; done
+          IMG=$(cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("product_images")->whereNotNull("image_url")->value("image_url");' 2>/dev/null | head -1)
+          echo "image: $IMG"
+          P=$(echo "$IMG" | sed -E 's#.*/storage/v1/object/public/##; s#\?.*##')
+          for w in 411 412 413; do curl -s -o /dev/null -w "render w=$w (uncached variant): %{http_code} %{size_download}B ttfb=%{time_starttransfer}s total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com/storage/v1/render/image/public/$P?width=$w&quality=75&resize=contain"; done
+          echo "-- 8 parallel renders (new widths)"
+          for w in 421 422 423 424 425 426 427 428; do ( curl -s -o /dev/null -w "w=$w %{http_code} total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com/storage/v1/render/image/public/$P?width=$w&quality=75&resize=contain" ) & done; wait
+          echo "-- direct object (static file via app)"
+          for i in 1 2 3; do curl -s -o /dev/null -w "object try $i: %{http_code} %{size_download}B ttfb=%{time_starttransfer}s total=%{time_total}s\n" -k --connect-to zabely.com:443:127.0.0.1:443 "https://zabely.com/storage/v1/object/public/$P"; done
           SH
               ;;
             tracking-audit)
