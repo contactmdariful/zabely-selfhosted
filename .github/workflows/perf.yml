@@ -92,3 +92,37 @@ jobs:
               ' "$url #$i"
             done
           done
+
+  lcp-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Which paint is the largest (phone, slow network) and when the app takes over
+        run: |
+          npm i playwright-core@1.49 >/dev/null 2>&1
+          cat > probe.mjs <<'JS'
+          import { chromium } from 'playwright-core';
+          const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+          for (const url of ['https://zabely.com/', 'https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack']) {
+            const ctx = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
+            const page = await ctx.newPage();
+            const cdp = await ctx.newCDPSession(page);
+            await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });
+            await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+            await page.addInitScript(() => {
+              window.__lcp = [];
+              new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp.push({ t: Math.round(e.startTime), size: e.size, tag: e.element?.tagName, src: (e.url || e.element?.textContent || '').slice(-70), inRoot: !!e.element?.closest?.('#root'), connected: !!e.element?.isConnected }); }).observe({ type: 'largest-contentful-paint', buffered: true });
+              new MutationObserver(() => { if (!window.__handoff && document.querySelector('#root') && !document.querySelector('#root [data-hero], #root [data-order-source]')?.closest('[data-snapshot]')) {} }).observe(document, { childList: true, subtree: true });
+              window.__t0 = performance.now();
+            });
+            await page.goto(url, { waitUntil: 'load', timeout: 60000 });
+            await page.waitForTimeout(8000);
+            const r = await page.evaluate(() => ({ lcp: window.__lcp, fcp: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0),
+              res: performance.getEntriesByType('resource').filter((x) => /banners|product-images|assets\/index|router/.test(x.name)).slice(0, 8).map((x) => [x.name.slice(-60), Math.round(x.startTime), Math.round(x.responseEnd)]) }));
+            console.log(url, JSON.stringify(r));
+            await ctx.close();
+          }
+          await browser.close();
+          JS
+          node probe.mjs
+
