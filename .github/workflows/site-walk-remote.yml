@@ -9,7 +9,7 @@ on:
         description: 'Site address'
         default: 'https://zabely.com'
       script:
-        description: 'site-walk.mjs, pixel-probe.mjs or cart-refresh.mjs'
+        description: 'site-walk.mjs, pixel-probe.mjs, landing-probe.mjs or cart-refresh.mjs'
         default: 'site-walk.mjs'
 
 jobs:

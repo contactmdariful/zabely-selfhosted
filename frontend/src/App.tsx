@@ -111,6 +111,7 @@ const AdminInventory = lazyRetry(() => import("./pages/admin/Inventory"));
 const AdminMenus = lazyRetry(() => import("./pages/admin/Menus"));
 const AdminReviews = lazyRetry(() => import("./pages/admin/Reviews"));
 const AdminCoupons = lazyRetry(() => import("./pages/admin/Coupons"));
+const AdminMetaEvents = lazyRetry(() => import("./pages/admin/MetaEvents"));
 const AdminContentManager = lazyRetry(() => import("./pages/admin/ContentManager"));
 const AdminStaticPages = lazyRetry(() => import("./pages/admin/StaticPages"));
 const AdminAccounting = lazyRetry(() => import("./pages/admin/Accounting"));
@@ -389,6 +390,14 @@ const App = () => (
                       element={
                         <ProtectedRoute requireAdmin>
                           <AdminMenus />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/meta-events"
+                      element={
+                        <ProtectedRoute>
+                          <AdminMetaEvents />
                         </ProtectedRoute>
                       }
                     />

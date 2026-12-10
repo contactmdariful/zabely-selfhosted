@@ -77,6 +77,7 @@ function mem(){var m={};return{getItem:function(k){return Object.prototype.hasOw
     <meta name="author" content="Zabely.com" />
 
     <!-- Preconnect to critical origins -->
+    <link rel="preconnect" href="https://connect.facebook.net" />
     <link rel="preconnect" href="https://i.ytimg.com" />
 
     <!-- Inter and Outfit are self-hosted (src/index.css): no Google Fonts round trip. -->
@@ -145,30 +146,42 @@ function mem(){var m={};return{getItem:function(k){return Object.prototype.hasOw
   }
   </script>
     <script>
-/* Early Meta Pixel: PageView at HTML parse on zabely.com only (never /admin, preview or localhost).
-   The app later sends the server copy with the same event ID. */
+/* Early Meta Pixel: PageView (and ViewContent on a product page) while the HTML is still parsing, on zabely.com only
+   (never /admin, preview or localhost). fbevents.js starts downloading at once (async, it never blocks the page).
+   The server copy of each event goes out from here too, with the same event ID, so it no longer waits for the app;
+   the app then skips these two. The visitor's country comes with the page (window.__zbGeo, set by the server) so
+   there is no region request first; pages without it ask /cdn-cgi/trace as before. */
 (function(){try{
- /* fbevents.js (~220 KB) downloads on the visitor's first touch, scroll or key (or after 15 s), so it never
-    slows the first screen. Calls made before then wait in fbq.queue and are sent when it arrives, PageView
-    included; the server copy of every event (same event ID, _fbp/_fbc set above) goes out at once anyway. */
  var P="1683882529414931",h=location.hostname;
  if(location.protocol!=="https:"||(h!=="zabely.com"&&h!=="www.zabely.com")||/^\/admin(\/|$)/.test(location.pathname))return;
  var q=new URLSearchParams(location.search).get("fbclid");
  if(navigator.globalPrivacyControl===true||navigator.doNotTrack==="1"||navigator.doNotTrack==="yes")return;
  var c=null;try{var s=JSON.parse(localStorage.getItem("cookie_consent_advertising")||"null");if(s&&(s.choice==="denied"||(s.choice==="granted"&&Date.now()-s.at<365*864e5)))c=s.choice;if(localStorage.getItem("zb_meta_pixel_off")==="1")return;}catch(e){}
  if(c==="denied")return;
- var id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2));
- var E=window.__zbMetaEarly={pixel:P,pageViewId:id,path:location.pathname,fired:false,claimed:false};
+ var uid=function(){return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)};
+ var id=uid(),V=window.__zbView;if(!V||V.path!==location.pathname||!V.id)V=null;
+ var E=window.__zbMetaEarly={pixel:P,pageViewId:id,path:location.pathname,fired:false,claimed:false,serverSent:false,view:V?{id:uid(),productId:V.id,path:V.path,sent:false,claimed:false}:null};
+ function src(){var u=new URL(location.href),o=[];u.searchParams.forEach(function(v,k){if(/^utm_[a-z_]{1,20}$/.test(k)||k==="fbclid")o.push(encodeURIComponent(k)+"="+encodeURIComponent(v.slice(0,500)))});return u.origin+u.pathname+(o.length?"?"+o.join("&"):"")}
+ function relay(name,eid,custom,ids,hm){try{var b={event_name:name,event_id:eid,event_time:Math.floor(Date.now()/1000),event_source_url:src(),client_user_agent:navigator.userAgent,user_data:ids,custom_data:custom};if(hm)b.hashed_matching=hm;fetch("/functions/v1/meta-capi",{method:"POST",keepalive:true,headers:{"content-type":"application/json"},body:JSON.stringify(b)}).catch(function(){})}catch(e){}}
  function fire(country){
   if(E.claimed||E.fired||location.pathname!==E.path||navigator.globalPrivacyControl===true||navigator.doNotTrack==="1"||navigator.doNotTrack==="yes")return;
   try{var latest=JSON.parse(localStorage.getItem("cookie_consent_advertising")||"null");if(latest&&latest.choice==="denied")return;}catch(e){}
-  if(q&&/^[A-Za-z0-9_-]{1,500}$/.test(q)){try{var o=JSON.parse(localStorage.getItem("zb_fbclid")||"null");if(!o||o.id!==q||Date.now()-o.at>=90*864e5)o={id:q,at:Date.now()};localStorage.setItem("zb_fbclid",JSON.stringify(o));document.cookie="_fbc=fb.1."+o.at+"."+o.id+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}}
-  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];n.disablePushState=!0;n.allowDuplicatePageViews=!1;t=b.createElement(e);t.async=!0;t.src=v;t.dataset.fbPixel="true";s=b.getElementsByTagName(e)[0];var go=function(){if(!t.parentNode)s.parentNode.insertBefore(t,s)};if(!f.addEventListener)go();else{["pointerdown","touchstart","scroll","keydown"].forEach(function(ev){f.addEventListener(ev,go,{once:true,passive:true})});f.setTimeout(go,15000)}}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
-  var m={},pref=null;try{pref=JSON.parse(localStorage.getItem("zb_meta_matching_choice_v1")||"null");var st=JSON.parse(localStorage.getItem("zb_meta_match_v1")||"null");if(pref!==false&&(country==="BD"||(c==="granted"&&pref===true))&&st&&st.at<=Date.now()&&Date.now()-st.at<180*864e5)for(var k in st.v)if(/^(ph|em|fn|ln|ct|st|zp|country|external_id)$/.test(k)&&/^[a-f0-9]{64}$/.test(st.v[k]))m[k]=st.v[k];var device=localStorage.getItem("mf_device_id");if(!device){device=crypto.randomUUID();localStorage.setItem("mf_device_id",device);}m.external_id=device;var cookie=document.cookie.match(/(?:^|;\s*)_fbp=(fb\.[12]\.\d{13}\.[A-Za-z0-9_-]+)/);if(!cookie)document.cookie="_fbp=fb.1."+Date.now()+"."+Math.floor(Math.random()*1e10)+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}
+  var ids={},o=null;
+  if(q&&/^[A-Za-z0-9_-]{1,500}$/.test(q)){try{o=JSON.parse(localStorage.getItem("zb_fbclid")||"null");if(!o||o.id!==q||Date.now()-o.at>=90*864e5)o={id:q,at:Date.now()};localStorage.setItem("zb_fbclid",JSON.stringify(o));}catch(e){o={id:q,at:Date.now()}}try{document.cookie="_fbc=fb.1."+o.at+"."+o.id+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}}
+  else{try{var so=JSON.parse(localStorage.getItem("zb_fbclid")||"null");if(so&&/^[A-Za-z0-9_-]{1,500}$/.test(so.id)&&so.at>0&&Date.now()-so.at<90*864e5)o=so;}catch(e){}}
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];n.disablePushState=!0;n.allowDuplicatePageViews=!1;t=b.createElement(e);t.async=!0;t.src=v;t.dataset.fbPixel="true";s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
+  var m={},hm=null,pref=null;try{pref=JSON.parse(localStorage.getItem("zb_meta_matching_choice_v1")||"null");var st=JSON.parse(localStorage.getItem("zb_meta_match_v1")||"null");if(pref!==false&&(country==="BD"||(c==="granted"&&pref===true))&&st&&st.at<=Date.now()&&Date.now()-st.at<180*864e5)for(var k in st.v)if(/^(ph|em|fn|ln|ct|st|zp|country|external_id)$/.test(k)&&/^[a-f0-9]{64}$/.test(st.v[k])){m[k]=st.v[k];if(k!=="external_id"){hm=hm||{};hm[k]=st.v[k]}}}catch(e){}
+  var device=null;try{device=localStorage.getItem("mf_device_id");if(!device){device=uid();localStorage.setItem("mf_device_id",device);}}catch(e){device=device||uid()}
+  if(device){m.external_id=device;ids.external_id=device}
+  var fbp=null;try{var ck=document.cookie.match(/(?:^|;\s*)_fbp=(fb\.[12]\.\d{13}\.[A-Za-z0-9_-]+)/);fbp=ck?ck[1]:"fb.1."+Date.now()+"."+Math.floor(Math.random()*1e10);if(!ck)document.cookie="_fbp="+fbp+"; Max-Age=7776000; Path=/; Domain=zabely.com; SameSite=Lax; Secure";}catch(e){}
+  if(fbp)ids.fbp=fbp;if(o){ids.fbc="fb.1."+o.at+"."+o.id;ids.fbclid=o.id;ids.click_observed_at=o.at}
   fbq("consent","grant");fbq("set","autoConfig",false,P);fbq("init",P,m);fbq("track","PageView",{},{eventID:id});E.fired=true;
+  relay("PageView",id,{},ids,hm);E.serverSent=true;
+  if(E.view){var cd={content_ids:[V.id],content_name:V.name,content_type:"product",value:V.price,currency:"BDT"};fbq("track","ViewContent",cd,{eventID:E.view.id});relay("ViewContent",E.view.id,cd,ids,hm);E.view.sent=true}
  }
  if(c==="granted"){fire();return;}
  var C="AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,IS,LI,NO,GB,CH,RE,GP,MQ,GF,YT,MF,AX,CA".split(",");
+ var G=window.__zbGeo;if(typeof G==="string"&&/^[A-Z]{2}$/.test(G)&&G!=="XX"&&G!=="T1"){if(C.indexOf(G)<0)fire(G);return;}
  fetch("/cdn-cgi/trace").then(function(r){return r.ok?r.text():""}).then(function(t){var hh=(t.match(/^h=(.+)$/m)||[])[1],l=(t.match(/^loc=([A-Z0-9]{2})$/m)||[])[1];if(hh===location.hostname&&l&&l!=="XX"&&l!=="T1"&&C.indexOf(l)<0)fire(l);}).catch(function(){});
 }catch(e){}})();
     </script>

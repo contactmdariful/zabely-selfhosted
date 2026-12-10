@@ -53,7 +53,9 @@ class ProductPageTest extends TestCase
         $this->assertStringContainsString('<meta property="og:image" content="https://zabely.com/storage/v1/object/public/product-images/rack.webp" />', $html);
         $this->assertStringContainsString('content="স্টিলের ৪ লেয়ার র‍্যাক"', $html);
         // Photo preload first in <head>, phone-sized render URL
-        $this->assertMatchesRegularExpression('#<meta charset="UTF-8" /><link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/product-images/rack.webp\?width=600&amp;quality=75&amp;resize=contain"#', $html);
+        $this->assertMatchesRegularExpression('#<meta charset="UTF-8" />(<script>[^<]*</script>)?<link rel="preload" as="image" href="https://zabely.com/storage/v1/render/image/public/product-images/rack.webp\?width=600&amp;quality=75&amp;resize=contain"#', $html);
+        // The product being viewed, for the Pixel snippet's ViewContent at parse time (public fields only)
+        $this->assertMatchesRegularExpression('#<script>(window.__zbGeo="[A-Z]{2}";)?window.__zbView=\{"id":"[0-9a-f-]{36}","name":"[^"]*","price":2999(\.0)?,"path":"/product/shoe-rack"\};</script>#', $html);
         // Only the product page's own code (not the entry's)
         $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/ProductDetail-c.js">', $html);
         $this->assertStringContainsString('<link rel="modulepreload" crossorigin fetchpriority="low" href="/assets/offers-d.js">', $html);

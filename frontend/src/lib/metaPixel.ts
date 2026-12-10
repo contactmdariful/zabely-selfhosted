@@ -173,15 +173,26 @@ export function browserIds():Record<string,string>{
 let navigation:string|undefined,sentNavigation:string|undefined,inflightNavigation:string|undefined;
 // One PageView per navigation; a page viewed before consent is recorded once consent is given.
 let earlyUsed=false;
+type EarlyMeta={pageViewId:string;path:string;fired:boolean;claimed?:boolean;serverSent?:boolean;view?:{id:string;productId:string;path:string;sent:boolean;claimed:boolean}|null};
+const earlyMeta=()=>(window as unknown as {__zbMetaEarly?:EarlyMeta}).__zbMetaEarly;
 export function trackNavigation(key:string){
- navigation=key;if(sentNavigation===key||inflightNavigation===key)return;inflightNavigation=key;
- const early=(window as unknown as {__zbMetaEarly?:{pageViewId:string;path:string;fired:boolean;claimed?:boolean}}).__zbMetaEarly;
+ navigation=key;if(sentNavigation===key||inflightNavigation===key)return;
+ const early=earlyMeta();
  // Claim synchronously, before region/config promises settle. An early loader still
  // waiting on its lookup must not fire a second browser PageView after React does.
  if(early&&!early.fired)early.claimed=true;
  const reuse=!earlyUsed&&early?.fired&&early.path===window.location.pathname;
  if(reuse)earlyUsed=true;
+ // The HTML snippet already sent this landing PageView, browser and server copy (same ID).
+ if(reuse&&early?.serverSent){sentNavigation=key;return;}
+ inflightNavigation=key;
  void trackMetaEvent('PageView',{},reuse&&early?{eventId:early.pageViewId,serverOnly:true}:{}).then(ok=>{if(ok)sentNavigation=key;}).finally(()=>{if(inflightNavigation===key)inflightNavigation=undefined;});
+}
+/** True when the HTML snippet already sent ViewContent (browser + server) for this landing on this product; claims it once. */
+export function claimEarlyProductView(productId:string):boolean{
+ const v=earlyMeta()?.view;
+ if(!v||!v.sent||v.claimed||v.productId!==productId||v.path!==window.location.pathname)return false;
+ v.claimed=true;return true;
 }
 export {syncMetaConsent};
 // Operational WhatsApp formatting only; this does not transmit to Meta.

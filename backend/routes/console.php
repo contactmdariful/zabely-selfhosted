@@ -14,5 +14,6 @@ Schedule::command('zabely:sync-courier-status')->everyThirtyMinutes()->withoutOv
 Schedule::command('zabely:sync-courier-payments')->hourlyAt(17)->withoutOverlapping(15);
 Schedule::command('zabely:low-stock-alert')->everyMinute()->withoutOverlapping(5);
 Schedule::command('zabely:send-meta-events')->everyMinute()->withoutOverlapping(3);
+Schedule::call(fn () => \App\Support\Meta\MetaEventLog::prune(30))->dailyAt('03:17')->name('prune-meta-event-log')->withoutOverlapping(10);
 Schedule::command('zabely:catch-up-orders')->everyFiveMinutes()->withoutOverlapping(10)
     ->when(fn () => ($s = config('services.catchup_since')) && now()->lt(\Illuminate\Support\Carbon::parse($s)->addDays(3)));

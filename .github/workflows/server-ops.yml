@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit]
 
 jobs:
   run:
@@ -124,6 +124,44 @@ jobs:
           echo "zone of real orders: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->selectRaw("shipping_zone, count(*) n")->groupBy("shipping_zone")->pluck("n","shipping_zone")->toJson().PHP_EOL;
           '
           tail -n 2000 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep -oE "OrderRejected[^\"]{0,120}" | sort | uniq -c | head
+          SH
+              ;;
+            tracking-audit)
+              # Read-only, counts only (public log): orders, checkout requests and Meta event traffic since 9 Dec 12:00 Dhaka.
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          echo "== live release: $(readlink ~/zabely-app/current | xargs basename)   load: $(cut -d" " -f1-3 /proc/loadavg)"
+          echo "== cron: $(crontab -l 2>/dev/null | grep -c schedule:run) schedule:run line(s)"
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $since = "2026-12-09 06:00:00";
+          echo "orders by Dhaka hour (status:count):".PHP_EOL;
+          foreach (DB::table("orders")->where("created_at",">=",$since)->selectRaw("date_format(date_add(created_at, interval 6 hour), \"%m-%d %H\") h, status, count(*) n")->groupBy("h","status")->orderBy("h")->get()->groupBy("h") as $h => $rows) echo "   $h ".$rows->map(fn($r)=>"$r->status:$r->n")->join(" ").PHP_EOL;
+          echo "real orders (not abandoned) since: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->count().PHP_EOL;
+          echo "orders 10 Dec 12:30-13:30 Dhaka: ".DB::table("orders")->whereBetween("created_at",["2026-12-10 06:30:00","2026-12-10 07:30:00"])->get(["order_number","status","created_at","fbp","fbc","meta_checkout_url"])->map(fn($o)=>"#$o->order_number $o->status $o->created_at fbp=".($o->fbp?"y":"n")." fbc=".($o->fbc?"y":"n")." url=".parse_url((string)$o->meta_checkout_url, PHP_URL_PATH))->join(" | ").PHP_EOL;
+          echo "abandoned checkouts by Dhaka hour: ".DB::table("abandoned_checkouts")->where("created_at",">=",$since)->selectRaw("date_format(date_add(created_at, interval 6 hour), \"%d-%H\") h, count(*) n")->groupBy("h")->orderBy("h")->pluck("n","h")->toJson().PHP_EOL;
+          echo "order limit notifications since: ".DB::table("order_limit_notifications")->where("notified_at",">=",$since)->count().PHP_EOL;
+          echo "blocked entries by type: ".DB::table("blocked_entries")->selectRaw("type, count(*) n")->groupBy("type")->pluck("n","type")->toJson().PHP_EOL;
+          echo "order limit setting: ".DB::table("site_settings")->where("key","order_limit_config")->value("value").PHP_EOL;
+          $cfg = json_decode((string) DB::table("site_settings")->where("key","meta_tracking_config")->value("value"), true) ?: [];
+          echo "meta config: ".json_encode(array_intersect_key($cfg, array_flip(["browser_pixel_enabled","server_capi_enabled","phase2_enabled","purchase_customer_matching","site_url","debug_enabled"]))).PHP_EOL;
+          echo "consent setting: ".DB::table("site_settings")->where("key","like","%consent%")->pluck("value","key")->toJson().PHP_EOL;
+          echo "meta queue waiting: ".DB::table("meta_event_queue")->count()." oldest: ".DB::table("meta_event_queue")->min("created_at")." max attempts: ".DB::table("meta_event_queue")->max("attempts").PHP_EOL;
+          try { echo "failed_jobs: ".DB::table("failed_jobs")->count().PHP_EOL; } catch (\Throwable $e) { echo "failed_jobs: n/a".PHP_EOL; }
+          echo "purchase events since: ".DB::table("fb_purchase_events")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")->toJson().PHP_EOL;
+          '
+          for f in ~/access-logs/zabely.com-ssl_log ~/access-logs/zabely.com; do [ -f "$f" ] || continue
+            echo "== $f  first: $(head -1 "$f" | awk "{print \$4}")  last: $(tail -1 "$f" | awk "{print \$4}")"
+            echo "-- place-order by hour (UTC) and status:"; grep -E "\"POST /functions/v1/place-order" "$f" | awk "{split(\$4,a,\":\"); print a[2], \$9}" | sort | uniq -c
+            echo "-- meta-capi by hour (UTC) and status:"; grep -E "\"POST /functions/v1/meta-capi" "$f" | awk "{split(\$4,a,\":\"); print a[2], \$9}" | sort | uniq -c
+            echo "-- cdn-cgi/trace by status:"; grep -E "\"GET /cdn-cgi/trace" "$f" | awk "{print \$9}" | sort | uniq -c
+            echo "-- product page GETs by hour (UTC) and status:"; grep -E "\"GET /product/" "$f" | awk "{split(\$4,a,\":\"); print a[2], \$9}" | sort | uniq -c
+            echo "-- POST status overall:"; grep -E "\"POST /functions/v1/" "$f" | awk "{print \$7, \$9}" | sed "s/?.*//" | sort | uniq -c | sort -rn | head -20
+            echo "-- FB in-app share of product GETs: $(grep -E "\"GET /product/" "$f" | grep -cE "FBAN|FBAV|FB_IAB") of $(grep -cE "\"GET /product/" "$f")"
+          done
+          for d in 2026-12-09 2026-12-10; do L=~/zabely-app/shared/storage/logs/laravel-$d.log; [ -f $L ] || continue
+            echo "== laravel $d error/warning kinds:"; grep -oE "production\.(ERROR|WARNING|CRITICAL): [A-Za-z_ 0-9-]{0,60}" $L | sort | uniq -c | sort -rn | head -20
+            echo "-- order error details:"; grep -hE "PLACE_ORDER_E|NOTIFICATION_E|META_DISPATCH" $L | sed -E "s/^\[([^]]*)\].*(PLACE_ORDER_E[0-9]+|ORDER_STATUS_NOTIFICATION_E[0-9]+|META_DISPATCH_E[0-9]+)/\1 \2/" | cut -c1-200 | tail -5
+          done
           SH
               ;;
             recent-errors)

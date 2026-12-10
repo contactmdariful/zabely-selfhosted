@@ -7,7 +7,9 @@ export function productionUrl(raw: unknown): string | null {
   try {
     const u = new URL(String(raw));
     if (u.protocol !== 'https:' || !['zabely.com', 'www.zabely.com'].includes(u.hostname) || u.port || u.username || u.password || /^\/admin(?:\/|$)/.test(u.pathname)) return null;
-    return u.origin + u.pathname; // no referrer queries, names, email or click IDs in event URLs
+    // Only the ad's own tags (utm_*, fbclid) stay, so Meta sees the landing URL; nothing a visitor typed.
+    const keep = [...u.searchParams].filter(([k]) => /^utm_[a-z_]{1,20}$/.test(k) || k === 'fbclid').map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v.slice(0, 500))}`);
+    return u.origin + u.pathname + (keep.length ? `?${keep.join('&')}` : '');
   } catch { return null; }
 }
 export function productionOrigin(raw: string | null): boolean {

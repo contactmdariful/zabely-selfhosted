@@ -159,7 +159,20 @@ final class OrderEffects
             return null;
         }
 
-        return 'https://'.$host.$path;
+        // Keep only the ad's own tags (utm_*, fbclid) so Meta sees the landing URL; nothing a visitor typed.
+        $query = '';
+        if (isset($u['query'])) {
+            parse_str($u['query'], $q);
+            $keep = [];
+            foreach ($q as $k => $v) {
+                if (is_string($v) && (preg_match('/^utm_[a-z_]{1,20}$/', (string) $k) || $k === 'fbclid')) {
+                    $keep[$k] = substr($v, 0, 500);
+                }
+            }
+            $query = $keep ? '?'.http_build_query($keep, '', '&', PHP_QUERY_RFC3986) : '';
+        }
+
+        return 'https://'.$host.$path.$query;
     }
 
     /** checkoutSnapshot(): checkout page URL, browser user agent and ad-click time saved on the order. */

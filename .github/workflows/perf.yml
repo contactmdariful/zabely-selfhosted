@@ -1,6 +1,7 @@
 name: Speed check
 
 # Measures where time goes on the live site. Read-only (a temporary OPcache probe file is removed).
+# Meta Pixel and our event relay are blocked in every browser run, so measuring sends nothing to Meta.
 on:
   workflow_dispatch:
 
@@ -73,7 +74,7 @@ jobs:
                     echo "home snapshot: $(curl -s https://zabely.com/ | grep -o 'data-prerender-path="[^"]*"\|__HOMEPAGE_BOOTSTRAP__\|data-hero-preload' | sort -u | tr '\n' ' ')"
           for url in "https://zabely.com/" "https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack"; do
             for i in 1 2 3; do
-              lighthouse "$url" --quiet --only-categories=performance --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=/tmp/lh.json >/dev/null 2>&1 || { echo "lighthouse failed"; continue; }
+              lighthouse "$url" --quiet --blocked-url-patterns="*facebook.net*" --blocked-url-patterns="*facebook.com*" --blocked-url-patterns="*/functions/v1/meta-capi*" --blocked-url-patterns="*/functions/v1/abandoned-checkout*" --only-categories=performance --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=/tmp/lh.json >/dev/null 2>&1 || { echo "lighthouse failed"; continue; }
               node -e '
                 const r=require("/tmp/lh.json"),a=r.audits,n=k=>a[k]?.numericValue;
                 const lcpEl=a["largest-contentful-paint-element"]?.details?.items?.[0]?.items?.[0]?.node?.snippet||"";
@@ -135,6 +136,8 @@ jobs:
           const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
           for (const url of ['https://zabely.com/', 'https://zabely.com/product/zabely-luxesteel-shoe-organizer-rack']) {
             const ctx = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
+            // Measuring must never send events to Meta.
+            await ctx.route(/facebook\.(com|net)|\/functions\/v1\/(meta-capi|abandoned-checkout)/, (r) => r.fulfill({ status: 204, body: '' }));
             const page = await ctx.newPage();
             const cdp = await ctx.newCDPSession(page);
             await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6 * 1024 * 1024 / 8, uploadThroughput: 750 * 1024 / 8 });

@@ -41,6 +41,8 @@ class HomePageController extends Controller
             $html = $shell;
         }
 
+        $html = $this->withTrackingHints($html);
+
         return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']);
     }
 
