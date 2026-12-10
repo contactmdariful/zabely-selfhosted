@@ -19,8 +19,17 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Hide the typed-in values in this public log
+        shell: bash
+        run: jq -r '.inputs // {} | to_entries[] | select(.key != "base" and (.value|tostring) != "" and (.value|tostring) != "true" and (.value|tostring) != "false") | "::add-mask::" + (.value|tostring)' "$GITHUB_EVENT_PATH"
       - name: Run on the server
         env:
           KEY: ${{ secrets.CPANEL_SSH_KEY }}

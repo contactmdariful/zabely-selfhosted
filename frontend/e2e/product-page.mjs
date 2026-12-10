@@ -106,8 +106,13 @@ await step(admin.tab, 'admin: quantity offer and a suggested product', async () 
   await tab.getByRole('checkbox', { name: other.name_en }).click();
   const tierVals = () => tab.evaluate(() => [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value).join('/') + ' forms=' + document.querySelectorAll('form[data-form-instance]').length + ' w=' + innerWidth);
   console.log('  t0:', await tierVals());
-  await tab.waitForTimeout(1500);
-  console.log('  t+1.5s:', await tierVals());
+  // Watch for a few seconds: does the form get replaced (new instance) or its offer rows emptied?
+  const watch = [];
+  for (let i = 0; i < 12; i++) {
+    watch.push(await tab.evaluate(() => (document.querySelector('form[data-form-instance]')?.getAttribute('data-form-instance') || 'none') + ':' + document.querySelectorAll('[data-quantity-tiers-editor] input').length + (document.querySelector('[data-cross-sell-picker] [data-state="checked"]') ? 'c' : '')));
+    await tab.waitForTimeout(250);
+  }
+  console.log('  watch:', watch.join(' '));
   console.log('  editor before save:', JSON.stringify(await tab.evaluate(() => ({ tiers: document.querySelector('[data-quantity-tiers-editor]')?.innerText.slice(0, 200), inputs: [...document.querySelectorAll('[data-quantity-tiers-editor] input')].map((i) => i.value), url: location.pathname }))));
   await tab.screenshot({ path: `${OUT}/admin-offers.png`, fullPage: true });
   console.log('  after screenshot:', await tierVals());

@@ -7,6 +7,9 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 10
     env:
       HOST: ${{ secrets.CPANEL_HOST }}
@@ -19,6 +22,9 @@ jobs:
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
       - name: Which secrets are set
         run: |
           for n in HOST USER_ PORT KEY PASS DB_DATABASE DB_USERNAME DB_PASSWORD; do

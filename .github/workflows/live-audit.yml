@@ -13,11 +13,17 @@ on:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 40
     env:
       BASE: ${{ inputs.base }}
     steps:
       - uses: actions/checkout@v4
+      - name: Hide the typed-in values in this public log
+        shell: bash
+        run: jq -r '.inputs // {} | to_entries[] | select(.key != "base" and (.value|tostring) != "" and (.value|tostring) != "true" and (.value|tostring) != "false") | "::add-mask::" + (.value|tostring)' "$GITHUB_EVENT_PATH"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

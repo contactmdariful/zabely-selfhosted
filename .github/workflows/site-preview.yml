@@ -3,7 +3,7 @@ name: Site preview on a copy of the live data
 # Copies the live Supabase data and images into a throwaway MySQL inside GitHub Actions, cuts every
 # outside connection in that copy (no SMS, Meta, courier, bdcourier or payment calls; the browser can
 # only reach the preview itself), runs the site, and opens every storefront and admin page in Chromium.
-# Read-only on Supabase. The report (storefront screenshots + error list) is kept for 1 day.
+# Read-only on Supabase. The report (screenshots + error list) is encrypted to the owner's agent key and kept for 1 day.
 on:
   workflow_dispatch:
     inputs:
@@ -12,11 +12,14 @@ on:
         default: 'site-walk.mjs'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   preview:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
     timeout-minutes: 40
     services:
       mysql:
@@ -63,7 +66,7 @@ jobs:
       - name: Cut outside services and add a temporary admin
         working-directory: backend
         run: |
-          echo "ADMIN_PASSWORD=$(openssl rand -hex 16)" >> $GITHUB_ENV
+          P=$(openssl rand -hex 16); echo "::add-mask::$P"; echo "ADMIN_PASSWORD=$P" >> $GITHUB_ENV
           echo "ADMIN_EMAIL=preview-$(openssl rand -hex 4)@zabely.test" >> $GITHUB_ENV
       - working-directory: backend
         run: php artisan zabely:preview-sandbox "$ADMIN_EMAIL" "$ADMIN_PASSWORD"
@@ -110,28 +113,18 @@ jobs:
           for m, n in c.most_common(25):
               print('CONSOLE', n, m)
           PY
-      - name: Storefront screenshots to the preview-shots branch (public pages only)
-        if: always() && (inputs.script || 'site-walk.mjs') == 'site-walk.mjs'
-        run: |
-          cd "$RUNNER_TEMP/site-walk/shots"
-          git init -q && git checkout -q -b preview-shots
-          git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -A && git commit -q -m "Storefront screenshots from site preview run ${{ github.run_id }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-shots
-      - name: Admin screenshots to the admin-shots branch (private repo; delete the branch after review)
-        if: always() && (inputs.script == 'admin-ui.mjs' || inputs.script == 'product-page.mjs' || inputs.script == 'product-speed.mjs' || inputs.script == 'admin-profile.mjs' || inputs.script == 'accounting.mjs')
-        run: |
-          cd "$RUNNER_TEMP/site-walk/shots"
-          git init -q && git checkout -q -b admin-shots
-          git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -A && git commit -q -m "Admin screenshots from site preview run ${{ github.run_id }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" admin-shots
       - name: Laravel errors
         if: always()
-        run: grep -E "ERROR|Exception" backend/storage/logs/laravel.log | cut -c1-300 | sort | uniq -c | sort -rn | head -40 || true
+        run: grep -E "ERROR|Exception" backend/storage/logs/laravel.log | cut -c1-200 | sort | uniq -c | sort -rn | head -40 || true
+      - name: Lock the report (public repo; only the owner's agent holds the key)
+        if: always()
+        run: |
+          gpg --batch --import .github/ci-shots.pub.asc 2>/dev/null
+          tar -czf - -C "$RUNNER_TEMP" site-walk | gpg --batch --yes --trust-model always -r 7468D1A5AF81CFA1B5CD6CDF10C5BC1858C44D78 -e -o "$RUNNER_TEMP/site-walk.tgz.gpg"
+          ls -la "$RUNNER_TEMP/site-walk.tgz.gpg"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: site-walk
-          path: ${{ runner.temp }}/site-walk
+          name: site-walk-locked
+          path: ${{ runner.temp }}/site-walk.tgz.gpg
           retention-days: 1

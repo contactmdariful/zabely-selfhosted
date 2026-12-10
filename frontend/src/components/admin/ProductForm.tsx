@@ -484,9 +484,9 @@ const ProductForm = ({ product, onSuccess, variant = 'dialog', backTo = '/admin/
           <p className="text-xs text-muted-foreground font-bangla">প্রতি লাইনে একটি সুবিধা (সর্বোচ্চ ৮টি)। দাম আর ভরসার লাইনের ঠিক নিচে দেখাবে। শুধু সত্যি তথ্য লিখুন।</p>
         </div>
         <QuantityTiersEditor tiers={formData.quantity_tiers} basePrice={parseFloat(formData.price) || 0}
-          onChange={(quantity_tiers) => setFormData((prev) => ({ ...prev, quantity_tiers }))} />
+          onChange={(update) => setFormData((prev) => ({ ...prev, quantity_tiers: update(prev.quantity_tiers) }))} />
         <CrossSellPicker selected={formData.cross_sell_ids} excludeId={product?.id}
-          onChange={(cross_sell_ids) => setFormData((prev) => ({ ...prev, cross_sell_ids }))} />
+          onChange={(update) => setFormData((prev) => ({ ...prev, cross_sell_ids: update(prev.cross_sell_ids) }))} />
         <div className="space-y-1.5">
           <Label htmlFor="offer_ends_at">Offer ends (optional)</Label>
           <Input id="offer_ends_at" type="datetime-local" value={formData.offer_ends_at}
