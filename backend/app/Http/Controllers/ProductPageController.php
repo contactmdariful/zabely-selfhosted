@@ -2,9 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\Rest\Policy;
-use App\Support\Rest\QueryRunner;
-use App\Support\Rest\RestRequest;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +22,8 @@ use Throwable;
  */
 class ProductPageController extends Controller
 {
+    use Concerns\ServesAppShell;
+
     /** Must match PRODUCT_DETAIL_SELECT in frontend/src/lib/productDetailQuery.ts (a frontend test checks it). */
     public const SELECT = 'id, name_en, slug, description_en, description_html, short_description, price, compare_price,
         sku, video_url, is_active, is_featured, free_shipping, brand_id, created_at, updated_at,
@@ -61,24 +60,6 @@ class ProductPageController extends Controller
         return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']);
     }
 
-    /** The built app shell (never a prerendered snapshot of another page). */
-    private function shell(): ?string
-    {
-        foreach (['__app-shell.html', 'index.html'] as $file) {
-            $path = public_path($file);
-            if (is_file($path)) {
-                $html = (string) file_get_contents($path);
-                if ($file === 'index.html' && str_contains($html, 'data-prerendered')) {
-                    continue;
-                }
-
-                return $html;
-            }
-        }
-
-        return null;
-    }
-
     /** @return array{row: array, colors: array}|null */
     private function load(string $slug): ?array
     {
@@ -97,15 +78,6 @@ class ProductPageController extends Controller
             'colors' => $this->read('colors', ['select' => '*', 'is_active' => 'eq.true', 'order' => 'name.asc']),
             'settings' => $this->read('site_settings', ['select' => 'key,value', 'order' => 'key.asc']),
         ];
-    }
-
-    /** An anonymous /rest/v1 read (same access rules and response shape as the app's own request). */
-    private function read(string $table, array $query): array
-    {
-        $req = RestRequest::fromQueryString(http_build_query($query, '', '&', PHP_QUERY_RFC3986));
-        $runner = new QueryRunner(new Policy(null), $req);
-
-        return $runner->read($table, RestRequest::parseSelect($req->select), false)['rows'];
     }
 
     private function render(string $html, string $slug, array $data): string
@@ -150,7 +122,7 @@ class ProductPageController extends Controller
             $srcset = implode(', ', array_map(fn ($w) => $render($w).' '.$w.'w', self::WIDTHS));
             $preload = '<link rel="preload" as="image" href="'.$e($render(600)).'" imagesrcset="'.$e($srcset).'" imagesizes="'.$e(self::SIZES).'" fetchpriority="high" data-product-image-preload="true">';
         }
-        foreach ($this->pageChunks() as $chunk) {
+        foreach ($this->pageChunks('ProductDetail') as $chunk) {
             $head .= '<link rel="modulepreload" crossorigin href="/'.$e($chunk).'">';
         }
         $payload = ['slug' => $slug, 'row' => $p, 'colors' => $data['colors'], 'ts' => (int) round(microtime(true) * 1000), 'source' => 'server'];
@@ -176,23 +148,10 @@ class ProductPageController extends Controller
         return $html;
     }
 
-    /**
-     * The snapshot's HTML when its basis equals the current product and site settings (same fields as
-     * basisOf() in frontend/scripts/snapshot-products.mjs); null otherwise, or when there is none.
-     */
+    /** The snapshot's HTML when its basis equals the current product and site settings (see basisOf() in snapshot-products.mjs). */
     private function snapshot(string $slug, array $row, array $settings): ?string
     {
-        $file = public_path('__snapshots/product/'.rawurlencode($slug).'.json');
-        if (! is_file($file)) {
-            return null;
-        }
-        $snap = json_decode((string) file_get_contents($file), true);
-        if (! is_array($snap) || ! is_string($snap['html'] ?? null) || ! is_array($snap['basis'] ?? null)) {
-            return null;
-        }
-        $now = json_decode(json_encode(self::basis($row, $settings), JSON_PRESERVE_ZERO_FRACTION), true);
-
-        return $snap['basis'] == $now ? $snap['html'] : null;
+        return $this->snapshotFile('product/'.rawurlencode($slug).'.json', self::basis($row, $settings));
     }
 
     /** What a snapshot shows: the product (stock as in/out only) and every site setting. */
@@ -207,41 +166,5 @@ class ProductPageController extends Controller
         $row['variants'] = $variants;
 
         return ['product' => $row, 'settings' => $settings];
-    }
-
-    /** The product page's own code files, from the build manifest (empty when there is none). */
-    private function pageChunks(): array
-    {
-        return Cache::remember('product-page:chunks:'.@filemtime(public_path('.vite/manifest.json')), 3600, function () {
-            $manifest = json_decode((string) @file_get_contents(public_path('.vite/manifest.json')), true);
-            if (! is_array($manifest)) {
-                return [];
-            }
-            $key = null;
-            foreach ($manifest as $k => $m) {
-                if (($m['name'] ?? '') === 'ProductDetail' && ! empty($m['isDynamicEntry'])) {
-                    $key = $k;
-                    break;
-                }
-            }
-            if ($key === null || ! isset($manifest[$key]['file'])) {
-                return [];
-            }
-            $entryImports = [];
-            foreach ($manifest as $m) {
-                if (! empty($m['isEntry'])) {
-                    $entryImports = array_merge($entryImports, [$m['file']], array_map(fn ($k) => $manifest[$k]['file'] ?? '', $m['imports'] ?? []));
-                }
-            }
-            $files = [$manifest[$key]['file']];
-            foreach ($manifest[$key]['imports'] ?? [] as $k) {
-                if (isset($manifest[$k]['file'])) {
-                    $files[] = $manifest[$k]['file'];
-                }
-            }
-
-            // The entry's own files are already in the page.
-            return array_values(array_diff(array_unique($files), $entryImports));
-        });
     }
 }
