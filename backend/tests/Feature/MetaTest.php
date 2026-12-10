@@ -62,6 +62,28 @@ class MetaTest extends TestCase
         }
     }
 
+    public function test_returning_buyer_is_matched_from_the_server_cookie_only(): void
+    {
+        $this->configure();
+        $cust = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $cust, 'name' => 'মোঃ রহিম উদ্দিন', 'phone' => '8801712345678', 'address' => 'Chandina, Comilla']);
+        $cookie = \App\Support\Meta\ReturningCustomer::cookie($cust, 'zabely.com');
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertStringNotContainsString('8801712345678', $cookie->getValue());
+        $ev = ['event_name' => 'ViewContent', 'event_id' => 'vc_rc', 'event_source_url' => 'https://zabely.com/product/rack',
+            'user_data' => ['external_id' => 'device-abc123'], 'server_customer_id' => (string) Str::uuid()]; // a page cannot claim a customer
+        $this->withUnencryptedCookie('zb_cid', $cookie->getValue())->postJson('/functions/v1/meta-capi', $ev)->assertOk();
+        $u = $this->sentEvents()[0]['user_data'];
+        $this->assertSame([hash('sha256', '8801712345678')], $u['ph']);
+        $this->assertSame([hash('sha256', 'cumilla')], $u['ct']);
+        $this->assertSame([hash('sha256', '3510')], $u['zp']);
+        $this->assertSame([hash('sha256', 'device-abc123'), hash('sha256', 'zb_cust_8801712345678')], $u['external_id']);
+
+        // A forged or missing cookie adds nothing
+        $this->withUnencryptedCookie('zb_cid', $cust.'.'.str_repeat('0', 32))->postJson('/functions/v1/meta-capi', ['event_id' => 'vc_2'] + $ev)->assertOk();
+        $this->assertArrayNotHasKey('ph', $this->sentEvents()[1]['user_data']);
+    }
+
     public function test_browser_event_is_forwarded_with_hashed_matching(): void
     {
         $this->configure();

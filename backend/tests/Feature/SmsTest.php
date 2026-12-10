@@ -96,6 +96,26 @@ class SmsTest extends TestCase
         Http::assertSent(fn (HttpRequest $req) => $req['api_key'] === 'KEY' && $req['senderid'] === 'SID');
     }
 
+    public function test_failed_new_order_sms_is_tried_again_by_the_scheduler_without_holding_the_order(): void
+    {
+        $this->smsReply = ['response_code' => 1007, 'error_message' => 'Balance Insufficient'];
+        $r = $this->postJson('/functions/v1/place-order', [
+            'request_id' => (string) Str::uuid(), 'name' => 'Rahim', 'phone' => '01712345678', 'address' => 'Mirpur 10, Dhaka',
+            'shipping_zone' => 'inside_dhaka', 'items' => [['product_id' => $this->product, 'quantity' => 1]],
+            'requires_advance_payment' => false, 'advance_payment_amount' => 0, 'risk_score' => 0, 'is_flagged' => false,
+        ])->assertOk(); // the order is saved even though SMS failed
+        $id = $r->json('orderId');
+        $job = DB::table('order_sms_jobs')->where('order_id', $id)->first();
+        $this->assertSame(['pending', 'pending', 1], [$job->order_status, $job->state, (int) $job->attempts]);
+
+        $this->smsReply = ['response_code' => 202, 'success_message' => 'ok'];
+        $this->travel(3)->minutes();
+        $this->artisan('zabely:process-order-sms')->assertSuccessful();
+        $this->assertSame('done', DB::table('order_sms_jobs')->where('order_id', $id)->value('state'));
+        $this->assertSame(1, DB::table('sms_logs')->where('order_id', $id)->where('type', 'order_pending')->where('status', 'sent')->count());
+        $this->assertSame(2, DB::table('sms_logs')->where('order_id', $id)->where('type', 'admin_alert')->where('status', 'sent')->count());
+    }
+
     public function test_admin_alert_still_goes_when_customer_status_sms_is_off(): void
     {
         $this->setting('sms_config', ['api_key' => 'KEY', 'sender_id' => 'SID', 'is_enabled' => true, 'notify_on' => ['shipped']]);

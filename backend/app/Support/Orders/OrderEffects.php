@@ -49,11 +49,25 @@ final class OrderEffects
     private static function notifyCreated(array $result): void
     {
         [$status, $body] = OrderNotifier::handle(['order_id' => $result['orderId'], 'new_status' => 'pending', 'order_created' => true], true);
-        if ($status < 200 || $status > 299) {
-            throw new \RuntimeException("Order notification failed ($status)");
+        $failed = $status < 200 || $status > 299 ? "Order notification failed ($status)"
+            : (($body['success'] ?? null) === false ? 'Order notification was not accepted' : null);
+        if ($failed !== null) {
+            // Try again from the minute scheduler (zabely:process-order-sms: after 2, 4, 6… minutes, up to 5 tries).
+            // Messages already sent are not sent twice (sms_logs). The order itself is never held up.
+            self::retryCreatedSms($result['orderId']);
+            throw new \RuntimeException($failed);
         }
-        if (($body['success'] ?? null) === false) {
-            throw new \RuntimeException('Order notification was not accepted');
+    }
+
+    private static function retryCreatedSms(string $orderId): void
+    {
+        try {
+            DB::table('order_sms_jobs')->insertOrIgnore([
+                'id' => (string) \Illuminate\Support\Str::uuid(), 'order_id' => $orderId, 'order_status' => 'pending', 'order_created' => true,
+                'due_at' => now('UTC')->addMinutes(2)->format('Y-m-d H:i:s.u'), 'attempts' => 1,
+            ]);
+        } catch (\Throwable) {
+            Log::error('ORDER_SMS_RETRY_E01');
         }
     }
 
