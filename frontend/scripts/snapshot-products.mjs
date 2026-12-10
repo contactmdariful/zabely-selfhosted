@@ -106,7 +106,7 @@ async function main() {
   // Home page first screen (header + hero) — the page most visitors open first.
   try {
     const banners = await api(`/rest/v1/banners?select=${BANNER_SELECT}&is_active=eq.true&order=sort_order.asc`);
-    const menus = await api('/rest/v1/menus?select=*&location=eq.header&is_active=eq.true&order=sort_order.asc');
+    const menus = await api('/rest/v1/menu_items?select=id,menu_id,title_en,url,parent_id,sort_order,is_active&is_active=eq.true&order=sort_order.asc,id.asc');
     const page = await ctx.newPage();
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await page.waitForSelector('#root [data-hero] img, #root [data-hero] .bg-muted', { state: 'attached', timeout: 15_000 });

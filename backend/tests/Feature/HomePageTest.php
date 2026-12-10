@@ -62,7 +62,7 @@ class HomePageTest extends TestCase
         $data = [
             'banners' => $this->getJson('/rest/v1/banners?select='.HomePageController::BANNER_SELECT.'&is_active=eq.true&order=sort_order.asc', ['apikey' => 'x'])->json(),
             'settings' => $this->getJson('/rest/v1/site_settings?select=key,value&order=key.asc', ['apikey' => 'x'])->json(),
-            'menus' => $this->getJson('/rest/v1/menus?select=*&location=eq.header&is_active=eq.true&order=sort_order.asc', ['apikey' => 'x'])->json(),
+            'menus' => $this->getJson('/rest/v1/menu_items?select=id,menu_id,title_en,url,parent_id,sort_order,is_active&is_active=eq.true&order=sort_order.asc,id.asc', ['apikey' => 'x'])->json(),
         ];
         mkdir($this->dir.'/__snapshots');
         file_put_contents($this->dir.'/__snapshots/home.json', json_encode(['html' => '<header>H</header><main><div data-hero>B</div></main>', 'basis' => HomePageController::basis($data)]));

@@ -49,7 +49,7 @@ class HomePageController extends Controller
         return [
             'banners' => $this->read('banners', ['select' => self::BANNER_SELECT, 'is_active' => 'eq.true', 'order' => 'sort_order.asc']),
             'settings' => $this->read('site_settings', ['select' => 'key,value', 'order' => 'key.asc']),
-            'menus' => $this->read('menus', ['select' => '*', 'location' => 'eq.header', 'is_active' => 'eq.true', 'order' => 'sort_order.asc']),
+            'menus' => $this->read('menu_items', ['select' => 'id,menu_id,title_en,url,parent_id,sort_order,is_active', 'is_active' => 'eq.true', 'order' => 'sort_order.asc,id.asc']),
         ];
     }
 
