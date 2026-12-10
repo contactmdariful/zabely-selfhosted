@@ -171,6 +171,24 @@ class MetaTest extends TestCase
         $this->assertSame(0, DB::table('meta_event_queue')->count());
     }
 
+    public function test_missing_fbc_and_fbp_come_from_the_pages_own_cookies(): void
+    {
+        config(['services.meta_capi_queue' => true]);
+        $this->configure();
+        $ms = (int) floor(microtime(true) * 1000) - 60_000;
+        $ev = ['event_name' => 'PageView', 'event_time' => time() - 5, 'event_source_url' => 'https://zabely.com/'];
+        $this->withCredentials()->withUnencryptedCookies(['_fbc' => "fb.1.$ms.AbC_123", '_fbp' => "fb.1.$ms.987654321"])
+            ->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'pv_1', 'user_data' => []])->assertStatus(202);
+        // what the page sent wins; a malformed cookie is ignored
+        $this->withCredentials()->withUnencryptedCookies(['_fbc' => "fb.1.$ms.FromCookie", '_fbp' => 'junk'])
+            ->postJson('/functions/v1/meta-capi', $ev + ['event_id' => 'pv_2', 'user_data' => ['fbc' => "fb.1.$ms.FromPage"]])->assertStatus(202);
+        \App\Support\Meta\MetaCapi::flushQueue();
+        $data = collect(json_decode(Http::recorded(fn ($r) => str_contains($r->url(), 'graph.facebook.com'))[0][0]->body(), true)['data'])->keyBy('event_id');
+        $this->assertSame(["fb.1.$ms.AbC_123", "fb.1.$ms.987654321"], [$data['pv_1']['user_data']['fbc'], $data['pv_1']['user_data']['fbp']]);
+        $this->assertSame("fb.1.$ms.FromPage", $data['pv_2']['user_data']['fbc']);
+        $this->assertArrayNotHasKey('fbp', $data['pv_2']['user_data']);
+    }
+
     public function test_one_bad_event_no_longer_drops_the_whole_batch(): void
     {
         config(['services.meta_capi_queue' => true]);
