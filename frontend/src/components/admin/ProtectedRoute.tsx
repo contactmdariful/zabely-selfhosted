@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,7 +46,10 @@ const ProtectedRoute = ({ children, requireAdmin = false, requiredPermission }: 
   const { user, isAdmin, isStaff, isSuperAdmin, isLoading, hasPermission } = useAuth();
   const location = useLocation();
 
-  if (isLoading) {
+  // Once the page is shown, a later role re-check must not swap it for the skeleton:
+  // that would unmount the page and lose anything typed into a form.
+  const shown = useRef(false);
+  if (isLoading && !shown.current) {
     return <AdminFrameSkeleton />;
   }
 
@@ -74,6 +78,7 @@ const ProtectedRoute = ({ children, requireAdmin = false, requiredPermission }: 
     );
   }
 
+  shown.current = true;
   return <>{children}</>;
 };
 
