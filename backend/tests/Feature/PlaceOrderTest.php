@@ -157,11 +157,17 @@ class PlaceOrderTest extends TestCase
         DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'phone', 'value' => '8801722442364']);
         $this->place($this->body())->assertStatus(403)->assertJson(['success' => false, 'error_code' => 'CUSTOMER_BLOCKED']);
         DB::table('blocked_entries')->delete();
+        // A blocked IP (shared by many mobile users) only marks the order as suspicious
         DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'ip', 'value' => '203.0.113.9']);
-        $this->place($this->body())->assertStatus(403);
+        $this->place($this->body())->assertOk();
+        $o = DB::table('orders')->first(['is_flagged', 'risk_score', 'admin_notes']);
+        $this->assertSame([1, 80], [(int) $o->is_flagged, (int) $o->risk_score]);
+        $this->assertStringContainsString('IP', (string) $o->admin_notes);
+        DB::table('order_items')->delete();
+        DB::table('orders')->delete();
         DB::table('blocked_entries')->delete();
         DB::table('customers')->insert(['id' => (string) Str::uuid(), 'name' => 'X', 'phone' => '8801722442364', 'is_blocked' => 1]);
-        $this->place($this->body())->assertStatus(403)->assertJsonPath('message', 'This customer is blocked.');
+        $this->place($this->body(['request_id' => (string) Str::uuid()]))->assertStatus(403)->assertJsonPath('message', 'This customer is blocked.');
         $this->assertSame(0, DB::table('orders')->count());
     }
 

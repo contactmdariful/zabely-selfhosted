@@ -215,8 +215,8 @@ final class CourierHistory
         $device = $body['device_id'] ?? null;
         $name = $body['name'] ?? null;
         $address = $body['address'] ?? null;
-        $values = $device ? [$phone, CourierApi::js($device)] : [$phone];
-        $blocked = DB::table('blocked_entries')->whereIn('value', $values)->exists()
+        // Only a blocked phone number blocks (a device or IP block only marks the order; PlaceStorefrontOrder).
+        $blocked = DB::table('blocked_entries')->where('type', 'phone')->where('value', $phone)->exists()
             || DB::table('customers')->where('phone', $phone)->where('is_blocked', 1)->exists();
         if ($blocked) {
             return [403, ['success' => false, 'error_code' => 'CUSTOMER_BLOCKED', 'message' => 'This customer is blocked.']];

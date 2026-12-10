@@ -124,6 +124,7 @@ const BlockedEntriesSettings = () => {
             Add New Block
           </CardTitle>
           <CardDescription>Manually block a device, phone number, or IP address</CardDescription>
+          <p className="font-bangla text-xs text-muted-foreground" data-block-rule>শুধু ফোন নম্বর ব্লক করলে অর্ডার আটকায়। ডিভাইস বা IP ব্লক অর্ডার আটকায় না, শুধু অর্ডারটাকে "সন্দেহজনক" চিহ্ন দেয় (মোবাইল অপারেটরের একটা IP অনেক কাস্টমার একসাথে ব্যবহার করে)।</p>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col sm:flex-row gap-3">

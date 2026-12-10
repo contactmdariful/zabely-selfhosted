@@ -59,7 +59,8 @@ return [
     'customer_auth_tokens' => $staffAll,
     'customer_otps' => $staffAll + ['public_insert' => ['phone' => $phone]],
     'couriers' => $staffAll,
-    'orders' => $staffAll,
+    // Orders are never removed: "delete" in the admin moves them to Trash (is_deleted). Items stay with them.
+    'orders' => $staffAll + ['no_delete' => true],
     'order_items' => $staffAll,
     'order_events' => ['read' => 'staff', 'write' => 'none'],
     'order_advance_payments' => $staffAll,

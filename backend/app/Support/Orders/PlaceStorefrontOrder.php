@@ -106,19 +106,27 @@ final class PlaceStorefrontOrder
 
     private static function place(array $v, array $request): array
     {
-        $blocked = DB::table('blocked_entries')
+        // Only a blocked phone number stops an order. A blocked device or IP only marks the order as suspicious:
+        // mobile operators share one IPv4 among thousands of customers (CGNAT), so an IP block stopped real buyers.
+        $blocked = DB::table('blocked_entries')->where('type', 'phone')->where('value', $v['phone'])->exists()
+            || DB::table('customers')->where('phone', $v['phone'])->where('is_blocked', 1)->exists();
+        if ($blocked) {
+            return ['success' => false, 'error_code' => 'CUSTOMER_BLOCKED', 'message' => 'This customer is blocked.'];
+        }
+        $suspect = DB::table('blocked_entries')
             ->where(function ($q) use ($v) {
-                $q->where(fn ($q) => $q->where('type', 'phone')->where('value', $v['phone']));
+                $q->whereRaw('1 = 0');
                 if ($v['deviceId'] !== null) {
                     $q->orWhere(fn ($q) => $q->where('type', 'device')->where('value', $v['deviceId']));
                 }
                 if ($v['ip'] !== null) {
                     $q->orWhere(fn ($q) => $q->where('type', 'ip')->where('value', $v['ip']));
                 }
-            })->exists()
-            || DB::table('customers')->where('phone', $v['phone'])->where('is_blocked', 1)->exists();
-        if ($blocked) {
-            return ['success' => false, 'error_code' => 'CUSTOMER_BLOCKED', 'message' => 'This customer is blocked.'];
+            })->pluck('type')->unique()->values()->all();
+        if ($suspect !== []) {
+            $v['flagged'] = true;
+            $v['risk'] = max($v['risk'], 80);
+            $v['suspectNote'] = 'সন্দেহজনক: ব্লক তালিকার '.implode(' ও ', array_map(fn ($t) => $t === 'ip' ? 'IP' : 'ডিভাইস', $suspect)).' থেকে অর্ডার';
         }
 
         $limit = self::setting('order_limit_config');
@@ -217,6 +225,7 @@ final class PlaceStorefrontOrder
             'risk_score' => $v['risk'], 'is_flagged' => $v['flagged'], 'device_id' => $v['deviceId'], 'ip_address' => $v['ip'],
             'fb_click_id' => $v['fbClickId'], 'fbp' => $v['fbp'], 'fbc' => $v['fbc'], 'fb_source' => $v['fbSource'],
             'checkout_request_id' => $v['requestId'],
+            'admin_notes' => $v['suspectNote'] ?? null,
         ]);
 
         foreach ($v['items'] as $item) {

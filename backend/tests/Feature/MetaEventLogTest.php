@@ -33,7 +33,8 @@ class MetaEventLogTest extends TestCase
         TableMeta::flush();
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 05:30:00', 'UTC')); // 11:30 Dhaka
         MetaEventLog::write([
-            ['event_name' => 'PageView', 'event_id' => 'a', 'event_source_url' => 'https://zabely.com/product/rack?utm_source=fb'],
+            ['event_name' => 'PageView', 'event_id' => 'a', 'event_source_url' => 'https://zabely.com/product/rack?utm_source=fb',
+                'user_data' => ['fbc' => 'fb.1.1765000000000.x', 'client_ip_address' => '2400:c600::1']],
             ['event_name' => 'ViewContent', 'event_id' => 'b', 'event_source_url' => 'https://zabely.com/product/rack'],
         ], 'browser', true, 200);
         MetaEventLog::write([['event_name' => 'ViewContent', 'event_id' => 'c']], 'browser', false, 400);
@@ -41,7 +42,10 @@ class MetaEventLogTest extends TestCase
 
         $r = $this->postJson('/rest/v1/rpc/admin_meta_event_stats', ['_day' => '2026-12-10'], $this->admin())->assertOk()->json();
         $vc = collect($r['events'])->firstWhere('event', 'ViewContent');
-        $this->assertSame(['hour' => 11, 'event' => 'ViewContent', 'source' => 'browser', 'sent' => 1, 'not_sent' => 1], $vc);
+        $this->assertSame(['hour' => 11, 'event' => 'ViewContent', 'source' => 'browser', 'sent' => 1, 'not_sent' => 1,
+            'product_page' => 1, 'with_fbc' => 0, 'with_ipv6' => 0, 'flagged' => 1], $vc);
+        $pv = collect($r['events'])->firstWhere('event', 'PageView');
+        $this->assertSame([1, 1, 1], [$pv['product_page'], $pv['with_fbc'], $pv['with_ipv6']]);
         $this->assertSame('2026-12-10', $r['day']);
 
         $this->flushHeaders();

@@ -71,6 +71,12 @@ final class Policy
         return $this->meets($this->rule($table)['write']);
     }
 
+    /** Tables whose rows are never deleted over the API (orders: soft delete only). */
+    public function deleteForbidden(string $table): bool
+    {
+        return ! empty($this->rule($table)['no_delete']);
+    }
+
     /** INSERT: staff writers, or a public insert that passes the table's WITH CHECK. Throws 42501 otherwise. */
     public function assertInsert(string $table, array $row): void
     {

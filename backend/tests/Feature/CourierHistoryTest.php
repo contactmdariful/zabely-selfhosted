@@ -150,8 +150,12 @@ class CourierHistoryTest extends TestCase
 
     public function test_upsert_blocks_and_creates_customers(): void
     {
+        // A blocked device no longer blocks (only a phone does)
         DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'device', 'value' => 'bad-device']);
-        $this->assertSame(403, CourierHistory::handle(['phone' => '01712345678', 'action' => 'upsert', 'device_id' => 'bad-device'])[0]);
+        $this->assertSame(200, CourierHistory::handle(['phone' => '01712345678', 'action' => 'upsert', 'device_id' => 'bad-device'])[0]);
+        DB::table('blocked_entries')->insert(['id' => (string) Str::uuid(), 'type' => 'phone', 'value' => '8801712345678']);
+        $this->assertSame(403, CourierHistory::handle(['phone' => '01712345678', 'action' => 'upsert', 'device_id' => 'ok'])[0]);
+        DB::table('blocked_entries')->where('type', 'phone')->delete();
         [$s, $r] = CourierHistory::handle(['phone' => '01712345678', 'action' => 'upsert', 'name' => 'Karim', 'device_id' => 'ok']);
         $this->assertSame([200, 'Karim'], [$s, DB::table('customers')->where('id', $r['customerId'])->value('name')]);
     }

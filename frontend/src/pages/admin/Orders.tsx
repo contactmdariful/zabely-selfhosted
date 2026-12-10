@@ -660,53 +660,21 @@ const Orders = () => {
 
   const [permanentDeleteOrderId, setPermanentDeleteOrderId] = useState<string | null>(null);
 
+  // Orders are never removed from the database (the server refuses it): "delete" moves an order to Trash,
+  // where it can be restored. Its items, SMS log and payments stay with it.
   const permanentDeleteOrderMutation = useMutation({
     mutationFn: async (orderId: string) => {
-      // Clear abandoned_checkouts FK reference
-      await supabase
-        .from('abandoned_checkouts')
-        .update({ converted_order_id: null })
-        .eq('converted_order_id', orderId);
-
-      // Delete related sms_logs
-      const { error: smsError } = await supabase
-        .from('sms_logs')
-        .delete()
-        .eq('order_id', orderId);
-      if (smsError) throw smsError;
-
-      // Delete related webhook_logs
-      const { error: webhookError } = await supabase
-        .from('webhook_logs')
-        .delete()
-        .eq('order_id', orderId);
-      if (webhookError) throw webhookError;
-
-      // Delete related payments
-      const { error: paymentsError } = await supabase
-        .from('payments')
-        .delete()
-        .eq('order_id', orderId);
-      if (paymentsError) throw paymentsError;
-
-      // Delete order items
-      const { error: itemsError } = await supabase
-        .from('order_items')
-        .delete()
-        .eq('order_id', orderId);
-      if (itemsError) throw itemsError;
-
-      // Then delete the order
       const { error } = await supabase
         .from('orders')
-        .delete()
+        .update({ is_deleted: true, deleted_at: new Date().toISOString() })
         .eq('id', orderId);
       if (error) throw error;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
-      toast({ title: 'অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে' });
+      toast({ title: 'অর্ডার ট্র্যাশে সরানো হয়েছে' });
       setPermanentDeleteOrderId(null);
     },
     onError: (error) => {
@@ -715,42 +683,15 @@ const Orders = () => {
   });
 
   const bulkPermanentDeleteOrderMutation = useMutation({
-    mutationFn: async (orderIds: string[]) => {
-      if (orderIds.length === 0) return;
-
-      // Clear abandoned_checkouts FK reference for ALL orders in one call
-      const { error: abandonedError } = await supabase
-        .from('abandoned_checkouts')
-        .update({ converted_order_id: null })
-        .in('converted_order_id', orderIds);
-      if (abandonedError) throw abandonedError;
-
-      // Delete child rows across all orders in parallel bulk calls
-      const [smsRes, webhookRes, paymentsRes, itemsRes] = await Promise.all([
-        supabase.from('sms_logs').delete().in('order_id', orderIds),
-        supabase.from('webhook_logs').delete().in('order_id', orderIds),
-        supabase.from('payments').delete().in('order_id', orderIds),
-        supabase.from('order_items').delete().in('order_id', orderIds),
-      ]);
-      if (smsRes.error) throw smsRes.error;
-      if (webhookRes.error) throw webhookRes.error;
-      if (paymentsRes.error) throw paymentsRes.error;
-      if (itemsRes.error) throw itemsRes.error;
-
-      // Finally delete the orders themselves in one call
-      const { error } = await supabase.from('orders').delete().in('id', orderIds);
-      if (error) throw error;
+    mutationFn: async (_orderIds: string[]) => {
+      throw new Error('অর্ডার স্থায়ীভাবে মোছা যায় না। ট্র্যাশে থাকা অর্ডার Restore করা যায়।');
     },
-
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
-      toast({ title: `${selectedDeletedOrderIds.size}টি অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে` });
       setBulkPermanentDeleteOpen(false);
-      setSelectedDeletedOrderIds(new Set());
     },
     onError: (error) => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      setBulkPermanentDeleteOpen(false);
     },
   });
 
@@ -1407,7 +1348,7 @@ const Orders = () => {
                     <Button size="sm" variant="outline" onClick={() => requestStatusChange({ id: order.id, status: 'cancelled' })} disabled={updateStatusMutation.isPending}><X className="h-4 w-4 mr-1" />Cancel</Button>
                     <Button size="sm" variant="outline" onClick={() => resetOrderLimit(order.customer_phone)} disabled={resettingLimitPhone === order.customer_phone}><Unlock className="h-4 w-4 mr-1" />Reset limit</Button>
                     <Button size="icon" variant="ghost" aria-label="View incomplete order" onClick={() => openOrder(order)}><Eye className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" className="text-destructive" aria-label="Delete incomplete order" onClick={() => setPermanentDeleteOrderId(order.id)}><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className="text-destructive" aria-label="Move incomplete order to Trash" onClick={() => setPermanentDeleteOrderId(order.id)}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                 </div>)}
               </div> :
@@ -1500,7 +1441,7 @@ const Orders = () => {
                                 size="icon"
                                 className="text-red-600 hover:text-red-700 hover:bg-red-50"
                                 onClick={() => setPermanentDeleteOrderId(order.id)}
-                                title="স্থায়ীভাবে ডিলিট"
+                                title="ট্র্যাশে সরান"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -1524,16 +1465,6 @@ const Orders = () => {
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 bg-muted rounded-lg">
                 <span className="text-sm font-medium">{selectedDeletedOrderIds.size}টি সিলেক্টেড</span>
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="gap-2"
-                    onClick={() => setBulkPermanentDeleteOpen(true)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    <span className="hidden sm:inline">সবগুলো স্থায়ীভাবে মুছুন</span>
-                    <span className="sm:hidden">মুছুন</span>
-                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -1617,15 +1548,6 @@ const Orders = () => {
                             >
                               <RotateCcw className="h-4 w-4" />
                               <span className="hidden sm:inline">Restore</span>
-                            </Button>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              className="gap-1 sm:gap-2"
-                              onClick={() => setPermanentDeleteOrderId(order.id)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              <span className="hidden sm:inline">স্থায়ী ডিলিট</span>
                             </Button>
                           </div>
                         </TableCell>
@@ -1765,9 +1687,9 @@ const Orders = () => {
       <AlertDialog open={!!permanentDeleteOrderId} onOpenChange={() => setPermanentDeleteOrderId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogTitle>ট্র্যাশে সরান</AlertDialogTitle>
             <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! অর্ডার এবং তার সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+              অর্ডারটি ট্র্যাশে যাবে, পরে Restore করা যাবে। কোনো অর্ডার স্থায়ীভাবে মোছা হয় না।
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1782,7 +1704,7 @@ const Orders = () => {
               disabled={permanentDeleteOrderMutation.isPending}
             >
               {permanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              স্থায়ীভাবে মুছুন
+              ট্র্যাশে সরান
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

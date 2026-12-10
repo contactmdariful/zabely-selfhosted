@@ -76,6 +76,9 @@ final class Writer
     public function delete(string $table): array
     {
         $this->requireFilters();
+        if ($this->policy->deleteForbidden($table)) {
+            throw new RestError(403, '42501', 'Orders are not deleted; move them to Trash instead');
+        }
         if (! $this->policy->canModify($table)) {
             return [];
         }

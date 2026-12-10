@@ -121,9 +121,9 @@ mkdir -p "$DOCROOT/assets"
 cp -a "$WEB/assets/." "$DOCROOT/assets/"
 find "$DOCROOT/assets" -type f -mtime +7 -delete
 if command -v rsync >/dev/null; then
-  rsync -a --delete --exclude=/.well-known --exclude=/cgi-bin --exclude=/storage --exclude=/assets --exclude=/.user.ini --exclude=/php.ini --exclude=/error_log "$WEB/" "$DOCROOT/"
+  rsync -a --delete --exclude=/.well-known --exclude=/cgi-bin --exclude=/storage --exclude=/assets --exclude=/__snapshots --exclude=/.user.ini --exclude=/php.ini --exclude=/error_log "$WEB/" "$DOCROOT/"
 else
-  find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin ! -name storage ! -name assets ! -name .user.ini ! -name php.ini ! -name error_log -exec rm -rf {} +
+  find "$DOCROOT" -mindepth 1 -maxdepth 1 ! -name .well-known ! -name cgi-bin ! -name storage ! -name assets ! -name __snapshots ! -name .user.ini ! -name php.ini ! -name error_log -exec rm -rf {} +
   cp -a "$WEB/." "$DOCROOT/"
 fi
 rm -rf "$WEB"

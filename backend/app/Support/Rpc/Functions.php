@@ -657,9 +657,12 @@ final class Functions
         $hour = 'hour(date_add(created_at, interval 6 hour))';
         $events = DB::table('meta_event_log')->whereBetween('created_at', $range)
             ->where('test_mode', 0)->whereIn('source', ['browser', 'server'])
-            ->selectRaw("$hour h, event_name, source, sum(success = 1) sent, sum(coalesce(success, 0) = 0) not_sent")
+            ->selectRaw("$hour h, event_name, source, sum(success = 1) sent, sum(coalesce(success, 0) = 0) not_sent,
+                sum(success = 1 and event_url like '/product/%') product_page, sum(success = 1 and has_fbc = 1) with_fbc,
+                sum(success = 1 and has_ipv6 = 1) with_ipv6, sum(success = 1 and has_fbc is not null) flagged")
             ->groupBy('h', 'event_name', 'source')->get()
-            ->map(fn ($r) => ['hour' => (int) $r->h, 'event' => $r->event_name, 'source' => $r->source, 'sent' => (int) $r->sent, 'not_sent' => (int) $r->not_sent])->all();
+            ->map(fn ($r) => ['hour' => (int) $r->h, 'event' => $r->event_name, 'source' => $r->source, 'sent' => (int) $r->sent, 'not_sent' => (int) $r->not_sent,
+                'product_page' => (int) $r->product_page, 'with_fbc' => (int) $r->with_fbc, 'with_ipv6' => (int) $r->with_ipv6, 'flagged' => (int) $r->flagged])->all();
         $orders = DB::table('orders')->whereBetween('created_at', $range)->where('is_deleted', 0)
             ->selectRaw("$hour h, sum(status <> 'abandoned') orders, sum(status = 'abandoned') incomplete")
             ->groupBy('h')->get()
