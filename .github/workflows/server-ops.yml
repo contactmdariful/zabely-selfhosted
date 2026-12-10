@@ -148,6 +148,11 @@ jobs:
           echo "meta queue waiting: ".DB::table("meta_event_queue")->count()." oldest: ".DB::table("meta_event_queue")->min("created_at")." max attempts: ".DB::table("meta_event_queue")->max("attempts").PHP_EOL;
           try { echo "failed_jobs: ".DB::table("failed_jobs")->count().PHP_EOL; } catch (\Throwable $e) { echo "failed_jobs: n/a".PHP_EOL; }
           echo "purchase events since: ".DB::table("fb_purchase_events")->where("created_at",">=",$since)->selectRaw("status, count(*) n")->groupBy("status")->pluck("n","status")->toJson().PHP_EOL;
+          $day = now("UTC")->subHours(24)->format("Y-m-d H:i:s");
+          echo "meta_event_log last 24 h (event source: sent/not sent):".PHP_EOL;
+          foreach (DB::table("meta_event_log")->where("created_at",">=",$day)->where("test_mode",0)->selectRaw("event_name, source, sum(success=1) ok, sum(coalesce(success,0)=0) bad")->groupBy("event_name","source")->orderBy("event_name")->get() as $r) echo "   $r->event_name $r->source: $r->ok / $r->bad".PHP_EOL;
+          echo "product-page PageView vs ViewContent (server copies, 24 h): ".DB::table("meta_event_log")->where("created_at",">=",$day)->where("success",1)->where("event_name","PageView")->where("event_url","like","/product/%")->count()." / ".DB::table("meta_event_log")->where("created_at",">=",$day)->where("success",1)->where("event_name","ViewContent")->count().PHP_EOL;
+          echo "orders with a place (24 h): ".DB::table("orders")->where("created_at",">=",$day)->where("status","<>","abandoned")->whereNotNull("geo_district")->count()." of ".DB::table("orders")->where("created_at",">=",$day)->where("status","<>","abandoned")->count()." · with postcode: ".DB::table("orders")->where("created_at",">=",$day)->whereNotNull("geo_postcode")->count()." · with IPv6: ".DB::table("orders")->where("created_at",">=",$day)->whereNotNull("meta_client_ip")->count().PHP_EOL;
           '
           for f in ~/access-logs/zabely.com-ssl_log ~/access-logs/zabely.com; do [ -f "$f" ] || continue
             echo "== $f  first: $(head -1 "$f" | awk "{print \$4}")  last: $(tail -1 "$f" | awk "{print \$4}")"
