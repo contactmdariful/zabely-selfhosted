@@ -83,7 +83,7 @@ interface SuccessOrderData {
 
 // Checkout draft persistence
 const CHECKOUT_DRAFT_KEY = 'mf_checkout_draft_v1';
-const CHECKOUT_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const CHECKOUT_DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, then the unfinished form is forgotten (cleared at once after an order)
 
 interface CheckoutDraft {
   v: 1;

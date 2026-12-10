@@ -72,7 +72,12 @@ final class PlaceOrder extends EdgeFunction
 
         $metaServerOrderPlaced = OrderEffects::afterOrderPlaced($result, OrderEffects::record($payload), $data['phone'], $request->userAgent());
 
-        return $this->json($result + ['metaServerOrderPlaced' => $metaServerOrderPlaced]);
+        $response = $this->json($result + ['metaServerOrderPlaced' => $metaServerOrderPlaced]);
+        if (is_string($result['customerId'] ?? null) && ($cookie = \App\Support\Meta\ReturningCustomer::cookie($result['customerId'], $request->getHost()))) {
+            $response->headers->setCookie($cookie); // httpOnly; only the signed customer ID
+        }
+
+        return $response;
     }
 
     /** Same rules as the Deno validate() (formerly a zod schema). @return array{0: array, 1: array<string, list<string>>} */

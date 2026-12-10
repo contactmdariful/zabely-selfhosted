@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
-type EventRow = { hour: number; event: string; source: string; sent: number; not_sent: number };
+type EventRow = { hour: number; event: string; source: string; sent: number; not_sent: number; product_page?: number; with_fbc?: number; with_ipv6?: number; flagged?: number };
 type OrderRow = { hour: number; orders: number; incomplete: number };
 type Stats = { day: string; events: EventRow[]; orders: OrderRow[]; waiting: number; last_sent_at: string | null };
 
@@ -39,7 +39,13 @@ const MetaEvents = () => {
     return rows;
   }, [data]);
   const total = (k: string) => table.reduce((n, r) => n + (r.cells[k] ?? 0), 0);
-  const pv = total('PageView'), vc = total('ViewContent');
+  const ev = data?.events ?? [];
+  const sum = (f: (e: EventRow) => number) => ev.reduce((n, e) => n + f(e), 0);
+  // Product-page PageViews only: ViewContent fires on product pages, so this is the ratio that should be ~100%.
+  const productPv = sum((e) => (e.event === 'PageView' ? e.product_page ?? 0 : 0));
+  const vc = total('ViewContent');
+  const checked = sum((e) => e.flagged ?? 0);
+  const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '—');
 
   return (
     <AdminLayout>
@@ -57,8 +63,10 @@ const MetaEvents = () => {
           <p className="text-destructive">Could not load: {(error as Error).message}</p>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">ViewContent ÷ PageView</p><p className="text-2xl font-bold">{pv ? Math.round((vc / pv) * 100) : 0}%</p></CardContent></Card>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Product page: ViewContent ÷ PageView</p><p className="text-2xl font-bold" data-product-vc-ratio>{pct(vc, productPv)}</p><p className="text-xs text-muted-foreground">{vc} / {productPv} · target 90%+</p></CardContent></Card>
+              <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Events with fbc (ad click)</p><p className="text-2xl font-bold">{pct(sum((e) => e.with_fbc ?? 0), checked)}</p></CardContent></Card>
+              <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Events with IPv6</p><p className="text-2xl font-bold">{pct(sum((e) => e.with_ipv6 ?? 0), checked)}</p></CardContent></Card>
               <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Waiting to send</p><p className="text-2xl font-bold">{data?.waiting ?? 0}</p></CardContent></Card>
               <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Last sent</p><p className="text-lg font-semibold">{data?.last_sent_at ? new Date(data.last_sent_at.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) : '—'}</p></CardContent></Card>
             </div>

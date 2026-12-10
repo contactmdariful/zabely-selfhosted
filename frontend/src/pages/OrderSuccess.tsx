@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { readCheckoutSuccess } from '@/lib/checkoutSuccessCache';
+import { readCheckoutSuccess, type CheckoutSuccessSummary } from '@/lib/checkoutSuccessCache';
 import { supabase } from '@/integrations/supabase/client';
 import Layout from '@/components/layout/Layout';
 import OrderSuccessView from '@/components/checkout/OrderSuccessView';
@@ -9,14 +9,14 @@ import SEOHead from '@/components/common/SEOHead';
 interface OrderData {
   orderNumber: string;
   orderId?: string;
-  customerName: string;
-  customerPhone: string;
-  customerAddress: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
   items: Array<{ productId?: string; productName: string; size: string; quantity: number; price: number }>;
-  subtotal: number;
-  shippingCost: number;
+  subtotal?: number;
+  shippingCost?: number;
   total: number;
-  shippingZone: 'inside_dhaka' | 'outside_dhaka';
+  shippingZone?: 'inside_dhaka' | 'outside_dhaka';
 }
 
 const OrderSuccess = () => {
@@ -34,19 +34,16 @@ const OrderSuccess = () => {
       return;
     }
 
-    // Try to load from sessionStorage first (set during checkout)
-    const cached = readCheckoutSuccess<OrderData>(orderNumber);
-    const passed = location.state?.orderSuccess as OrderData | undefined;
+    // Shown at once: order number, total and products from the checkout (no name, phone or address is kept in
+    // the browser). The customer details, delivery charge and item details then come from the server.
+    const cached = readCheckoutSuccess(orderNumber);
+    const passed = location.state?.orderSuccess as CheckoutSuccessSummary | undefined;
     const available = cached || (passed?.orderNumber === orderNumber ? passed : null);
-    if (available) {
-      setOrderData(available);
-      setLoading(false);
-      return;
-    }
+    const quick: OrderData | null = available ? { orderNumber: available.orderNumber, orderId: accessKey ?? undefined, total: available.total,
+      items: available.items.map((i) => ({ productName: i.productName, size: '', quantity: i.quantity, price: i.price })) } : null;
 
-    // Fallback: fetch from database (for direct URL access / refresh)
     const fetchOrder = async () => {
-      if (!accessKey) { setLoading(false); return; }
+      if (!accessKey) { setOrderData(quick); setLoading(false); return; }
       try {
         const { data: lookup } = await (supabase as any).rpc('public_order_lookup_secure', {
           _order_number: orderNumber, _access_key: accessKey,
@@ -74,6 +71,8 @@ const OrderSuccess = () => {
           });
         }
       } catch {}
+      // Server unreachable: still confirm the order with what the checkout knew.
+      setOrderData((current) => current ?? quick);
       setLoading(false);
     };
 

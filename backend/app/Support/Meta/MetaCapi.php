@@ -139,7 +139,21 @@ final class MetaCapi
 
     private static function event(array $body, ?string $ip, ?string $userAgent, ?string $orderPlacedFor, array $cfg): array
     {
-        $user = MetaMatching::matchingData($body, ($cfg['config']['purchase_customer_matching'] ?? null) === true);
+        $allowed = ($cfg['config']['purchase_customer_matching'] ?? null) === true;
+        $user = MetaMatching::matchingData($body, $allowed);
+        // A returning buyer (signed cookie, set by the server after an order): their hashed details from the database
+        // fill what the page did not send, and their customer ID joins the visitor ID.
+        if ($allowed && $orderPlacedFor === null && is_string($body['server_customer_id'] ?? null)) {
+            $known = ReturningCustomer::matching($body['server_customer_id']);
+            foreach (['ph', 'fn', 'ln', 'ct', 'st', 'zp', 'country'] as $k) {
+                if (! isset($user[$k]) && ! empty($known[$k])) {
+                    $user[$k] = [MetaMatching::hash((string) $known[$k])];
+                }
+            }
+            if (! empty($known['customer_external_id'])) {
+                $user['external_id'] = array_values(array_unique([...(array) ($user['external_id'] ?? []), $known['customer_external_id']]));
+            }
+        }
         if ($ip) {
             $user['client_ip_address'] = $ip;
         }

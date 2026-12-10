@@ -79,6 +79,9 @@ final class Writer
         if (! $this->policy->canModify($table)) {
             return [];
         }
+        if ($this->policy->deleteForbidden($table)) {
+            throw new RestError(403, '42501', 'Orders are not deleted; move them to Trash instead');
+        }
         $pk = TableMeta::primaryKey($table);
         $rows = $this->matchingRows($table);
         foreach ($rows as $old) {

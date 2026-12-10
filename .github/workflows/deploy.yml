@@ -217,6 +217,17 @@ jobs:
       - name: Install on the server
         run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT CLOUDFLARE=$CLOUDFLARE bash ~/zabely-incoming/remote-deploy.sh"
 
+      - name: Warm up the pages visitors open first (no events, no orders)
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+        run: |
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) "$@"; }
+          for i in 1 2 3; do
+            for p in / /product/zabely-luxesteel-shoe-organizer-rack /up; do
+              echo "warm $i $p -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 60 "$SITE_URL$p")"
+            done
+          done
+
       - name: Product page snapshots (first screen before the app loads; read-only; never fails the deploy)
         if: env.SANDBOX != '1'
         working-directory: frontend
@@ -228,6 +239,11 @@ jobs:
             $SSH 'cat > ~/zabely-snapshots-install.sh' < ../deploy/snapshots-install.sh &&
             tar -cf - -C dist/__snapshots . | $SSH "DOMAIN=$DOMAIN bash ~/zabely-snapshots-install.sh"
           } || echo "snapshots skipped"
+          # Snapshots that failed keep their previous version (the folder is kept across deploys and merged);
+          # still say loudly when the ad landing page or the home page got no new one.
+          for f in product/zabely-luxesteel-shoe-organizer-rack.json home.json; do
+            [ -f "dist/__snapshots/$f" ] || echo "::warning title=Snapshot missing::$f was not rebuilt in this deploy (the previous one stays if it still matches). Run 'Page snapshots only' to retry."
+          done
 
       - name: Smoke test
         env:

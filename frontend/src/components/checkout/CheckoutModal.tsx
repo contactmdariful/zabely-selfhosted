@@ -46,7 +46,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import CheckoutLineItems from '@/components/checkout/CheckoutLineItems';
 import { clearOrderRequestId, submitStorefrontOrder, type OrderSubmissionResult } from '@/services/orderSubmission';
 import { useCartFreeShipping } from '@/hooks/useCartFreeShipping';
-import { cacheCheckoutSuccess } from '@/lib/checkoutSuccessCache';
+import { cacheCheckoutSuccess, successSummary } from '@/lib/checkoutSuccessCache';
 import { clarityEvent, claritySet, clarityUpgrade, trackOrderFormError } from '@/lib/clarityEvents';
 
 import {
@@ -71,7 +71,7 @@ const trackCheckoutSubmit = (properties: Record<string, unknown>) => {
 
 
 const CHECKOUT_DRAFT_KEY = 'mf_checkout_draft_v1';
-const CHECKOUT_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CHECKOUT_DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, then the unfinished form is forgotten (cleared at once after an order)
 
 interface CheckoutDraft {
   v: 1;
@@ -298,12 +298,11 @@ const CheckoutModal = () => {
     // Browser OrderPlaced is emitted by the shared submission service using the saved result.
 
     
-    // Store order data in sessionStorage for the success page
-    const successData = {
-      orderNumber, orderId: saved.orderId, customerName: data.name, customerPhone: data.phone, customerAddress: data.address,
-      items: items.map((item) => ({ productId: item.productId, productName: item.productName, size: item.size, quantity: item.quantity, price: unitPrice(item.price, item.tiers, item.quantity) })),
-      subtotal:saved.subtotal, shippingCost:saved.shippingCost, total:saved.total, shippingZone: resolveShippingZone(shippingZone),
-    };
+    // The success page gets only the order number, total and products; it loads the rest from the server.
+    const successData = successSummary({
+      orderNumber, total: saved.total,
+      items: items.map((item) => ({ productName: item.productName, quantity: item.quantity, price: unitPrice(item.price, item.tiers, item.quantity) })),
+    });
     cacheCheckoutSuccess(orderNumber, successData);
     clearCart();
     setCheckoutOpen(false);

@@ -22,6 +22,11 @@ final class MetaCapiFunction extends EdgeFunction
         if (($body['event_name'] ?? null) === 'OrderPlaced' && ! empty($body['order_dispatch_signature'])) {
             return $this->json(['error' => 'Invalid internal dispatch'], 403);
         }
+        // Only the server decides who a returning buyer is (from the signed httpOnly cookie), never the page.
+        unset($body['server_customer_id']);
+        if ($cid = \App\Support\Meta\ReturningCustomer::fromRequest($request)) {
+            $body['server_customer_id'] = $cid;
+        }
         // On the shared host browser events are queued (no PHP worker waits on Facebook); see MetaCapi::queue
         [$status, $out] = config('services.meta_capi_queue')
             ? MetaCapi::queue($body, $this->clientIp($request), $request->userAgent())

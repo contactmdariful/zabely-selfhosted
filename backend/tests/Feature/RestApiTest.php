@@ -221,6 +221,9 @@ class RestApiTest extends TestCase
         $this->assertSame(2, DB::table('product_images')->count());
         $this->deleteJson($this->q('orders', ['status' => 'eq.shipped']), [], $this->anon())->assertNoContent();
         $this->assertSame(2, DB::table('orders')->count());
+        // Staff cannot delete orders either (soft delete only)
+        $this->deleteJson($this->q('orders', ['status' => 'eq.shipped']), [], $h)->assertStatus(403)->assertJsonPath('code', '42501');
+        $this->assertSame(2, DB::table('orders')->count());
     }
 
     public function test_public_review_uses_column_default_rating_and_delete_never_returns_hidden_columns(): void

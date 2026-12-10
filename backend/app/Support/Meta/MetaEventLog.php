@@ -29,6 +29,8 @@ final class MetaEventLog
                     'http_status' => $httpStatus,
                     'success' => $success,
                     'event_url' => $url !== null && $url !== '' ? substr($url, 0, 512) : null,
+                    'has_fbc' => ! empty($e['user_data']['fbc']),
+                    'has_ipv6' => str_contains((string) ($e['user_data']['client_ip_address'] ?? ''), ':'),
                 ];
             }
             foreach (array_chunk($rows, 200) as $chunk) {

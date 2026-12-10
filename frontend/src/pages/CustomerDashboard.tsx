@@ -20,6 +20,26 @@ import SecurityTab from '@/components/customer/SecurityTab';
 
 const phoneRegex = /^(?:\+?880|0)?1[3-9]\d{8}$/;
 
+/** A guest's order-lookup phone, remembered on this device for 30 days (forgotten at logout). */
+const SAVED_PHONE_KEY = 'customer_phone';
+const SAVED_PHONE_DAYS = 30;
+function readSavedPhone(): string | null {
+  try {
+    const raw = localStorage.getItem(SAVED_PHONE_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { phone?: unknown; at?: unknown };
+    if (typeof v?.phone === 'string' && typeof v.at === 'number' && Date.now() - v.at < SAVED_PHONE_DAYS * 86400_000) return v.phone;
+  } catch { /* an old plain value or broken JSON: forget it */ }
+  forgetPhone();
+  return null;
+}
+function savePhone(phone: string) {
+  try { localStorage.setItem(SAVED_PHONE_KEY, JSON.stringify({ phone, at: Date.now() })); } catch { /* storage blocked */ }
+}
+function forgetPhone() {
+  try { localStorage.removeItem(SAVED_PHONE_KEY); } catch { /* storage blocked */ }
+}
+
 const CustomerDashboard = () => {
   const { t } = useLanguage();
   const { user, session, isCustomer, customerPhone, signOut, isLoading: authLoading } = useAuth();
@@ -33,7 +53,7 @@ const CustomerDashboard = () => {
       setSearchPhone(customerPhone);
       setPhone(customerPhone);
     } else if (!user) {
-      const saved = localStorage.getItem('customer_phone');
+      const saved = readSavedPhone();
       if (saved) {
         setPhone(saved);
         setSearchPhone(saved);
@@ -59,18 +79,18 @@ const CustomerDashboard = () => {
     setError('');
     if (!phone.trim()) { setError('Please enter mobile number'); return; }
     if (!phoneRegex.test(phone)) { setError('Please enter a valid Bangladesh mobile number'); return; }
-    localStorage.setItem('customer_phone', phone);
+    savePhone(phone);
     setSearchPhone(phone);
   };
 
   const handleLogout = async () => {
+    forgetPhone();
     if (user) {
       await signOut();
       setSearchPhone('');
       setPhone('');
       navigate('/');
     } else {
-      localStorage.removeItem('customer_phone');
       setPhone('');
       setSearchPhone('');
     }
