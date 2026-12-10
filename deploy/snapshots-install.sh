@@ -17,12 +17,16 @@ tar -xf - -C "$NEW"
 if [ -z "$(find "$NEW" -type f -name '*.json' | head -1)" ]; then echo "no snapshots received"; rm -rf "$NEW"; exit 1; fi
 DEST="$DOCROOT/__snapshots"
 mkdir -p "$DEST/product"
+# (No process substitution: this host has no /dev/fd.)
+LIST=$(mktemp)
+(cd "$NEW" && find . -type f -name '*.json') > "$LIST"
 n=0
-while IFS= read -r f; do
-  rel="${f#$NEW/}"
+while IFS= read -r rel; do
+  rel="${rel#./}"
   mkdir -p "$(dirname "$DEST/$rel")"
-  cp "$f" "$DEST/$rel.tmp" && mv -f "$DEST/$rel.tmp" "$DEST/$rel"
+  cp "$NEW/$rel" "$DEST/$rel.tmp" && mv -f "$DEST/$rel.tmp" "$DEST/$rel"
   n=$((n+1))
-done < <(find "$NEW" -type f -name '*.json')
+done < "$LIST"
+rm -f "$LIST"
 rm -rf "$NEW"
 echo "snapshots installed: $n new; on the site now: $(ls "$DEST/product" | wc -l) products$([ -f "$DEST/home.json" ] && echo ' + home')"
