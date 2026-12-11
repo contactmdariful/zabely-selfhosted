@@ -209,8 +209,13 @@ async function closeCheckout(tab) {
     if (!(r.price <= r.barTop)) throw new Error('price below the fold');
     const thumbs = await tab.locator('button[aria-label^="Show product image"]:visible').count();
     if (thumbs < 2) throw new Error('gallery thumbnails missing on the phone');
-    const floating = await tab.evaluate(() => [...document.querySelectorAll('[data-floating]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0'; }).map((el) => el.getAttribute('aria-label')));
-    if (floating.length) throw new Error('floating button covers the first screen: ' + floating.join(', '));
+    const chat = await tab.evaluate(() => {
+      const c = document.querySelector('[data-testid="chat-launcher"]')?.getBoundingClientRect();
+      const bar = document.querySelector('[data-product-sticky-bar]')?.getBoundingClientRect();
+      return { has: !!c, chatBottom: c?.bottom, barTop: bar?.top, h: innerHeight };
+    });
+    if (!chat.has) throw new Error('live-chat button must be on screen from the start on phones (owner, Dec 2026)');
+    if (chat.chatBottom > chat.barTop + 1) throw new Error('live-chat button overlaps the order bar');
   });
   await step(tab, 'phone: order bar fits on every phone width', async () => {
     for (const width of [320, 360, 375, 390, 412, 430]) {
