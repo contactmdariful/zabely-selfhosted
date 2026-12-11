@@ -4,19 +4,6 @@ import { useCart } from '@/contexts/CartContext';
 import { useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
-/** Product page on a phone: the first screen belongs to the photo, price and order bar; chat appears after scrolling. */
-function useScrolledPastFirstScreen(active: boolean) {
-  const [past, setPast] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const on = () => setPast(window.scrollY > window.innerHeight * 0.8);
-    on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, [active]);
-  return past;
-}
-
 /** The WhatsApp glyph (speech bubble with handset). */
 function WhatsAppIcon({ className }: { className?: string }) {
   return (
@@ -36,8 +23,6 @@ const WhatsAppFloatingButton = () => {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(false);
-  const onProductPhone = pathname.startsWith('/product/') && typeof window !== 'undefined' && window.innerWidth < 768;
-  const past = useScrolledPastFirstScreen(onProductPhone);
 
   // A short "need help?" note a few seconds after load, then it goes away on its own.
   useEffect(() => {
@@ -47,7 +32,6 @@ const WhatsAppFloatingButton = () => {
   }, []);
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  if (onProductPhone && !past) return null;
   const whatsapp = settings?.whatsapp_number?.replace(/[^0-9]/g, '') || '';
   const tel = settings?.contact_phone?.replace(/[^0-9+]/g, '') || '';
   if ((!whatsapp && !tel) || isCheckoutOpen || pathname === '/checkout') return null;
