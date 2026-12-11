@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const BASE = process.env.BASE || 'https://zabely.com';
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const p = await ctx.newPage();
+await p.goto(`${BASE}/product/zabely-luxesteel-shoe-organizer-rack`, { waitUntil: 'networkidle' });
+await p.waitForTimeout(1500);
+const r = await p.evaluate(() => { const c = document.querySelector('[data-testid="chat-launcher"]')?.getBoundingClientRect(); const bar = document.querySelector('[data-product-sticky-bar]')?.getBoundingClientRect(); return { scrollY, launcher: c && { top: c.top, bottom: c.bottom, right: innerWidth - c.right }, barTop: bar?.top, h: innerHeight }; });
+console.log('CHAT', JSON.stringify(r));
+await b.close();
