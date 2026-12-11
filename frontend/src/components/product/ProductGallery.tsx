@@ -19,6 +19,8 @@ interface ProductGalleryProps {
   selectedVariantImage?: string | null;
   /** Tapping an offer badge orders (the badges look like buttons, so they act like one). */
   onOfferClick?: () => void;
+  /** Every variant is out of stock: blur the photo and say so. */
+  soldOut?: boolean;
 }
 
 // Mobile shows the photo at the viewport width minus the page's 12 px gutters;
@@ -29,7 +31,7 @@ const GALLERY_SIZES = '(max-width: 768px) calc(100vw - 24px), 50vw';
 export const GALLERY_AUTOPLAY_MS = 3000;
 const GALLERY_RESUME_AFTER_MS = 8000;
 
-const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, freeShipping = false, limitedOffer = false, selectedVariantImage, onOfferClick }: ProductGalleryProps) => {
+const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, freeShipping = false, limitedOffer = false, selectedVariantImage, onOfferClick, soldOut = false }: ProductGalleryProps) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [overrideImage, setOverrideImage] = useState<string | null>(null);
@@ -302,6 +304,12 @@ const ProductGallery = ({ images, videoUrl, productName, discountPercent = 0, fr
           </>
         )}
         
+        {soldOut && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/55 backdrop-blur-[3px]" data-testid="sold-out-overlay">
+            <span className="rounded-lg bg-foreground/85 px-5 py-2.5 text-lg font-bold tracking-wide text-background shadow-lg sm:text-xl">Out of Stock</span>
+          </div>
+        )}
+
         <ProductOfferBadges discountPercent={discountPercent} freeShipping={freeShipping} limitedOffer={limitedOffer} onClick={onOfferClick} />
 
         {/* Mobile dots */}

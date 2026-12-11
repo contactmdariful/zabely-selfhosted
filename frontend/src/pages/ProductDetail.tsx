@@ -10,10 +10,9 @@ import { useFooterSettings } from '@/hooks/useFooterSettings';
 import { useActiveColors } from '@/hooks/useColors';
 import { useProductRating } from '@/hooks/useProductRating';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Minus, Plus, ShoppingCart, Phone, Loader2 } from 'lucide-react';
+import { Minus, Plus, ShoppingCart, Loader2 } from 'lucide-react';
 import StarRating from '@/components/product/StarRating';
 import ProductGallery from '@/components/product/ProductGallery';
-import Breadcrumbs from '@/components/product/Breadcrumbs';
 import MobileCTA from '@/components/product/MobileCTA';
 import { OfferBlock, QuantityOffer, ShortDescription } from '@/components/product/PurchasePanel';
 import { useFreeDelivery } from '@/hooks/useSettings';
@@ -280,13 +279,6 @@ const ProductDetail = () => {
       )}
 
 
-      {/* Phones: no breadcrumb, so the photo, price and order bar fit the first screen. */}
-      <div className="hidden bg-card border-b border-border md:block">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <Breadcrumbs productName={name} categories={productCategories} />
-        </div>
-      </div>
-
       <div className="container mx-auto px-4 pt-2 pb-20 sm:px-6 md:pt-10 lg:px-8 lg:pb-28">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-14">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -299,6 +291,7 @@ const ProductDetail = () => {
             limitedOffer={offers.limitedOffer}
             selectedVariantImage={selectedVariantImage}
             onOfferClick={handleBuyNow}
+            soldOut={totalStock <= 0}
           />
           </div>
 
@@ -306,19 +299,14 @@ const ProductDetail = () => {
             {/* The product name exactly as written in Admin → Products. */}
             <div>
               <h1 className="font-bangla text-xl font-semibold leading-snug tracking-normal text-foreground break-words md:text-[28px] md:leading-tight">{name}</h1>
-              <div className={`mt-2 flex-wrap items-center gap-2 ${totalStock > 0 ? 'hidden md:flex' : 'flex'}`}>
-                {ratingData && ratingData.reviewCount > 0 ? (
+              {ratingData && ratingData.reviewCount > 0 && (
+                <div className="mt-2 hidden flex-wrap items-center gap-2 md:flex">
                   <a href="#product-info" onClick={() => setInfoOpen('reviews')} className="flex items-center gap-1.5">
                     <StarRating rating={ratingData.averageRating} size="sm" />
                     <span className="text-sm text-muted-foreground">({ratingData.reviewCount})</span>
                   </a>
-                ) : null}
-                {totalStock > 0 ? (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bangla text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">স্টকে আছে</span>
-                ) : (
-                  <span className="rounded-full bg-destructive/10 px-2.5 py-1 font-bangla text-xs font-semibold text-destructive">স্টকে নেই</span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             <OfferBlock price={product.price} comparePrice={product.compare_price} discountPercent={offers.discountPercent}
@@ -421,12 +409,6 @@ const ProductDetail = () => {
               {canBuy && (product.quantity_tiers?.length ?? 0) > 0 && (
                 <QuantityOffer price={product.price} tiers={product.quantity_tiers!} quantity={quantity}
                   maxQuantity={selectedStock} onChange={setQuantity} />
-              )}
-              {footerSettings?.contact_phone && (
-                <p className="hidden items-center justify-center gap-1.5 font-bangla text-sm text-muted-foreground md:flex">
-                  <Phone className="h-3.5 w-3.5 shrink-0" /> প্রশ্ন থাকলে কল করুন:
-                  <a href={`tel:${footerSettings.contact_phone.replace(/[^0-9+]/g, '')}`} className="text-foreground underline underline-offset-4">{footerSettings.contact_phone}</a>
-                </p>
               )}
             </div>
 

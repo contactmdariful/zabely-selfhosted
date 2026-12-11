@@ -271,6 +271,13 @@ h1, h2, h3, h4, h5, h6 {
     .gallery-clock-icon { animation: gallery-clock-tilt 3.8s ease-in-out infinite; }
   }
 
+  @keyframes chat-wiggle {
+    0%, 80%, 100% { transform: rotate(0); }
+    84% { transform: rotate(-14deg); }
+    88% { transform: rotate(12deg); }
+    92% { transform: rotate(-8deg); }
+    96% { transform: rotate(5deg); }
+  }
   @keyframes gallery-offer-lift {
     0%, 15%, 35%, 100% { transform: translateY(0); }
     25% { transform: translateY(-2px); }
