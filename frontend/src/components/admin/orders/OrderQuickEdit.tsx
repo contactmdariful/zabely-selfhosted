@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { phoneToSave, toServerPhone } from '@/lib/adminPhone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, Loader2, Minus, Package, Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -95,14 +96,15 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
 
   const saveCustomer = async () => {
     if (!name.trim() || !phone.trim() || !address.trim()) { toast({ title: 'সব ফিল্ড পূরণ করুন', variant: 'destructive' }); return; }
-    if (!/^01[3-9]\d{8}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+?88(?=01)/, ''))) { toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX)', variant: 'destructive' }); return; }
+    const phoneToStore = phoneToSave(phone, o.customer_phone);
+    if (!phoneToStore) { toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX বা 8801XXXXXXXXX)', variant: 'destructive' }); return; }
     if (!zone) { toast({ title: 'Select a shipping zone', variant: 'destructive' }); return; }
     const shipping = Math.max(0, Number(ship) || 0);
     setSaving(true);
     try {
       const total = Math.max(0, Number(o.subtotal) + shipping - Number(o.discount_amount || 0));
       const { error } = await supabase.from('orders').update({
-        customer_name: name.trim(), customer_phone: phone.trim(), customer_address: address.trim(),
+        customer_name: name.trim(), customer_phone: phoneToStore, customer_address: address.trim(),
         shipping_zone: zone as ShippingZone, shipping_cost: shipping, total,
         // A new address: the place read from the old one no longer applies (Purchase reads the new address).
         ...(address.trim() !== (o.customer_address || '') && (o as unknown as { geo_source?: string }).geo_source !== 'admin'
@@ -110,7 +112,7 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
       } as never).eq('id', o.id);
       if (error) throw error;
       if (o.customer_id) {
-        await supabase.from('customers').update({ name: name.trim(), phone: phone.trim(), address: address.trim() }).eq('id', o.customer_id);
+        await supabase.from('customers').update({ name: name.trim(), ...(toServerPhone(phoneToStore) !== toServerPhone(o.customer_phone) ? { phone: toServerPhone(phoneToStore) as string } : {}), address: address.trim() }).eq('id', o.customer_id);
       }
       toast({ title: 'কাস্টমার তথ্য আপডেট হয়েছে' });
       await refreshAll();

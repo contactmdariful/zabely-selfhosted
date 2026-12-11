@@ -1,4 +1,5 @@
 import PurchaseStatus from './orders/PurchaseStatus';
+import { phoneToSave, toServerPhone } from '@/lib/adminPhone';
 import { adminThumbUrl } from '@/lib/adminThumb';
 import { sendPurchase } from '@/lib/metaPurchaseSend';
 import { customerNote } from "@/lib/orderNotes";
@@ -624,9 +625,9 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
       toast({ title: 'সব ফিল্ড পূরণ করুন', variant: 'destructive' });
       return;
     }
-    const phoneRegex = /^01[3-9]\d{8}$/;
-    if (!phoneRegex.test(editPhone.trim())) {
-      toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX)', variant: 'destructive' });
+    const phoneToStore = phoneToSave(editPhone, order.customer_phone);
+    if (!phoneToStore) {
+      toast({ title: 'সঠিক ফোন নম্বর দিন (01XXXXXXXXX বা 8801XXXXXXXXX)', variant: 'destructive' });
       return;
     }
 
@@ -645,7 +646,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
         .from('orders')
         .update({
           customer_name: editName.trim(),
-          customer_phone: editPhone.trim(),
+          customer_phone: phoneToStore,
           customer_address: editAddress.trim(),
           shipping_zone: editShippingZone as ShippingZone,
           shipping_cost: newShippingCost,
@@ -661,7 +662,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
           .from('customers')
           .update({
             name: editName.trim(),
-            phone: editPhone.trim(),
+            ...(toServerPhone(phoneToStore) !== toServerPhone(order.customer_phone) ? { phone: toServerPhone(phoneToStore) as string } : {}),
             address: editAddress.trim(),
           })
           .eq('id', order.customer_id);
