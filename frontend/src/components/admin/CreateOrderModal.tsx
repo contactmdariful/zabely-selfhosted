@@ -23,6 +23,9 @@ import ApplyDiscountModal from './ApplyDiscountModal';
 import { manualOrderTotals } from '@/lib/adminShipping';
 import { createManualOrder } from '@/lib/adminCreateOrder';
 import { withProductCosts } from '@/lib/productCosts';
+import { isValidBdPhone, toLocalPhone, toServerPhone } from '@/lib/adminPhone';
+import CustomerSuggestions from './CustomerSuggestions';
+import type { CustomerHit } from '@/hooks/useCustomerLookup';
 
 // Activate only after the reviewed admin_create_order migration is approved and applied.
 const AUTHORITATIVE_MANUAL_ORDER_ENABLED = false;
@@ -57,8 +60,6 @@ interface OrderItemData {
   quantity: number;
 }
 
-const phoneRegex = /^(?:\+?880|0)?1[3-9]\d{8}$/;
-
 const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
   const queryClient = useQueryClient();
   const { data: shippingRates } = useShippingRates();
@@ -66,6 +67,9 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  // Which box the saved-customer suggestions belong to, and whether the details came from a saved customer.
+  const [lookupField, setLookupField] = useState<'phone' | 'name' | null>(null);
+  const [pickedCustomer, setPickedCustomer] = useState<{ name: string; orders: number; blocked: boolean } | null>(null);
   const [notes, setNotes] = useState('');
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [discountNote, setDiscountNote] = useState('');
@@ -137,14 +141,14 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
   const createOrderMutation = useMutation({
     mutationFn: async () => {
       if (!customerName.trim()) throw new Error('Customer name is required');
-      if (!phoneRegex.test(customerPhone)) throw new Error('Invalid phone number');
+      if (!isValidBdPhone(customerPhone)) throw new Error('Invalid phone number');
       if (!customerAddress.trim()) throw new Error('Address is required');
       if (!shippingZone) throw new Error('Please select a shipping zone');
       if (orderItems.length === 0) throw new Error('Add at least one product');
 
       if (AUTHORITATIVE_MANUAL_ORDER_ENABLED) {
         return createManualOrder({
-          name: customerName.trim(), phone: customerPhone, address: customerAddress.trim(),
+          name: customerName.trim(), phone: toServerPhone(customerPhone) as string, address: customerAddress.trim(),
           shipping_zone: shippingZone, discount_amount: discountAmount,
           discount_note: discountNote.trim() || null, notes: notes.trim() || null,
           fb_click_id: fbClickId.trim() || null, fb_source: fbSource || null,
@@ -153,9 +157,7 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
         });
       }
 
-      let formattedPhone = customerPhone.replace(/\D/g, '');
-      if (formattedPhone.startsWith('0')) formattedPhone = '880' + formattedPhone.substring(1);
-      else if (!formattedPhone.startsWith('880')) formattedPhone = '880' + formattedPhone;
+      const formattedPhone = toServerPhone(customerPhone) as string;
 
       const { data: existingCustomer } = await supabase
         .from('customers')
@@ -293,6 +295,14 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
     setOrderItems(orderItems.filter((_, i) => i !== index));
   };
 
+  const pickCustomer = (c: CustomerHit) => {
+    setCustomerName(c.name);
+    setCustomerPhone(toLocalPhone(c.phone) || c.phone);
+    if (c.address) setCustomerAddress(c.address);
+    setPickedCustomer({ name: c.name, orders: c.total_orders, blocked: c.is_blocked });
+    setLookupField(null);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
@@ -308,12 +318,34 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
               <div className="space-y-3">
                 <h3 className="font-semibold text-sm">Customer Information</h3>
                 <div className="space-y-2">
-                  <Label>Phone *</Label>
-                  <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="01XXXXXXXXX" />
+                  <Label>Phone * <span className="font-normal text-muted-foreground">(01… বা 8801… দুটোই চলবে)</span></Label>
+                  <Input
+                    value={customerPhone}
+                    onChange={(e) => { setCustomerPhone(e.target.value); setLookupField('phone'); setPickedCustomer(null); }}
+                    onFocus={() => setLookupField('phone')}
+                    onBlur={() => setLookupField((f) => (f === 'phone' ? null : f))}
+                    placeholder="01XXXXXXXXX"
+                    inputMode="tel"
+                    autoComplete="off"
+                  />
+                  <CustomerSuggestions term={customerPhone} open={lookupField === 'phone'} onPick={pickCustomer} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Name *</Label>
-                  <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Customer name" />
+                  <Label>Name * <span className="font-normal text-muted-foreground">(নাম বা নম্বর লিখলে পুরাতন কাস্টমার খুঁজে দেবে)</span></Label>
+                  <Input
+                    value={customerName}
+                    onChange={(e) => { setCustomerName(e.target.value); setLookupField('name'); setPickedCustomer(null); }}
+                    onFocus={() => setLookupField('name')}
+                    onBlur={() => setLookupField((f) => (f === 'name' ? null : f))}
+                    placeholder="Customer name"
+                    autoComplete="off"
+                  />
+                  <CustomerSuggestions term={customerName} open={lookupField === 'name'} onPick={pickCustomer} />
+                  {pickedCustomer && (
+                    <p className={`text-xs font-medium ${pickedCustomer.blocked ? 'text-destructive' : 'text-emerald-700'}`} data-testid="picked-customer-note">
+                      {pickedCustomer.blocked ? 'ব্লকড কাস্টমার — সাবধান। ' : 'পুরাতন কাস্টমার। '}আগের অর্ডার: {pickedCustomer.orders}টি। তথ্য আপনা-আপনি বসেছে।
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label>Address *</Label>
