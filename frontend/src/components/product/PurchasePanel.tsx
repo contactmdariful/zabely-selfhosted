@@ -52,10 +52,10 @@ export function OfferBlock({ price, comparePrice, savings, offerEndsAt, freeShip
   const discounted = !!comparePrice && comparePrice > price;
   const body = (
     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-      <span className="text-[30px] font-bold leading-none tracking-tight text-primary sm:text-4xl">{bnTaka(price)}</span>
-      {discounted && <span className="text-base font-medium text-muted-foreground line-through sm:text-lg">{bnTaka(comparePrice!)}</span>}
+      <span className="text-[38px] font-extrabold leading-none tracking-tight text-primary sm:text-5xl">{bnTaka(price)}</span>
+      {discounted && <span className="text-xl font-semibold text-muted-foreground line-through decoration-2 sm:text-2xl">{bnTaka(comparePrice!)}</span>}
       {discounted && savings > 0 && (
-        <span className="rounded-md bg-emerald-600 px-2 py-1 text-[13px] font-semibold leading-none text-white">Save {bnTaka(savings)}</span>
+        <span className="rounded-md bg-emerald-600 px-3 py-1.5 text-base font-bold leading-none text-white sm:text-lg">Save {bnTaka(savings)}</span>
       )}
     </span>
   );
@@ -69,8 +69,8 @@ export function OfferBlock({ price, comparePrice, savings, offerEndsAt, freeShip
         </button>
       ) : <div>{body}</div>}
       {freeShipping && (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1.5 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-testid="free-delivery-note">
-          <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />সারা বাংলাদেশে ফ্রি ডেলিভারি
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-[13px] font-semibold text-sky-800 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-800" data-testid="free-delivery-note">
+          <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />এই প্রোডাক্টে ফ্রি ডেলিভারি চলছে
         </p>
       )}
       {left && (
