@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose, perf-ips, perf-who]
+        options: [err-days, autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, perf-diagnose, perf-ips, perf-who]
 
 jobs:
   run:
@@ -271,6 +271,14 @@ jobs:
           for d in 2026-12-09 2026-12-10; do L=~/zabely-app/shared/storage/logs/laravel-$d.log; [ -f $L ] || continue
             echo "== laravel $d error/warning kinds:"; grep -oE "production\.(ERROR|WARNING|CRITICAL): [A-Za-z_ 0-9-]{0,60}" $L | sort | uniq -c | sort -rn | head -20
             echo "-- order error details:"; grep -hE "PLACE_ORDER_E|NOTIFICATION_E|META_DISPATCH" $L | sed -E "s/^\[([^]]*)\].*(PLACE_ORDER_E[0-9]+|ORDER_STATUS_NOTIFICATION_E[0-9]+|META_DISPATCH_E[0-9]+)/\1 \2/" | cut -c1-200 | tail -5
+          done
+          SH
+              ;;
+            err-days)
+              # Read-only: error kinds per day with first/last time, and failed-SMS detail (no customer data).
+              $S 'bash -s' <<'SH'
+          for d in 2026-12-09 2026-12-10 2026-12-11; do L=~/zabely-app/shared/storage/logs/laravel-$d.log; [ -f $L ] || continue
+            echo "== $d"; grep -E "production\.(ERROR|CRITICAL):" $L | sed -E "s/^\[([0-9-]+ [0-9:]+)\] production\.[A-Z]+: ([A-Za-z_ 0-9-]{0,40}).*/\2|\1/" | awk -F"|" "{c[\$1]++; if(!f[\$1])f[\$1]=\$2; l[\$1]=\$2} END{for(k in c)print c[k], k, f[k], \"..\", l[k]}" | sort -rn | head -15
           done
           SH
               ;;
