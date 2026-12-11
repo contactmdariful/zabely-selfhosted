@@ -6,7 +6,7 @@ for (const [label, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', 
   const p = await ctx.newPage();
   await p.goto(`${BASE}/shop`, { waitUntil: 'domcontentloaded' });
   const href = await p.locator('a[href^="/product/"]').first().getAttribute('href').catch(() => null);
-  await p.goto(`${BASE}/product/${process.env.SLUG || 'stainless-steel-8-layer-shoe-rack'}`, { waitUntil: 'networkidle' }).catch(() => {});
+  await p.goto(`${BASE}/product/${process.env.SLUG || 'zabely-luxesteel-shoe-organizer-rack'}`, { waitUntil: 'networkidle' }).catch(() => {});
   if (!(await p.locator('h1').count())) await p.goto(`${BASE}${href}`, { waitUntil: 'networkidle' });
   if (vp.width < 800) await p.evaluate(() => window.scrollTo(0, window.innerHeight));
   await p.waitForTimeout(1500);
