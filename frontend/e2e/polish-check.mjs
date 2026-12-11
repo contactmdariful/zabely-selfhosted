@@ -13,7 +13,8 @@ for (const [label, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', 
   const r = await p.evaluate(() => {
     const t = document.body.innerText;
     const price = [...document.querySelectorAll('button[data-order-source="price_box"] span')].map(e => getComputedStyle(e).fontSize);
-    return { url: location.pathname, breadcrumbNav: !!document.querySelector('nav[aria-label="Breadcrumb"]'), inStockText: t.includes('স্টকে আছে'), callLine: t.includes('প্রশ্ন থাকলে'), freeNote: document.querySelector('[data-testid="free-delivery-note"]')?.textContent, priceSizes: price.slice(0, 3), launcher: !!document.querySelector('[data-testid="chat-launcher"]'), jsonLd: document.querySelectorAll('script[type="application/ld+json"]').length };
+    const pr=[...document.querySelectorAll('span')].filter(e=>/^৳[\d,০-৯]+$/.test(e.textContent.trim())).map(e=>e.textContent.trim()+':'+getComputedStyle(e).fontSize);
+    return { pr, bodyHas: t.includes('ফ্রি ডেলিভারি চলছে'), url: location.pathname, breadcrumbNav: !!document.querySelector('nav[aria-label="Breadcrumb"]'), inStockText: t.includes('স্টকে আছে'), callLine: t.includes('প্রশ্ন থাকলে'), freeNote: document.querySelector('[data-testid="free-delivery-note"]')?.textContent, priceSizes: price.slice(0, 3), launcher: !!document.querySelector('[data-testid="chat-launcher"]'), jsonLd: document.querySelectorAll('script[type="application/ld+json"]').length };
   });
   console.log(label, JSON.stringify(r));
   const l = p.locator('[data-testid="chat-launcher"]');
