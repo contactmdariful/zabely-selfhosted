@@ -264,7 +264,7 @@ const ProductDetail = () => {
   } : undefined;
 
   return (
-    <Layout>
+    <Layout hideMobileNav reserveBottomBar>
       {product && (
         <>
           <SEOHead

@@ -194,7 +194,7 @@ async function closeCheckout(tab) {
   await tab.waitForTimeout(1500);
   await tab.screenshot({ path: `${OUT}/phone-first-screen.png` });
 
-  await step(tab, 'phone: price, order bar and bottom menu on the first screen', async () => {
+  await step(tab, 'phone: price and order bar on the first screen, no bottom menu on the product page', async () => {
     const r = await tab.evaluate(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect();
       const bar = box('[data-product-sticky-bar]');
@@ -203,9 +203,9 @@ async function closeCheckout(tab) {
       return { price: box('[data-order-source="price_box"]')?.bottom, barTop: bar?.top, barBottom: bar?.bottom, navTop: Math.min(nav?.top ?? 1e9, fab?.top ?? 1e9), h: innerHeight };
     });
     console.log('  first screen:', JSON.stringify(r));
-    if (!r.navTop) throw new Error('bottom menu missing');
+    if (r.navTop < 1e9) throw new Error('bottom menu must be hidden on the product page (owner, Dec 2026)');
     if (!r.barTop || r.barTop > r.h) throw new Error('order bar not visible');
-    if (r.barBottom > r.navTop + 1) throw new Error('order bar covers the bottom menu');
+    if (r.barBottom > r.h + 1) throw new Error('order bar is cut off at the bottom of the screen');
     if (!(r.price <= r.barTop)) throw new Error('price below the fold');
     const thumbs = await tab.locator('button[aria-label^="Show product image"]:visible').count();
     if (thumbs < 2) throw new Error('gallery thumbnails missing on the phone');
