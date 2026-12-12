@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Search, Menu, MapPin, User, X, ChevronRight, ChevronDown, Home, Flame, ShoppingBag, LayoutGrid, Compass, Phone, Info, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { getOptimizedImageUrl } from '@/lib/imageUtils';
 
 const Header = () => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const [expandedMobileCategory, setExpandedMobileCategory] = useState<string | null>(null);
@@ -29,12 +30,14 @@ const Header = () => {
   const { data: categoryTree } = useCategoryTree();
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => { setSearchOpen(false); }, [location.pathname]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       navigate(`/shop?search=${encodeURIComponent(searchQuery)}`);
       setSearchQuery('');
+      setSearchOpen(false);
       setMobileMenuOpen(false);
     }
   };
@@ -252,12 +255,17 @@ const Header = () => {
 
             {/* Actions — right side */}
             <div className="flex items-center gap-1.5 lg:gap-[0.6em] ml-auto lg:ml-0 shrink-0">
-              {/* Mobile: tap to call (cash-on-delivery shoppers like to ask before ordering) */}
-              {siteInfo?.phone && (
-                <a href={`tel:${siteInfo.phone}`} aria-label="Call us" className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-muted/70 text-foreground active:scale-95">
-                  <Phone className="h-5 w-5" />
-                </a>
-              )}
+              {/* Mobile: search icon opens the search box under the bar */}
+              <Button
+                variant="ghost"
+                size="icon"
+                className={cn("lg:hidden h-10 w-10 rounded-xl hover:bg-muted", searchOpen ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-muted/70")}
+                aria-label={searchOpen ? "Close search" : "Search"}
+                aria-expanded={searchOpen}
+                onClick={() => setSearchOpen((o) => !o)}
+              >
+                {searchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+              </Button>
 
               {/* Phone (very wide screens only) */}
               {siteInfo?.phone && (
@@ -282,19 +290,23 @@ const Header = () => {
               </div>
             </div>
           </div>
-          {/* Mobile and tablet: search is always one tap away */}
-          <form onSubmit={handleSearch} className="relative pb-2.5 lg:hidden">
-            <Search className="pointer-events-none absolute left-3.5 top-[calc(50%-0.3125rem)] h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              enterKeyHint="search"
-              placeholder="Search products, brands…"
-              aria-label="Search products"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-11 rounded-full border-border/70 bg-muted/60 pl-10 pr-4 text-base focus-visible:ring-1 focus-visible:ring-primary"
-            />
-          </form>
+          {/* Mobile and tablet: slides open under the bar when the search icon is tapped */}
+          {searchOpen && (
+            <form onSubmit={handleSearch} className="relative pb-2.5 animate-in fade-in slide-in-from-top-1 duration-150 lg:hidden">
+              <Search className="pointer-events-none absolute left-3.5 top-[calc(50%-0.3125rem)] h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                enterKeyHint="search"
+                placeholder="Search products, brands…"
+                aria-label="Search products"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
+                className="h-11 rounded-full border-border/70 bg-muted/60 pl-10 pr-4 text-base focus-visible:ring-1 focus-visible:ring-primary"
+                autoFocus
+              />
+            </form>
+          )}
         </div>
       </div>
 
