@@ -1,0 +1,55 @@
+/** Landing page model: a page is sections, a section is columns, a column is widgets. Everything is plain JSON. */
+export type WidgetType =
+  | 'heading' | 'text' | 'image' | 'video' | 'button' | 'icon-box' | 'icon-list' | 'gallery' | 'review' | 'faq'
+  | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html';
+
+/** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
+export interface Style {
+  color?: string; size?: number; sizeM?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
+  lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans';
+  bg?: string; bgImage?: string; overlay?: number; // overlay 0-90 (% black) over a background image
+  padT?: number; padR?: number; padB?: number; padL?: number; marT?: number; marB?: number;
+  radius?: number; borderW?: number; borderColor?: string; shadow?: 0 | 1 | 2 | 3;
+  maxW?: number; hideD?: boolean; hideM?: boolean; minH?: number;
+}
+
+export interface Widget { id: string; type: WidgetType; props: Record<string, any>; style: Style }
+export interface Column { id: string; span: number; valign?: 'start' | 'center' | 'end'; widgets: Widget[]; style: Style }
+export interface Section {
+  id: string; name?: string; columns: Column[]; style: Style;
+  /** Content width in px (0 = full width), gap between columns in px, show columns in reverse order on mobile. */
+  maxW: number; gap: number; reverseM?: boolean;
+}
+
+export interface LandingTheme {
+  bg: string; surface: string; text: string; muted: string; accent: string; accentText: string; deep: string;
+  font: 'hind' | 'serif' | 'sans'; radius: number; dark?: boolean;
+}
+
+export interface PageContent { v: 2; theme: LandingTheme; sections: Section[] }
+
+export const TOKENS = ['bg', 'surface', 'text', 'muted', 'accent', 'accentText', 'deep', 'white', 'black'] as const;
+export type Token = (typeof TOKENS)[number];
+
+export const uid = () => Math.random().toString(36).slice(2, 9);
+
+export const WIDGET_LABELS: Record<WidgetType, string> = {
+  heading: 'Heading', text: 'Text', image: 'Image', video: 'Video', button: 'Button', 'icon-box': 'Icon box', 'icon-list': 'Icon list',
+  gallery: 'Gallery', review: 'Review', faq: 'FAQ', price: 'Price', countdown: 'Countdown', badge: 'Badge', spacer: 'Spacer',
+  divider: 'Divider', compare: 'Before / After', checkout: 'Order form', html: 'Custom HTML',
+};
+
+export const isV2 = (c: any): c is PageContent => !!c && c.v === 2 && Array.isArray(c.sections);
+
+export function findWidget(c: PageContent, id: string) {
+  for (const s of c.sections) for (const col of s.columns) {
+    const i = col.widgets.findIndex((w) => w.id === id);
+    if (i >= 0) return { section: s, column: col, widget: col.widgets[i], index: i };
+  }
+  return null;
+}
+export function findColumn(c: PageContent, id: string) {
+  for (const s of c.sections) { const i = s.columns.findIndex((x) => x.id === id); if (i >= 0) return { section: s, column: s.columns[i], index: i }; }
+  return null;
+}
+export const findSection = (c: PageContent, id: string) => c.sections.find((s) => s.id === id) ?? null;
