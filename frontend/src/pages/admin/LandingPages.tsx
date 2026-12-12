@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy, ExternalLink, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import AdminLayout from '@/components/admin/AdminLayout';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { landingApi } from '@/lib/landingPages';
+import { BLANK, TEMPLATES, contentFromTemplate } from '@/lib/landingTemplates';
+import { getPublicOrigin } from '@/lib/utils';
+
+export const useAdminProducts = () => useQuery({
+  queryKey: ['admin-lp-products'],
+  queryFn: async () => {
+    const { data, error } = await supabase.from('products').select('id,name_en,slug').order('name_en').limit(500);
+    if (error) throw error;
+    return (data || []) as { id: string; name_en: string; slug: string }[];
+  },
+});
+
+const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+function NewPageDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNavigate();
+  const { data: products = [] } = useAdminProducts();
+  const [tpl, setTpl] = useState('classic');
+  const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
+  const [productId, setProductId] = useState('');
+  const create = useMutation({
+    mutationFn: async () => {
+      const t = [...TEMPLATES, BLANK].find((x) => x.key === tpl)!;
+      const prod = products.find((p) => p.id === productId);
+      const res = await landingApi.save({
+        title: title.trim(), slug: slug || slugify(title) || slugify(prod?.slug || '') || `page-${Date.now().toString(36)}`,
+        product_id: productId || null, template_key: tpl, mode: 'builder', status: 'draft', content: contentFromTemplate(t) as any,
+      });
+      return res.page;
+    },
+    onSuccess: (p) => { toast.success('পেজ তৈরি হয়েছে'); nav(`/admin/landing-pages/${p.id}`); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogHeader><DialogTitle>নতুন ল্যান্ডিং পেজ</DialogTitle></DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label>পেজের নাম</Label><Input value={title} onChange={(e) => { setTitle(e.target.value); }} placeholder="যেমন: মধু অফার পেজ" /></div>
+          <div><Label>ঠিকানা (ইংরেজিতে)</Label><Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} placeholder={slugify(title) || 'honey-offer'} /><p className="mt-1 text-xs text-muted-foreground">/lp/{slug || slugify(title) || '…'}</p></div>
+          <div className="sm:col-span-2"><Label>কোন প্রোডাক্টের জন্য</Label>
+            <Select value={productId} onValueChange={setProductId}><SelectTrigger><SelectValue placeholder="প্রোডাক্ট বেছে নিন" /></SelectTrigger>
+              <SelectContent>{products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name_en}</SelectItem>)}</SelectContent></Select></div>
+        </div>
+        <div>
+          <Label>টেমপ্লেট বেছে নিন</Label>
+          <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-3">
+            {[...TEMPLATES, BLANK].map((t) => (
+              <button key={t.key} type="button" onClick={() => setTpl(t.key)}
+                className={`rounded-xl border p-3 text-left transition ${tpl === t.key ? 'border-primary ring-2 ring-primary' : 'hover:border-primary/50'}`}>
+                <div className="mb-2 flex h-14 overflow-hidden rounded-lg border">
+                  {[t.theme.bg, t.theme.surface, t.theme.accent, t.theme.deep].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}
+                </div>
+                <p className="font-semibold">{t.name}</p><p className="text-xs text-muted-foreground">{t.hint}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>বাতিল</Button>
+          <Button disabled={!title.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}তৈরি করুন</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function LandingPages() {
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const { data, isLoading } = useQuery({ queryKey: ['admin-landing-pages'], queryFn: landingApi.list });
+  const { data: products = [] } = useAdminProducts();
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin-landing-pages'] });
+  const dup = useMutation({ mutationFn: landingApi.duplicate, onSuccess: () => { toast.success('কপি হয়েছে'); refresh(); }, onError: (e: Error) => toast.error(e.message) });
+  const del = useMutation({ mutationFn: landingApi.remove, onSuccess: () => { toast.success('মুছে ফেলা হয়েছে'); refresh(); }, onError: (e: Error) => toast.error(e.message) });
+  const url = (slug: string) => `${getPublicOrigin()}/lp/${slug}`;
+
+  return (
+    <AdminLayout>
+      <AdminPageHeader title="ল্যান্ডিং পেজ" description="প্রোডাক্টের জন্য আলাদা অর্ডার পেজ। অ্যাডের লিংকে এই পেজের ঠিকানা দিন।">
+        <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />নতুন পেজ</Button>
+      </AdminPageHeader>
+      {isLoading ? <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin" /> : (data?.pages.length ?? 0) === 0 ? (
+        <Card><CardContent className="py-12 text-center text-muted-foreground">এখনও কোনো পেজ নেই। “নতুন পেজ” চাপুন, টেমপ্লেট বেছে নিন।</CardContent></Card>
+      ) : (
+        <div className="grid gap-3">
+          {data!.pages.map((p) => (
+            <Card key={p.id}><CardContent className="flex flex-wrap items-center gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{p.title}</p>
+                <p className="truncate text-xs text-muted-foreground">/lp/{p.slug} · {products.find((x) => x.id === p.product_id)?.name_en || 'প্রোডাক্ট নেই'} · {p.views} ভিজিট</p>
+              </div>
+              <Badge variant={p.status === 'published' ? 'default' : 'secondary'}>{p.status === 'published' ? 'চালু' : 'খসড়া'}</Badge>
+              <div className="flex gap-1">
+                <Button size="icon" variant="outline" title="লিংক কপি" onClick={() => { navigator.clipboard?.writeText(url(p.slug)); toast.success('লিংক কপি হয়েছে'); }}><Copy className="h-4 w-4" /></Button>
+                <Button size="icon" variant="outline" title="খুলুন" asChild><a href={`/lp/${p.slug}`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button>
+                <Button size="icon" variant="outline" title="এডিট" onClick={() => nav(`/admin/landing-pages/${p.id}`)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="outline" title="ডুপ্লিকেট" onClick={() => dup.mutate(p.id)}><Copy className="h-4 w-4 opacity-50" /></Button>
+                <Button size="icon" variant="outline" title="মুছুন" onClick={() => { if (confirm(`“${p.title}” পেজটি মুছে ফেলবেন?`)) del.mutate(p.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+              </div>
+            </CardContent></Card>
+          ))}
+        </div>
+      )}
+      <NewPageDialog open={creating} onClose={() => setCreating(false)} />
+    </AdminLayout>
+  );
+}

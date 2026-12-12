@@ -118,10 +118,12 @@ tar -xzf "$IN/web.tar.gz" -C "$WEB"
 sed "s#__APP_DIR__#$APP#" "$IN/index.php" > "$WEB/index.php"
 if [ -f "$IN/htpasswd" ]; then
   # password lock for a test site; the password file stays outside the web root
-  install -m 640 "$IN/htpasswd" "$APP/shared/.htpasswd"
+  install -m 644 "$IN/htpasswd" "$APP/shared/.htpasswd"   # a password hash; the web server reads it as another user
   {
-    printf 'AuthType Basic\nAuthName "Staging"\nAuthUserFile %s\n<RequireAny>\n  Require valid-user\n  Require expr "%%{REQUEST_URI} =~ m#^/\\.well-known/#"\n</RequireAny>\n\n' "$APP/shared/.htpasswd"
+    printf 'SetEnvIf Request_URI "^/(\\.well-known|rest/v1|auth/v1|functions/v1|storage/v1)/" ALLOW_DCV=1\nAuthType Basic\nAuthName "Staging"\nAuthUserFile %s\n<RequireAny>\n  Require env ALLOW_DCV\n  Require valid-user\n</RequireAny>\n\n' "$APP/shared/.htpasswd"
   } > "$WEB/.auth"
+  # the certificate authority's domain check must get through the lock
+  mkdir -p "$WEB/.well-known" && printf 'Require all granted\n' > "$WEB/.well-known/.htaccess"
 fi
 if [ "${NOINDEX:-1}" = "1" ]; then
   sed 's|# __NOINDEX__|Header set X-Robots-Tag "noindex, nofollow"|' "$IN/htaccess" > "$WEB/.htaccess"

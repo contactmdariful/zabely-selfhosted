@@ -40,3 +40,21 @@ jobs:
           $S 'cd ~ && for d in */; do case "$d" in zabely-app/|mail/|etc/|logs/|tmp/|ssl/|perl5/|lscache/|cache/|.*) ;; *) echo "  ~/$d  index: $(ls "$d" 2>/dev/null | head -5 | tr "\n" " ")";; esac; done; echo "-- inside public_html:"; ls -d ~/public_html/*/ 2>/dev/null | head -20'
           echo "== staging database login"
           printf '%s\n%s\n%s\n' "$SDB" "$SUSER" "$SPASS" | $S 'read -r D; read -r U; read -r MYSQL_PWD; export MYSQL_PWD; mysql -u"$U" "$D" -e "select current_user() as login, database() as db, version() as server, (select count(*) from information_schema.tables where table_schema=database()) as tables" 2>&1 | head -5'
+      - name: Password lock (yes/no only)
+        env:
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          LP: ${{ secrets.STAGING_LOCK_PASSWORD }}
+        run: |
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes $USER_@$HOST"
+          P=$(printf %s "$LP" | tr -d '\r\n')
+          echo "secret length: ${#P}"
+          if printf %s "$P" | LC_ALL=C grep -qP '^[\x20-\x7e]+$'; then echo "ascii only: yes"; else echo "ascii only: NO"; fi
+          # Re-write the lock file from the current secret (after the owner changes the secret), no redeploy needed
+          printf '%s\n' "staging:$(openssl passwd -apr1 "$P")" | $S 'cat > ~/zabely-app-staging/shared/.htpasswd && chmod 644 ~/zabely-app-staging/shared/.htpasswd && echo "lock file refreshed from the secret"'
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -u "staging:$P" -o /dev/null -w "with login: %{http_code}\n" https://staging.zabely.com/up
+          # open the shop's own API paths in the lock (a Bearer header and a Basic login cannot be sent together)
+          $S 'f=~/staging.zabely.com/.htaccess; sed -i "s#^SetEnvIf Request_URI .*#SetEnvIf Request_URI \"^/(\\.well-known|rest/v1|auth/v1|functions/v1|storage/v1)/\" ALLOW_DCV=1#" "$f"; grep -c "rest/v1" "$f"'
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -o /dev/null -w "api without login: %{http_code}\n" -H "Authorization: Bearer x" -X POST -d '{}' https://staging.zabely.com/functions/v1/landing-pages
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -o /dev/null -w "page without login: %{http_code}\n" https://staging.zabely.com/
