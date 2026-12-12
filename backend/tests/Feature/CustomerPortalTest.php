@@ -30,7 +30,7 @@ final class CustomerPortalTest extends TestCase
         $this->h = ['Authorization' => 'Bearer '.$this->postJson('/auth/v1/token?grant_type=password', ['email' => '01712345678@customer.local', 'password' => 'Pass1234'])->json('access_token')];
     }
 
-    private function call(string $action, array $body = [], ?array $h = null)
+    private function portal(string $action, array $body = [], ?array $h = null)
     {
         $this->app['auth']->forgetGuards();
 
@@ -49,7 +49,7 @@ final class CustomerPortalTest extends TestCase
 
     public function test_requires_a_customer_account_and_shows_only_own_orders(): void
     {
-        $this->call('overview', [], [])->assertStatus(401);
+        $this->portal('overview', [], [])->assertStatus(401);
         $mine = $this->order('shipped');
         $other = (string) Str::uuid();
         DB::table('customers')->insert(['id' => $other, 'name' => 'Karim', 'phone' => '01800000000']);
@@ -57,7 +57,7 @@ final class CustomerPortalTest extends TestCase
         // an old order placed as a guest under the same phone (no matching customer_id) still belongs to the account
         $guest = $this->order('delivered', [], $other, '8801712345678');
 
-        $r = $this->call('orders')->assertOk();
+        $r = $this->portal('orders')->assertOk();
         $ids = collect($r->json('orders'))->pluck('id')->all();
         $this->assertEqualsCanonicalizing([$mine, $guest], $ids);
         $this->assertNotContains($theirs, $ids);
@@ -66,10 +66,10 @@ final class CustomerPortalTest extends TestCase
         $this->assertArrayNotHasKey('admin_notes', $o);
         $this->assertArrayNotHasKey('cost_price', $o['items'][0]);
         $this->assertSame('https://x/a.webp', $o['items'][0]['image_url']);
-        $this->call('order', ['order_id' => $theirs])->assertStatus(404);
-        $this->call('order', ['order_id' => $mine])->assertOk()->assertJsonPath('order.items.0.slug', 'rack');
+        $this->portal('order', ['order_id' => $theirs])->assertStatus(404);
+        $this->portal('order', ['order_id' => $mine])->assertOk()->assertJsonPath('order.items.0.slug', 'rack');
 
-        $ov = $this->call('overview')->assertOk();
+        $ov = $this->portal('overview')->assertOk();
         $this->assertSame([2, 1, 1], [$ov->json('stats.total'), $ov->json('stats.in_progress'), $ov->json('stats.delivered')]);
     }
 
@@ -79,53 +79,53 @@ final class CustomerPortalTest extends TestCase
         $old = $this->order('delivered', ['delivered_at' => now('UTC')->subDays(20)->format('Y-m-d H:i:s.u')]);
         $item = DB::table('order_items')->where('order_id', $fresh)->value('id');
 
-        $this->call('request-return', ['order_id' => $old, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 1]]])->assertStatus(422);
-        $this->call('request-return', ['order_id' => $fresh, 'reason' => 'nonsense'])->assertStatus(400);
-        $this->call('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => []])->assertStatus(400);
-        $this->call('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 9]]])->assertOk();
+        $this->portal('request-return', ['order_id' => $old, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 1]]])->assertStatus(422);
+        $this->portal('request-return', ['order_id' => $fresh, 'reason' => 'nonsense'])->assertStatus(400);
+        $this->portal('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => []])->assertStatus(400);
+        $this->portal('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 9]]])->assertOk();
         $this->assertSame(2, (int) json_decode(DB::table('return_requests')->where('order_id', $fresh)->value('items'), true)[0]['quantity']); // capped at what was bought
         $this->assertTrue(DB::table('order_events')->where('order_id', $fresh)->where('event_type', 'return_requested')->exists());
-        $this->call('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 1]]])->assertStatus(422); // once
+        $this->portal('request-return', ['order_id' => $fresh, 'reason' => 'damaged', 'items' => [['order_item_id' => $item, 'quantity' => 1]]])->assertStatus(422); // once
 
-        $r = $this->call('returns')->assertOk();
+        $r = $this->portal('returns')->assertOk();
         $this->assertSame('requested', $r->json('requests.0.status'));
         $id = $r->json('requests.0.id');
-        $this->call('cancel-return', ['id' => $id])->assertOk();
+        $this->portal('cancel-return', ['id' => $id])->assertOk();
         $this->assertSame('cancelled', DB::table('return_requests')->where('id', $id)->value('status'));
 
-        $p = $this->call('payments')->assertOk();
+        $p = $this->portal('payments')->assertOk();
         $this->assertEquals(2120, $p->json('paid_total'));
         $this->assertEquals(0, $p->json('due_total'));
     }
 
     public function test_wishlist_addresses_and_reviews(): void
     {
-        $this->call('wishlist-toggle', ['product_id' => $this->prod])->assertOk()->assertJsonPath('saved', true);
-        $this->assertSame('Rack', $this->call('wishlist')->json('items.0.name'));
-        $this->call('wishlist-toggle', ['product_id' => $this->prod])->assertOk()->assertJsonPath('saved', false);
-        $this->call('wishlist-toggle', ['product_id' => (string) Str::uuid()])->assertStatus(404);
+        $this->portal('wishlist-toggle', ['product_id' => $this->prod])->assertOk()->assertJsonPath('saved', true);
+        $this->assertSame('Rack', $this->portal('wishlist')->json('items.0.name'));
+        $this->portal('wishlist-toggle', ['product_id' => $this->prod])->assertOk()->assertJsonPath('saved', false);
+        $this->portal('wishlist-toggle', ['product_id' => (string) Str::uuid()])->assertStatus(404);
 
         $a = ['label' => 'Home', 'name' => 'Rahim', 'phone' => '01712345678', 'address' => 'House 1, Road 2', 'city' => 'Dhaka', 'area' => 'Mirpur'];
-        $this->call('address-save', ['phone' => '123'] + $a)->assertStatus(400);
-        $first = $this->call('address-save', $a)->assertOk()->json('id');
-        $second = $this->call('address-save', ['label' => 'Office', 'address' => 'Tower 5, Banani'] + $a)->assertOk()->json('id');
-        $list = $this->call('addresses')->json('addresses');
+        $this->portal('address-save', ['phone' => '123'] + $a)->assertStatus(400);
+        $first = $this->portal('address-save', $a)->assertOk()->json('id');
+        $second = $this->portal('address-save', ['label' => 'Office', 'address' => 'Tower 5, Banani'] + $a)->assertOk()->json('id');
+        $list = $this->portal('addresses')->json('addresses');
         $this->assertSame([$first, true], [$list[0]['id'], $list[0]['is_default']]); // the first one is the default
-        $this->call('address-default', ['id' => $second])->assertOk();
+        $this->portal('address-default', ['id' => $second])->assertOk();
         $this->assertSame('Tower 5, Banani', DB::table('customers')->where('id', $this->cust)->value('address')); // checkout pre-fill follows
-        $this->call('address-delete', ['id' => $second])->assertOk();
+        $this->portal('address-delete', ['id' => $second])->assertOk();
         $this->assertSame('House 1, Road 2', DB::table('customers')->where('id', $this->cust)->value('address'));
-        $this->call('address-delete', ['id' => (string) Str::uuid()])->assertStatus(404);
+        $this->portal('address-delete', ['id' => (string) Str::uuid()])->assertStatus(404);
 
         // reviews: only for delivered products, once, and they wait for approval
-        $this->call('review-save', ['product_id' => $this->prod, 'rating' => 5])->assertStatus(422);
+        $this->portal('review-save', ['product_id' => $this->prod, 'rating' => 5])->assertStatus(422);
         $this->order('delivered');
-        $this->assertSame($this->prod, $this->call('reviews')->json('to_review.0.product_id'));
-        $this->call('review-save', ['product_id' => $this->prod, 'rating' => 9])->assertStatus(400);
-        $this->call('review-save', ['product_id' => $this->prod, 'rating' => 4, 'comment' => 'Solid'])->assertOk();
+        $this->assertSame($this->prod, $this->portal('reviews')->json('to_review.0.product_id'));
+        $this->portal('review-save', ['product_id' => $this->prod, 'rating' => 9])->assertStatus(400);
+        $this->portal('review-save', ['product_id' => $this->prod, 'rating' => 4, 'comment' => 'Solid'])->assertOk();
         $row = DB::table('product_reviews')->first();
         $this->assertSame([0, 1, '8801712345678'], [(int) $row->is_approved, (int) $row->is_verified, $row->customer_phone]);
-        $this->call('review-save', ['product_id' => $this->prod, 'rating' => 4])->assertStatus(422);
-        $this->assertSame([], $this->call('reviews')->json('to_review'));
+        $this->portal('review-save', ['product_id' => $this->prod, 'rating' => 4])->assertStatus(422);
+        $this->assertSame([], $this->portal('reviews')->json('to_review'));
     }
 }
