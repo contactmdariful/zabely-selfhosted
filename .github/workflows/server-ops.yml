@@ -116,8 +116,8 @@ jobs:
           $keep = fn($r) => array_filter((array)$r, fn($v,$k)=>preg_match("/^(id|order_number|status|return_status|booking_status|cod_collected|cod_charge|courier_charge|courier_charge_source|total|total_amount|subtotal|advance|delivered_at|consignment_id|updated_at|shipping_zone)/",$k), ARRAY_FILTER_USE_BOTH);
           $o = DB::table("orders")->where("order_number","142")->first();
           echo "ORDER ", json_encode($keep($o)), "\n";
-          foreach (DB::table("order_items")->where("order_id",$o->id)->get(["id","quantity","color","size","unit_price","price"]) as $i) echo "  item ", json_encode($i), "\n";
-          foreach (DB::table("order_events")->where("order_id",$o->id)->orderBy("created_at")->get(["created_at","event_type","old_status","new_status"]) as $e) echo "  oev ", json_encode($e), "\n";
+          foreach (DB::table("order_items")->where("order_id",$o->id)->get() as $i) echo "  item ", json_encode(array_intersect_key((array)$i, array_flip(["quantity","color","size","price","unit_price","total","subtotal","product_name"])), JSON_UNESCAPED_UNICODE), "\n";
+          foreach (DB::table("order_events")->where("order_id",$o->id)->orderBy("created_at")->get() as $e) echo "  oev ", json_encode(array_intersect_key((array)$e, array_flip(["created_at","event_type","old_status","new_status","from_status","to_status","metadata","data"])), JSON_UNESCAPED_UNICODE), "\n";
           foreach (DB::table("courier_status_events")->where("order_id",$o->id)->orderBy("created_at")->get(["created_at","source","raw_status","outcome","target_status","result","reason"]) as $e) echo "  cev ", json_encode($e), "\n";
           echo "  inspections ", DB::table("return_inspections")->where("order_id",$o->id)->count(), "\n";
           $c = DB::table("couriers")->where("id",$o->courier_id)->first();
