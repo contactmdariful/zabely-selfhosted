@@ -10,6 +10,7 @@ use App\Functions\CustomerAuth;
 use App\Functions\CustomerPortal;
 use App\Functions\GenerateProductFeed;
 use App\Functions\GenerateSitemap;
+use App\Functions\LandingPages;
 use App\Functions\LowStockNotification;
 use App\Functions\ManageTeam;
 use App\Functions\Uddoktapay;
@@ -54,6 +55,7 @@ class FunctionsController extends Controller
         'fb-purchase-event' => FbPurchaseEvent::class,
         'customer-auth' => CustomerAuth::class,
         'customer-portal' => CustomerPortal::class,
+        'landing-pages' => LandingPages::class,
         'manage-team' => ManageTeam::class,
         'uddoktapay' => Uddoktapay::class,
         'low-stock-notification' => LowStockNotification::class,
@@ -75,6 +77,7 @@ class FunctionsController extends Controller
         'track-order' => 30,
         'customer-auth' => 20,
         'customer-portal' => 120,
+        'landing-pages' => 240,
         'meta-capi' => 300,
     ];
 
