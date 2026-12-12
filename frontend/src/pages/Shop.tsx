@@ -411,7 +411,7 @@ const Shop = () => {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">{t('nav.shop')}</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">{brandSlug ? brandName : categorySlug ? categoryName : t('nav.shop')}</h1>
               {filteredProducts && (
                 <p className="text-sm text-muted-foreground mt-0.5">
                   {pageData ? `Showing ${filteredProducts.length ? currentPage * PRODUCT_PAGE_SIZE + 1 : 0}–${currentPage * PRODUCT_PAGE_SIZE + filteredProducts.length} of ${totalProducts} products` : 'Loading products…'}
@@ -419,80 +419,8 @@ const Shop = () => {
               )}
             </div>
           </div>
-
-          {/* Quick Category Chips — horizontal scroll */}
-          {allCategories.length > 0 && (
-            <div className="mt-4 -mx-4 px-4">
-              <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
-                <button
-                  onClick={clearFilters}
-                  className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all border ${
-                    !hasActiveFilters
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-background text-foreground border-border hover:border-primary/50'
-                  }`}
-                >
-                  All
-                </button>
-                {allCategories.map(cat => {
-                  const isSelected = selectedFilters[cat.filterType]?.includes(cat.slug);
-                  return (
-                    <button
-                      key={cat.id}
-                      onClick={() => toggleFilter(cat.filterType, cat.slug)}
-                      className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all border ${
-                        isSelected
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-background text-foreground border-border hover:border-primary/50'
-                      }`}
-                    >
-                      {cat.name_en}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       </div>
-
-      {/* Category SEO content — real category name + fallback intro template */}
-      {categorySlug && activeCategory && (
-        <section className="border-b border-border bg-background">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <h2 className="text-lg sm:text-xl font-semibold text-foreground mb-2">
-              {categoryName} in Bangladesh
-            </h2>
-            <p className="text-sm text-muted-foreground max-w-3xl whitespace-pre-line">
-              {activeCategory.short_description
-                || activeCategory.seo_description
-                || `Shop ${categoryName.toLowerCase()} online at Zabely.com. Browse${pageData ? ` ${totalProducts} ` : ' '}curated ${categoryName.toLowerCase()} products with quality assurance, nationwide cash-on-delivery and fast shipping across Bangladesh.`}
-            </p>
-            {allCategories.length > 1 && (
-              <div className="mt-4">
-                <span className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                  Related categories
-                </span>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {allCategories
-                    .filter((c) => c.slug !== categorySlug)
-                    .slice(0, 10)
-                    .map((c) => (
-                      <a
-                        key={c.id}
-                        href={`/category/${c.slug}`}
-                        className="text-xs px-3 py-1.5 rounded-full border border-border hover:border-primary/60 hover:text-primary transition-colors"
-                      >
-                        View more {c.name_en} products
-                      </a>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
 
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         {/* Toolbar: Sort + Filter */}
