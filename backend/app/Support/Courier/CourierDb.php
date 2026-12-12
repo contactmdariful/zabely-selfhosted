@@ -2,6 +2,7 @@
 
 namespace App\Support\Courier;
 
+use App\Support\Orders\OrderStock;
 use App\Support\Db\Rows;
 use App\Support\Rest\Hooks\OrderTriggers;
 use App\Support\Rest\Hooks\WriteHooks;
@@ -212,7 +213,12 @@ final class CourierDb
                     return ['result' => 'applied', 'signal' => 'expected', 'status' => $o->status];
                 }
 
-                if ($o->status !== 'returned') {
+                if ($o->status === 'partial_delivered') {
+                    // Which units stayed with the customer is not in the courier's data: restock only when the cash proves nothing was sold.
+                    if (! OrderStock::partialAllBack($o, DB::table('order_items')->where('order_id', $orderId)->get(['quantity', 'total']))) {
+                        return ['result' => 'ignored', 'reason' => 'needs_item_choice', 'status' => $o->status];
+                    }
+                } elseif ($o->status !== 'returned') {
                     Rows::updateOne('orders', (array) $o, ['status' => 'returned']);
                 }
                 $restocked = 0;
@@ -252,7 +258,7 @@ final class CourierDb
                 OrderTriggers::event($orderId, 'return_received', null, null, null, 'courier', null,
                     ['via' => $source, 'previous_status' => $o->status, 'restocked' => $restocked, 'note' => $note300]);
 
-                return ['result' => 'applied', 'signal' => 'received', 'status' => 'returned', 'previous_status' => $o->status, 'restocked' => $restocked];
+                return ['result' => 'applied', 'signal' => 'received', 'status' => $o->status === 'partial_delivered' ? 'partial_delivered' : 'returned', 'previous_status' => $o->status, 'restocked' => $restocked];
             });
         } catch (\Throwable $e) {
             Log::error('COURIER_RETURN_SIGNAL', ['error' => $e->getMessage()]);

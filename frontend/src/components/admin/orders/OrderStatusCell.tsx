@@ -91,6 +91,19 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
           </span>
         );
       })()}
+      {order.status === 'partial_delivered' && (() => {
+        const o = order as unknown as { cod_collected?: number | string | null; total?: number | string | null };
+        if (o.cod_collected == null || o.total == null) return null;
+        const got = Number(o.cod_collected);
+        const all = Number(o.total);
+        const fmt = (n: number) => `৳${Math.round(n).toLocaleString('en-US')}`;
+        return (
+          <span className="rounded bg-amber-50 px-1.5 py-1 text-[11px] leading-tight text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            Courier collected {fmt(got)} of {fmt(all)}
+            <span className="block">{order.return_status === 'inspected' ? `Return received · goods back ≈ ${fmt(Math.max(0, all - got))}` : `Return of ≈ ${fmt(Math.max(0, all - got))} not received yet`}</span>
+          </span>
+        );
+      })()}
       {order.status === 'shipped' && <CourierListDetails display={courierDisplay} loading={courierLoading} error={courierError} />}
       {hint.kind !== 'none' && !(order.status === 'pending' && order.call_status === 'waiting_for_call') && (
         <TooltipProvider delayDuration={200}>
