@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ExternalLink, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,10 +31,11 @@ export const useAdminProducts = () => useQuery({
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
-function NewPageDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewPageDialog({ open, onClose, initialTpl = 'classic' }: { open: boolean; onClose: () => void; initialTpl?: string }) {
   const nav = useNavigate();
   const { data: products = [] } = useAdminProducts();
-  const [tpl, setTpl] = useState('classic');
+  const [tpl, setTpl] = useState(initialTpl);
+  useEffect(() => { if (open) setTpl(initialTpl); }, [open, initialTpl]);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [productId, setProductId] = useState('');
@@ -105,7 +106,10 @@ function NewPageDialog({ open, onClose }: { open: boolean; onClose: () => void }
 export default function LandingPages() {
   const nav = useNavigate();
   const qc = useQueryClient();
-  const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const creating = params.get('new') === '1';
+  const startTpl = [...TEMPLATES, BLANK_TEMPLATE].some((t) => t.key === params.get('tpl')) ? params.get('tpl')! : 'classic';
+  const setCreating = (on: boolean) => setParams(on ? { new: '1' } : {}, { replace: true });
   const { data, isLoading } = useQuery({ queryKey: ['admin-landing-pages'], queryFn: landingApi.list });
   const { data: products = [] } = useAdminProducts();
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin-landing-pages'] });
@@ -140,7 +144,7 @@ export default function LandingPages() {
           ))}
         </div>
       )}
-      <NewPageDialog open={creating} onClose={() => setCreating(false)} />
+      <NewPageDialog open={creating} initialTpl={startTpl} onClose={() => setCreating(false)} />
     </AdminLayout>
   );
 }

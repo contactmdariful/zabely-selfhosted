@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard, ShoppingCart, Package, Users, Megaphone, BarChart3, Wallet, Store, Settings,
-  ScrollText, UsersRound,
+  ScrollText, UsersRound, LayoutTemplate,
 } from 'lucide-react';
 
 /**
@@ -57,7 +57,14 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { title: 'Inventory', url: '/admin/inventory' },
       { title: 'Reviews', url: '/admin/reviews' },
       { title: 'Coupons', url: '/admin/coupons' },
-      { title: 'Landing Pages', url: '/admin/landing-pages' },
+    ],
+  },
+  {
+    key: 'landing', title: 'Landing Pages', icon: LayoutTemplate,
+    items: [
+      { title: 'All Pages', url: '/admin/landing-pages' },
+      { title: 'New Page', url: '/admin/landing-pages?new=1' },
+      { title: 'Templates', url: '/admin/landing-pages/templates' },
     ],
   },
   {
@@ -152,6 +159,8 @@ export function isNavItemActive(url: string, pathname: string, search: string, s
   if (pathname !== path) {
     // Product editor pages belong to "All Products" (edit) or "Add Product" (new).
     if (path === '/admin/products' && /^\/admin\/products\/[^/]+\/edit$/.test(pathname)) return true;
+    // The landing page editor belongs to "All Pages".
+    if (path === '/admin/landing-pages' && /^\/admin\/landing-pages\/(?!templates$)[^/]+$/.test(pathname)) return true;
     return false;
   }
   const current = new URLSearchParams(search);
