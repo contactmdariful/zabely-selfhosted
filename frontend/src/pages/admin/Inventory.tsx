@@ -160,6 +160,17 @@ const Inventory = () => {
     },
   });
 
+  // Units still on the shelf but promised to orders the courier has not picked up yet (stock = what can still be sold).
+  const { data: heldByVariant } = useQuery({
+    queryKey: ['admin-stock-held'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_stock_held' as never);
+      if (error) throw error;
+      return new Map(((data ?? []) as unknown as { variant_id: string; held: number }[]).map((r) => [r.variant_id, r.held]));
+    },
+  });
+  const heldOf = (variantId?: string) => (variantId && heldByVariant?.get(variantId)) || 0;
+
   // Fetch stock adjustment history
   const { data: adjustmentHistory, isLoading: historyLoading } = useQuery({
     queryKey: ['stock-adjustment-history', selectedVariant?.id],
@@ -218,8 +229,9 @@ const Inventory = () => {
           adjustment = -Math.min(value, selectedVariant.stock);
           break;
         case 'set':
-          newStock = value;
-          adjustment = value - selectedVariant.stock;
+          // Staff count what is on the shelf; units waiting for courier pickup are part of that count.
+          newStock = Math.max(0, value - heldOf(selectedVariant.id));
+          adjustment = newStock - selectedVariant.stock;
           break;
         default:
           throw new Error('Invalid adjustment type');
@@ -261,6 +273,7 @@ const Inventory = () => {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin-inventory-variants'] });
       queryClient.invalidateQueries({ queryKey: ['recent-stock-adjustments'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-stock-held'] });
       queryClient.invalidateQueries({ queryKey: ['admin-low-stock'] });
       toast({
         title: 'Stock updated',
@@ -517,7 +530,14 @@ const Inventory = () => {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell>{getStockBadge(pv.stock)}</TableCell>
+                        <TableCell>
+                          {getStockBadge(pv.stock)}
+                          {heldOf(pv.id) > 0 && (
+                            <div className="mt-1 text-[11px] leading-tight text-muted-foreground">
+                              অর্ডারে আটকে {heldOf(pv.id)} · গুদামে {pv.stock + heldOf(pv.id)}
+                            </div>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Button
@@ -637,12 +657,13 @@ const Inventory = () => {
                     </div>
                   )}
                   <span>• Current Stock: {selectedVariant.stock}</span>
+                  {heldOf(selectedVariant.id) > 0 && <span>• অর্ডারে আটকে (পিকআপ হয়নি): {heldOf(selectedVariant.id)}</span>}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label>
-                  {adjustmentType === 'set' ? 'New Stock Level' : 'Quantity'}
+                  {adjustmentType === 'set' ? (heldOf(selectedVariant.id) > 0 ? 'গুদামে আসলে কয়টা আছে (গুনে লিখুন)' : 'New Stock Level') : 'Quantity'}
                 </Label>
                 <Input
                   type="number"
@@ -651,6 +672,12 @@ const Inventory = () => {
                   onChange={(e) => setAdjustmentValue(e.target.value)}
                   placeholder={adjustmentType === 'set' ? 'Enter new stock level' : 'Enter quantity'}
                 />
+                {adjustmentValue && adjustmentType === 'set' && heldOf(selectedVariant.id) > 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    বিক্রির জন্য থাকবে: <span className="font-medium">{Math.max(0, parseInt(adjustmentValue || '0') - heldOf(selectedVariant.id))}</span>
+                    {' '}(পিকআপের অপেক্ষায় থাকা {heldOf(selectedVariant.id)}টি বাদে)
+                  </p>
+                )}
                 {adjustmentValue && adjustmentType !== 'set' && selectedVariant && (
                   <p className="text-sm text-muted-foreground">
                     New stock will be:{' '}

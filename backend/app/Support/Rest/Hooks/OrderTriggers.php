@@ -37,6 +37,8 @@ final class OrderTriggers
             }
         });
         WriteHooks::on('orders', 'beforeUpdate', function (array &$old, array &$changes) {
+            // Local: stock leaves the warehouse on courier pickup; a cancel before that gives it back.
+            \App\Support\Orders\OrderStock::beforeUpdate($old, $changes);
             $new = array_merge($old, $changes);
             if (($new['status'] ?? null) === 'delivered' && ($old['status'] ?? null) !== 'delivered') {
                 $changes['payment_status'] = 'paid';
