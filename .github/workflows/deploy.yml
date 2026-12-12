@@ -241,7 +241,7 @@ jobs:
           HOST: ${{ secrets.CPANEL_HOST }}
           LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] || [ "$LIVE" = 0 ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
           for i in 1 2 3; do
             for p in / /product/zabely-luxesteel-shoe-organizer-rack /up; do
               echo "warm $i $p -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 60 "$SITE_URL$p")"
@@ -271,7 +271,7 @@ jobs:
           LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
           # Ask this server directly, even while the domain's DNS still points elsewhere
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] || [ "$LIVE" = 0 ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
           sleep 3
           for p in / /up /sitemap.xml /favicon.ico /product/zabely-luxesteel-shoe-organizer-rack; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"
