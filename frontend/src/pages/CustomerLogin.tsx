@@ -105,7 +105,7 @@ const CustomerLogin = () => {
         toast.success('OTP verified! Please set a password for future logins.');
       } else {
         toast.success('Login successful!');
-        navigate('/my-orders');
+        navigate('/account');
       }
     } catch (err: any) {
       toast.error(err?.message || 'Verification failed');
@@ -133,7 +133,7 @@ const CustomerLogin = () => {
       if (error) throw error;
       if (data?.success) {
         toast.success('Password set successfully!');
-        navigate('/my-orders');
+        navigate('/account');
       } else {
         toast.error(data?.error || 'Failed to set password');
       }
@@ -166,7 +166,7 @@ const CustomerLogin = () => {
         return;
       }
       toast.success('Login successful!');
-      navigate('/my-orders');
+      navigate('/account');
     } catch (err: any) {
       toast.error(err?.message || 'Login failed');
     } finally {
@@ -288,7 +288,7 @@ const CustomerLogin = () => {
                   {settingPassword ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                   Set Password
                 </Button>
-                <Button variant="ghost" className="w-full" onClick={() => navigate('/my-orders')}>
+                <Button variant="ghost" className="w-full" onClick={() => navigate('/account')}>
                   Skip for now
                 </Button>
               </CardContent>

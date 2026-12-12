@@ -7,6 +7,7 @@ use App\Functions\BackfillStorageCache;
 use App\Functions\CourierPayments;
 use App\Functions\CourierStatement;
 use App\Functions\CustomerAuth;
+use App\Functions\CustomerPortal;
 use App\Functions\GenerateProductFeed;
 use App\Functions\GenerateSitemap;
 use App\Functions\LowStockNotification;
@@ -52,6 +53,7 @@ class FunctionsController extends Controller
         'meta-capi' => MetaCapiFunction::class,
         'fb-purchase-event' => FbPurchaseEvent::class,
         'customer-auth' => CustomerAuth::class,
+        'customer-portal' => CustomerPortal::class,
         'manage-team' => ManageTeam::class,
         'uddoktapay' => Uddoktapay::class,
         'low-stock-notification' => LowStockNotification::class,
@@ -72,6 +74,7 @@ class FunctionsController extends Controller
         'check-duplicate-order' => 60,
         'track-order' => 30,
         'customer-auth' => 20,
+        'customer-portal' => 120,
         'meta-capi' => 300,
     ];
 

@@ -71,6 +71,7 @@ import { invoiceDocument } from '@/lib/invoicePrint';
 import EditDiscountModal from './EditDiscountModal';
 import CustomerCourierRating from './CustomerCourierRating';
 import ReturnInspectionCard from './ReturnInspectionCard';
+import CustomerReturnRequestCard from './CustomerReturnRequestCard';
 import { canReceiveReturn } from '@/lib/orderTransitions';
 import OrderTimeline from './OrderTimeline';
 
@@ -949,6 +950,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
   );
   const s_returns = (
     <>
+      {orderItems && orderItems.length > 0 && <CustomerReturnRequestCard orderId={order.id} items={(orderItems as any[]).filter((i) => !i._fromCart)} />}
       {canReceiveReturn(order) && orderItems && orderItems.length > 0 && (
         <ReturnInspectionCard orderId={order.id} status={order.status} total={Number((order as any).total ?? 0)} collected={(order as any).cod_collected == null ? null : Number((order as any).cod_collected)} advancePaid={(order as any).advance_payment_status === 'paid' ? Number((order as any).advance_payment_amount ?? 0) : 0} items={(orderItems as any[]).filter((i) => !i._fromCart)} />
       )}

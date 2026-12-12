@@ -49,6 +49,10 @@ const CustomerDashboard = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (user && isCustomer) navigate('/account', { replace: true });
+  }, [user, isCustomer, navigate]);
+
+  useEffect(() => {
     if (user && isCustomer && customerPhone) {
       setSearchPhone(customerPhone);
       setPhone(customerPhone);

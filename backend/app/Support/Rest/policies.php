@@ -57,6 +57,10 @@ return [
     // ---- customers & orders ----
     'customers' => $staffAll + ['public_insert' => ['name' => ['trim_length' => [1, 200]], 'phone' => $phone]],
     'customer_auth_tokens' => $staffAll,
+    // Customer dashboard data: customers reach their own rows only through /functions/v1/customer-portal.
+    'customer_wishlist_items' => $staffAll,
+    'customer_addresses' => $staffAll,
+    'return_requests' => $staffAll,
     'customer_otps' => $staffAll + ['public_insert' => ['phone' => $phone]],
     'couriers' => $staffAll,
     // Orders are never removed: "delete" in the admin moves them to Trash (is_deleted). Items stay with them.
