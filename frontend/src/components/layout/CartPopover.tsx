@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { ShoppingBag } from 'lucide-react';
+import { ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/contexts/CartContext';
 
@@ -14,15 +14,13 @@ const CartPopover = () => {
   const itemCount = getItemCount();
 
   const button = (
-    <Button variant="ghost" size="icon" className="relative" aria-label="Cart"
+    <Button variant="ghost" size="icon" className="relative lg:h-[2.9em] lg:w-[2.9em] lg:rounded-[0.9em] lg:border lg:border-border/70 lg:bg-background lg:shadow-sm lg:hover:border-primary/50 lg:hover:text-primary lg:text-[length:var(--hb)] lg:[&_svg]:size-[1.45em]" aria-label="Cart"
       onPointerEnter={() => { void loadPanel(); if (!wanted) setWanted('warm'); }}
       onClick={() => setWanted('open')}>
-      <ShoppingBag className="h-5 w-5" />
-      {itemCount > 0 && (
-        <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-primary text-xs text-primary-foreground flex items-center justify-center font-medium">
+      <ShoppingCart className="h-5 w-5 lg:h-[1.45em] lg:w-[1.45em]" />
+      <span className={`absolute -top-1 -right-1 lg:-top-[0.6em] lg:-right-[0.6em] h-5 w-5 lg:h-[1.55em] lg:w-[1.55em] rounded-full bg-primary text-xs lg:text-[0.8em] text-primary-foreground items-center justify-center font-semibold ${itemCount > 0 ? 'flex' : 'hidden lg:flex'}`}>
           {itemCount > 99 ? '99+' : itemCount}
         </span>
-      )}
     </Button>
   );
 

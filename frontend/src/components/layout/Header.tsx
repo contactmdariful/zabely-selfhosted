@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Search, Menu, MapPin, User, X, ChevronRight, ChevronDown, Home, Flame, ShoppingBag, LayoutGrid, Compass, Phone } from 'lucide-react';
+import { Search, Menu, MapPin, User, X, ChevronRight, ChevronDown, Home, Flame, ShoppingBag, LayoutGrid, Compass, Phone, Info, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -73,9 +73,14 @@ const Header = () => {
 
   const getNavIcon = (item: any) => {
     const iconKey = item.icon || '';
-    if (iconKey === 'home' || item.title_en === 'Home') return <Home className="h-4 w-4" />;
-    if (iconKey === 'flame' || item.title_en === 'Hot Deals') return <Flame className="h-4 w-4" />;
-    if (item.title_en === 'Track Order') return <MapPin className="h-4 w-4" />;
+    const cls = 'h-[1.15em] w-[1.15em] shrink-0';
+    const url = String(item.url || '');
+    if (iconKey === 'home' || item.title_en === 'Home') return <Home className={cls} />;
+    if (iconKey === 'flame' || item.title_en === 'Hot Deals') return <Flame className={cls} />;
+    if (item.title_en === 'Track Order') return <MapPin className={cls} />;
+    if (item.title_en === 'Shop' || url === '/shop') return <ShoppingBag className={cls} />;
+    if (item.title_en === 'About' || url === '/about') return <Info className={cls} />;
+    if (item.title_en === 'Contact' || url === '/contact') return <Mail className={cls} />;
     return null;
   };
 
@@ -101,10 +106,15 @@ const Header = () => {
         </div>
       ) : null}
 
-      {/* ═══ Main bar — single glassmorphism row ═══ */}
-      <div className="glass-surface shadow-sm">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center h-11 sm:h-16 gap-1.5 sm:gap-4">
+      {/* ═══ Main bar — mobile: one glass row. Desktop (lg+): a floating rounded bar that scales with the screen:
+          every size inside it is in em, and --hb (the bar's font size) follows the viewport width, so a 1024px
+          laptop and a 2560px monitor get the same proportions. ═══ */}
+      <div className="glass-surface shadow-sm lg:!border-0 lg:!bg-transparent lg:!shadow-none lg:![backdrop-filter:none] lg:px-[clamp(8px,1.1vw,24px)] lg:pt-2">
+        <div
+          className="container mx-auto px-4 sm:px-6 lg:px-[1.1em] lg:w-full lg:max-w-[min(96vw,2400px)] lg:text-[length:var(--hb)] lg:rounded-[1.7em] lg:border lg:border-border/60 lg:bg-background/90 lg:backdrop-blur-xl lg:shadow-[0_14px_34px_-16px_hsl(var(--primary)/0.4)]"
+          style={{ ['--hb' as string]: 'clamp(12.5px, 0.42vw + 8.2px, 21px)' }}
+        >
+          <div className="flex items-center h-11 sm:h-16 lg:h-[4.6em] gap-1.5 sm:gap-4 lg:gap-[1em]">
             {/* Mobile hamburger */}
             <Button
               variant="ghost"
@@ -126,81 +136,82 @@ const Header = () => {
                 height={50}
                 decoding="async"
                 style={{ height: `${siteInfo?.header_logo_height || 36}px` }}
-                className="w-auto max-w-[100px] lg:max-w-[180px] object-contain max-h-7 sm:max-h-none"
+                className="w-auto max-w-[100px] lg:!h-[2.5em] lg:max-w-[12em] object-contain max-h-7 sm:max-h-none lg:max-h-[2.9em]"
               />
             </Link>
 
-            {/* Desktop nav — center */}
-            <nav className="hidden lg:flex items-center gap-1 mx-auto">
-              {/* Categories dropdown */}
-              <div
-                className="relative"
-                onMouseEnter={() => setCategoryDropdownOpen(true)}
-                onMouseLeave={() => setCategoryDropdownOpen(false)}
-              >
-                <button className={cn(
-                  "flex items-center gap-1.5 px-4 h-10 text-sm font-medium rounded-full transition-all",
-                  categoryDropdownOpen
-                    ? "bg-primary text-primary-foreground"
-                    : "text-foreground hover:bg-muted"
-                )}>
-                  <LayoutGrid className="h-4 w-4" />
-                  Categories
-                  <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-200", categoryDropdownOpen && "rotate-180")} />
-                </button>
+            <span aria-hidden className="hidden lg:block h-[2.6em] w-px shrink-0 bg-border/80" />
 
-                {/* Mega dropdown */}
-                {categoryDropdownOpen && (
-                  <div className="absolute left-0 top-full pt-2 z-50">
-                    <div className="w-[320px] bg-card border border-border/60 rounded-2xl shadow-2xl py-2 animate-in fade-in slide-in-from-top-2 duration-150">
-                      {categoryTree?.map((cat) => (
-                        <div key={cat.id} className="relative group/cat">
-                          <Link
-                            to={`/category/${cat.slug}`}
-                            className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-primary/5 hover:text-primary transition-colors rounded-lg mx-1"
-                            onClick={() => setCategoryDropdownOpen(false)}
-                          >
-                            <div className="flex items-center gap-3">
-                              {cat.image_url ? (
-                                <img src={getOptimizedImageUrl(cat.image_url, 64)} alt={cat.name_en} className="h-8 w-8 rounded-xl object-cover border border-border/50" loading="lazy" decoding="async" width={32} height={32} />
-                              ) : (
-                                <span className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">{cat.name_en.charAt(0)}</span>
-                              )}
-                              <span className="font-medium">{cat.name_en}</span>
-                            </div>
-                            {cat.children.length > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-                          </Link>
-                          {cat.children.length > 0 && (
-                            <div className="hidden group-hover/cat:block absolute left-full top-0 min-w-[220px] bg-card border border-border rounded-2xl shadow-xl py-2 ml-1">
-                              {cat.children.map((child) => (
-                                <Link
-                                  key={child.id}
-                                  to={`/category/${child.slug}`}
-                                  className="block px-4 py-2.5 text-sm text-foreground hover:bg-primary/5 hover:text-primary transition-colors rounded-lg mx-1"
-                                  onClick={() => setCategoryDropdownOpen(false)}
-                                >
-                                  {child.name_en}
-                                </Link>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      <div className="border-t border-border mt-1 pt-1 mx-1">
+            {/* Categories dropdown (outside the scrolling link list, so the menu is never clipped) */}
+            <div
+              className="relative hidden lg:block shrink-0"
+              onMouseEnter={() => setCategoryDropdownOpen(true)}
+              onMouseLeave={() => setCategoryDropdownOpen(false)}
+            >
+              <button className={cn(
+                "flex items-center gap-[0.45em] px-[0.9em] h-[2.7em] text-[1em] font-semibold rounded-full transition-all whitespace-nowrap",
+                categoryDropdownOpen
+                  ? "bg-primary text-primary-foreground"
+                  : "text-foreground hover:bg-muted"
+              )}>
+                <LayoutGrid className="h-[1.2em] w-[1.2em]" />
+                Categories
+                <ChevronDown className={cn("h-[1em] w-[1em] transition-transform duration-200", categoryDropdownOpen && "rotate-180")} />
+              </button>
+
+              {/* Mega dropdown */}
+              {categoryDropdownOpen && (
+                <div className="absolute left-0 top-full pt-2 z-50 text-sm">
+                  <div className="w-[320px] bg-card border border-border/60 rounded-2xl shadow-2xl py-2 animate-in fade-in slide-in-from-top-2 duration-150">
+                    {categoryTree?.map((cat) => (
+                      <div key={cat.id} className="relative group/cat">
                         <Link
-                          to="/shop"
-                          className="block px-4 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5 transition-colors rounded-lg"
+                          to={`/category/${cat.slug}`}
+                          className="flex items-center justify-between px-4 py-2.5 text-sm text-foreground hover:bg-primary/5 hover:text-primary transition-colors rounded-lg mx-1"
                           onClick={() => setCategoryDropdownOpen(false)}
                         >
-                          View All Products →
+                          <div className="flex items-center gap-3">
+                            {cat.image_url ? (
+                              <img src={getOptimizedImageUrl(cat.image_url, 64)} alt={cat.name_en} className="h-8 w-8 rounded-xl object-cover border border-border/50" loading="lazy" decoding="async" width={32} height={32} />
+                            ) : (
+                              <span className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">{cat.name_en.charAt(0)}</span>
+                            )}
+                            <span className="font-medium">{cat.name_en}</span>
+                          </div>
+                          {cat.children.length > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                         </Link>
+                        {cat.children.length > 0 && (
+                          <div className="hidden group-hover/cat:block absolute left-full top-0 min-w-[220px] bg-card border border-border rounded-2xl shadow-xl py-2 ml-1">
+                            {cat.children.map((child) => (
+                              <Link
+                                key={child.id}
+                                to={`/category/${child.slug}`}
+                                className="block px-4 py-2.5 text-sm text-foreground hover:bg-primary/5 hover:text-primary transition-colors rounded-lg mx-1"
+                                onClick={() => setCategoryDropdownOpen(false)}
+                              >
+                                {child.name_en}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
                       </div>
+                    ))}
+                    <div className="border-t border-border mt-1 pt-1 mx-1">
+                      <Link
+                        to="/shop"
+                        className="block px-4 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5 transition-colors rounded-lg"
+                        onClick={() => setCategoryDropdownOpen(false)}
+                      >
+                        View All Products →
+                      </Link>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+            </div>
 
-              {/* Nav links */}
+            {/* Desktop nav — links with an orange underline on the current page */}
+            <nav aria-label="Main" className="hidden lg:flex items-center gap-[0.2em] min-w-0 py-[0.9em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-auto">
               {navItems.map((item) => {
                 const active = isNavActive(item.url);
                 const icon = getNavIcon(item);
@@ -208,37 +219,56 @@ const Header = () => {
                   <Link
                     key={item.id}
                     to={item.url}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
-                      "flex items-center gap-1.5 px-4 h-10 text-sm font-medium rounded-full transition-all relative",
+                      "relative flex shrink-0 items-center gap-[0.4em] px-[0.9em] h-[2.7em] text-[1em] font-semibold whitespace-nowrap rounded-full transition-all",
                       active
-                        ? "text-primary bg-primary/8"
-                        : "text-foreground/70 hover:text-foreground hover:bg-muted"
+                        ? "text-primary bg-primary/10 after:absolute after:left-[18%] after:right-[18%] after:-bottom-[0.55em] after:h-[0.25em] after:rounded-full after:bg-primary"
+                        : "text-foreground/80 hover:text-foreground hover:bg-muted"
                     )}
                   >
-                    {icon}
+                    {icon && <span className="hidden min-[1120px]:contents">{icon}</span>}
                     {item.title_en}
                   </Link>
                 );
               })}
             </nav>
 
+            <span aria-hidden className="hidden lg:block h-[2.6em] w-px shrink-0 bg-border/80" />
+
+            {/* Desktop search — always visible, shrinks and grows with the space left */}
+            <form onSubmit={handleSearch} role="search" className="hidden lg:flex items-center flex-1 basis-[9em] min-w-[8em] max-w-[27em] h-[2.9em] rounded-full border border-border/70 bg-background shadow-sm pl-[0.9em] pr-[0.2em] focus-within:ring-2 focus-within:ring-primary/40">
+              <Search className="h-[1.3em] w-[1.3em] shrink-0 text-foreground/70" />
+              <input
+                type="search"
+                aria-label="Search products"
+                placeholder="Search products..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent px-[0.7em] text-[1em] text-foreground placeholder:text-muted-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              <button type="submit" aria-label="Search" className="flex h-[2.45em] shrink-0 items-center justify-center rounded-full bg-primary px-[1.1em] text-primary-foreground shadow transition-colors hover:bg-primary/90">
+                <Search className="h-[1.3em] w-[1.3em]" />
+              </button>
+            </form>
+
             {/* Actions — right side */}
-            <div className="flex items-center gap-1.5 ml-auto lg:ml-0 shrink-0">
-              {/* Desktop search — icon trigger */}
+            <div className="flex items-center gap-1.5 lg:gap-[0.6em] ml-auto lg:ml-0 shrink-0">
+              {/* Mobile search — icon opens the bar below */}
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 sm:h-10 sm:w-10 rounded-full"
+                className="lg:hidden h-8 w-8 sm:h-10 sm:w-10 rounded-full"
                 aria-label="Search"
                 onClick={() => setSearchOpen(!searchOpen)}
               >
                 <Search className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
               </Button>
 
-              {/* Phone (desktop) */}
+              {/* Phone (very wide screens only) */}
               {siteInfo?.phone && (
-                <a href={`tel:${siteInfo.phone}`} className="hidden xl:flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors px-2">
-                  <Phone className="h-4 w-4" />
+                <a href={`tel:${siteInfo.phone}`} className="hidden min-[1700px]:flex items-center gap-1.5 text-[0.95em] text-muted-foreground hover:text-primary transition-colors px-2 whitespace-nowrap">
+                  <Phone className="h-[1.1em] w-[1.1em]" />
                   <span className="font-medium">{siteInfo.phone}</span>
                 </a>
               )}
@@ -247,9 +277,9 @@ const Header = () => {
               <Link
                 to={user && !isAdmin && !isStaff ? "/my-orders" : "/customer/login"}
                 aria-label={user && !isAdmin && !isStaff ? "My account" : "Login"}
-                className="hidden lg:flex items-center gap-1.5 h-8 w-8 sm:h-10 sm:w-10 rounded-full justify-center text-foreground/70 hover:text-primary hover:bg-muted transition-all"
+                className="hidden lg:flex h-[2.9em] w-[2.9em] items-center justify-center rounded-[0.9em] border border-border/70 bg-background text-foreground shadow-sm transition-all hover:border-primary/50 hover:text-primary"
               >
-                <User className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+                <User className="h-[1.45em] w-[1.45em]" />
               </Link>
 
               {/* Cart */}
@@ -263,7 +293,7 @@ const Header = () => {
 
       {/* Search overlay — slides down */}
       {searchOpen && (
-        <div className="border-b border-border bg-background/95 backdrop-blur-xl animate-in slide-in-from-top-2 duration-200">
+        <div className="lg:hidden border-b border-border bg-background/95 backdrop-blur-xl animate-in slide-in-from-top-2 duration-200">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-3">
             <form onSubmit={handleSearch} className="relative max-w-2xl mx-auto">
               <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
