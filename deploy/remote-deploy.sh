@@ -6,8 +6,11 @@
 set -euo pipefail
 umask 022
 
-APP="$HOME/zabely-app"
-IN="$HOME/zabely-incoming"
+# The real shop uses zabely-app / zabely-incoming; a test site gets folders of its own (the workflow sets these),
+# so a test deploy can never touch the live release, .env, storage or scheduler.
+APP="$HOME/${APP_DIR_NAME:-zabely-app}"
+IN="$HOME/${INCOMING:-zabely-incoming}"
+LIVE="${LIVE:-1}"
 REL="$APP/releases/$RELEASE"
 log() { echo "== $*"; }
 
@@ -69,7 +72,7 @@ CATCHUP_LINE=""
   echo "QUEUE_CONNECTION=database"
   echo "FILESYSTEM_DISK=public"
   # "Forgot password" e-mails through the host's own mail server (cPanel exim): no mailbox or password needed.
-  echo "MAIL_MAILER=sendmail"
+  if [ "$LIVE" = "1" ]; then echo "MAIL_MAILER=sendmail"; else echo "MAIL_MAILER=log"; fi
   echo "MAIL_SENDMAIL_PATH=\"/usr/sbin/sendmail -bs -i\""
   echo "MAIL_FROM_ADDRESS=no-reply@${DOMAIN:-zabely.com}"
   echo "MAIL_FROM_NAME=Zabely.com"
@@ -113,12 +116,20 @@ log "release $RELEASE is live"
 WEB=$(mktemp -d)
 tar -xzf "$IN/web.tar.gz" -C "$WEB"
 sed "s#__APP_DIR__#$APP#" "$IN/index.php" > "$WEB/index.php"
+if [ -f "$IN/htpasswd" ]; then
+  # password lock for a test site; the password file stays outside the web root
+  install -m 640 "$IN/htpasswd" "$APP/shared/.htpasswd"
+  {
+    printf 'AuthType Basic\nAuthName "Staging"\nAuthUserFile %s\n<RequireAny>\n  Require valid-user\n  Require expr "%%{REQUEST_URI} =~ m#^/\\.well-known/#"\n</RequireAny>\n\n' "$APP/shared/.htpasswd"
+  } > "$WEB/.auth"
+fi
 if [ "${NOINDEX:-1}" = "1" ]; then
   sed 's|# __NOINDEX__|Header set X-Robots-Tag "noindex, nofollow"|' "$IN/htaccess" > "$WEB/.htaccess"
   printf 'User-agent: *\nDisallow: /\n' > "$WEB/robots.txt"
 else
   cp "$IN/htaccess" "$WEB/.htaccess"
 fi
+[ -f "$WEB/.auth" ] && { cat "$WEB/.auth" "$WEB/.htaccess" > "$WEB/.htaccess.new" && mv "$WEB/.htaccess.new" "$WEB/.htaccess" && rm -f "$WEB/.auth"; }
 # Old JS/CSS chunks stay for a week: a visitor whose page was loaded before this deploy still
 # finds the chunks it asks for (otherwise the page turns white until a reload).
 mkdir -p "$DOCROOT/assets"
@@ -142,9 +153,14 @@ if [ "$DOMAIN" = "zabely.com" ] && [ -d "$HOME/zabely.qafely.com" ]; then
 fi
 
 # ---- Scheduler (SMS queue, courier sync, low-stock alert)
-LINE="* * * * * cd $APP/current && $PHP artisan schedule:run >> /dev/null 2>&1 # zabely-scheduler"
-( crontab -l 2>/dev/null | grep -v 'zabely-scheduler' || true; echo "$LINE" ) | crontab -
-log "cron installed"
+# Only the real shop runs the scheduler: a test site never sends SMS, syncs couriers or raises alerts.
+if [ "$LIVE" = "1" ]; then
+  LINE="* * * * * cd $APP/current && $PHP artisan schedule:run >> /dev/null 2>&1 # zabely-scheduler"
+  ( crontab -l 2>/dev/null | grep -v 'zabely-scheduler' || true; echo "$LINE" ) | crontab -
+  log "cron installed"
+else
+  log "test site: scheduler not installed"
+fi
 
 # ---- Keep the last 3 releases
 ls -1dt "$APP"/releases/* | tail -n +4 | xargs -r rm -rf
