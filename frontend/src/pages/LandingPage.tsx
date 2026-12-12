@@ -65,7 +65,7 @@ export default function LandingPage() {
   const v2 = isV2(content);
   const theme = v2 ? content.theme : null;
   const draft = page.status !== 'published';
-  const order = (t: any) => <InlineOrder product={product} theme={t} />;
+  const order = (t: any, o?: any) => <InlineOrder product={product} theme={t} opts={o} />;
 
   return (
     <div>
@@ -76,7 +76,7 @@ export default function LandingPage() {
           {v2 && <div style={{ background: theme.bg, padding: '40px 16px 90px' }}><div style={{ maxWidth: 680, margin: '0 auto' }}>{order(theme)}</div></div>}
         </>
       ) : v2 ? (
-        <Render content={content} product={product} checkout={() => order(theme)} />
+        <Render content={content} product={product} checkout={(w) => order(theme, w.props)} />
       ) : (
         <p className="p-8 text-center">This page uses an old format. Open it in the editor and re-create it from a template.</p>
       )}

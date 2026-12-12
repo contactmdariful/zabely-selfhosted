@@ -46,6 +46,13 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
   if (s.accentText) css['--lp-accentText'] = tokenColor(s.accentText, t);
   if (s.surface) css['--lp-surface'] = tokenColor(s.surface, t);
   if (s.cols) css['--cols'] = s.cols;
+  if (s.ratio) css['--ratio'] = s.ratio;
+  if (s.layout) css['--fd'] = s.layout === 'row' ? 'row' : 'column';
+  if (s.opacity !== undefined) css.opacity = s.opacity / 100;
+  if (s.animDur) css['--ad'] = `${s.animDur}s`;
+  if (s.animDelay) css['--adl'] = `${s.animDelay}s`;
+  const grad = s.gradA && s.gradB ? (s.gradType === 'radial' ? `radial-gradient(circle,${tokenColor(s.gradA, t)},${s.gradC ? tokenColor(s.gradC, t) + ',' : ''}${tokenColor(s.gradB, t)})` : `linear-gradient(${s.gradAngle ?? 135}deg,${tokenColor(s.gradA, t)},${s.gradC ? tokenColor(s.gradC, t) + ',' : ''}${tokenColor(s.gradB, t)})`) : '';
+  if (grad && s.textGrad) { css.backgroundImage = grad; css.WebkitBackgroundClip = 'text'; css.backgroundClip = 'text'; css.WebkitTextFillColor = 'transparent'; }
   if (s.align) { css['--jc'] = s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center'; css['--ai'] = css['--jc']; }
   if (s.weight) css.fontWeight = s.weight;
   if (s.align) css.textAlign = s.align;
@@ -56,9 +63,10 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
   if (s.bg) css.backgroundColor = tokenColor(s.bg, t);
   if (s.bgImage) {
     const o = (s.overlay ?? 0) / 100;
-    css.backgroundImage = o > 0 ? `linear-gradient(rgba(0,0,0,${o}),rgba(0,0,0,${o})),url("${s.bgImage}")` : `url("${s.bgImage}")`;
+    const layer = grad && !s.textGrad ? `linear-gradient(${s.gradAngle ?? 135}deg,color-mix(in srgb,${tokenColor(s.gradA, t)} ${Math.round((o || 0.55) * 100)}%,transparent),color-mix(in srgb,${tokenColor(s.gradB, t)} ${Math.round((o || 0.55) * 100)}%,transparent))` : o > 0 ? `linear-gradient(rgba(0,0,0,${o}),rgba(0,0,0,${o}))` : '';
+    css.backgroundImage = `${layer ? layer + ',' : ''}url("${s.bgImage}")`;
     css.backgroundSize = 'cover'; css.backgroundPosition = 'center';
-  }
+  } else if (grad && !s.textGrad) css.backgroundImage = grad;
   if (s.padT !== undefined) css.paddingTop = px(s.padT);
   if (s.padR !== undefined) css.paddingRight = px(s.padR);
   if (s.padB !== undefined) css.paddingBottom = px(s.padB);
@@ -99,7 +107,36 @@ function deviceRules(content: PageContent, theme: LandingTheme, edit: boolean): 
   return out.join('\n');
 }
 
+const fx = (s: Style) => [s.loop ? `lp-l-${s.loop}` : '', s.hover ? `lp-h-${s.hover}` : ''].filter(Boolean).join(' ');
+
 const CSS = `
+@keyframes lp-fade{from{opacity:0}to{opacity:1}}
+@keyframes lp-up{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}
+@keyframes lp-down{from{opacity:0;transform:translateY(-34px)}to{opacity:1;transform:none}}
+@keyframes lp-left{from{opacity:0;transform:translateX(-44px)}to{opacity:1;transform:none}}
+@keyframes lp-right{from{opacity:0;transform:translateX(44px)}to{opacity:1;transform:none}}
+@keyframes lp-zoom{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+@keyframes lp-flip{from{opacity:0;transform:perspective(600px) rotateX(-40deg)}to{opacity:1;transform:none}}
+@keyframes lp-bounce{0%{opacity:0;transform:translateY(40px)}55%{opacity:1;transform:translateY(-12px)}75%{transform:translateY(5px)}100%{transform:none}}
+@keyframes lp-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes lp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes lp-shake{0%,86%,100%{transform:none}88%{transform:translateX(-5px)}91%{transform:translateX(5px)}94%{transform:translateX(-4px)}97%{transform:translateX(4px)}}
+@keyframes lp-glow{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 14px var(--lp-accent))}}
+@keyframes lp-swing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes lp-spin{to{transform:rotate(360deg)}}
+@keyframes lp-marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+[data-anim]:not(.lp-in){opacity:0}
+[data-anim].lp-in{animation-duration:var(--ad,.7s);animation-delay:var(--adl,0s);animation-fill-mode:both;animation-timing-function:ease-out}
+[data-anim=fade].lp-in{animation-name:lp-fade}[data-anim=up].lp-in{animation-name:lp-up}[data-anim=down].lp-in{animation-name:lp-down}[data-anim=left].lp-in{animation-name:lp-left}
+[data-anim=right].lp-in{animation-name:lp-right}[data-anim=zoom].lp-in{animation-name:lp-zoom}[data-anim=flip].lp-in{animation-name:lp-flip}[data-anim=bounce].lp-in{animation-name:lp-bounce}
+.lp-l-pulse{animation:lp-pulse 1.8s ease-in-out infinite}.lp-l-float{animation:lp-float 3.2s ease-in-out infinite}.lp-l-shake{animation:lp-shake 3s ease-in-out infinite}
+.lp-l-glow{animation:lp-glow 2s ease-in-out infinite}.lp-l-swing{animation:lp-swing 2.4s ease-in-out infinite;transform-origin:top center}.lp-l-spin{animation:lp-spin 6s linear infinite}
+.lp-h-lift,.lp-h-scale,.lp-h-glow,.lp-h-tilt{transition:transform .25s,box-shadow .25s,filter .25s}
+.lp-h-lift:hover{transform:translateY(-8px);box-shadow:0 18px 40px rgba(0,0,0,.2)}.lp-h-scale:hover{transform:scale(1.05)}
+.lp-h-glow:hover{box-shadow:0 0 0 3px var(--lp-accent),0 10px 30px color-mix(in srgb,var(--lp-accent) 45%,transparent)}.lp-h-tilt:hover{transform:rotate(-2deg) scale(1.03)}
+@media (prefers-reduced-motion:reduce){[data-anim]{opacity:1!important;animation:none!important}.lp-l-pulse,.lp-l-float,.lp-l-shake,.lp-l-glow,.lp-l-swing,.lp-l-spin{animation:none}}
+.lp-snap{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp-snap::-webkit-scrollbar{display:none}
+.lp-snap>*{scroll-snap-align:start;flex:0 0 calc((100% - var(--gap,12px)*(var(--cols,3) - 1))/var(--cols,3))}
 .lp-root{container-type:inline-size;position:relative;margin:0 auto;-webkit-text-size-adjust:100%}
 .lp-root *{box-sizing:border-box}
 .lp-root img{max-width:100%;display:block}
@@ -233,6 +270,55 @@ function Compare({ w, product }: { w: Widget; product?: any }) {
   );
 }
 
+function Carousel({ children, autoplay, interval = 4, arrows = true, dots = true, gap = 12, edit }: { children: ReactNode[]; autoplay?: boolean; interval?: number; arrows?: boolean; dots?: boolean; gap?: number; edit?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(0);
+  const [pages, setPages] = useState(1);
+  const measure = () => {
+    const el = ref.current; if (!el || !el.children.length) return;
+    const step = (el.children[0] as HTMLElement).offsetWidth + gap;
+    const per = Math.max(1, Math.round((el.clientWidth + gap) / step));
+    setPages(Math.max(1, el.children.length - per + 1)); setIdx(Math.min(Math.round(el.scrollLeft / step), Math.max(0, el.children.length - per)));
+  };
+  useEffect(() => { measure(); const ro = new ResizeObserver(measure); if (ref.current) ro.observe(ref.current); return () => ro.disconnect(); }); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = (dir: number | 'next') => {
+    const el = ref.current; if (!el) return;
+    const step = (el.children[0] as HTMLElement).offsetWidth + gap;
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    if (dir === 'next') { atEnd ? el.scrollTo({ left: 0 }) : el.scrollBy({ left: step }); } else el.scrollBy({ left: dir * step });
+  };
+  useEffect(() => {
+    if (!autoplay || edit) return;
+    const id = setInterval(() => go('next'), Math.max(1.5, interval) * 1000);
+    return () => clearInterval(id);
+  }, [autoplay, interval, edit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const btn: CSSProperties = { position: 'absolute', top: '50%', transform: 'translateY(-50%)', width: 38, height: 38, borderRadius: 99, border: 0, background: 'rgba(0,0,0,.55)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2, cursor: 'pointer', fontSize: 20, lineHeight: 1 };
+  return (
+    <div style={{ position: 'relative' }}>
+      <div ref={ref} className="lp-snap" onScroll={measure} style={{ gap, ['--gap' as any]: `${gap}px` }}>{children}</div>
+      {arrows && children.length > 1 && <><button type="button" aria-label="Previous" style={{ ...btn, left: 6 }} onClick={(e) => { e.stopPropagation(); go(-1); }}>‹</button><button type="button" aria-label="Next" style={{ ...btn, right: 6 }} onClick={(e) => { e.stopPropagation(); go(1); }}>›</button></>}
+      {dots && pages > 1 && <div style={{ display: 'flex', justifyContent: 'center', gap: 7, marginTop: 12 }}>{Array.from({ length: pages }).map((_, i) => <span key={i} style={{ width: i === idx ? 22 : 8, height: 8, borderRadius: 99, background: i === idx ? 'var(--lp-accent)' : 'color-mix(in srgb, var(--lp-muted) 40%, transparent)', transition: 'width .2s' }} />)}</div>}
+    </div>
+  );
+}
+
+function ReviewCard({ it, w, i, ctx }: { it: any; w: Widget; i: number; ctx: Ctx }) {
+  const t = ctx.theme;
+  return (
+    <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, overflow: 'hidden', boxShadow: SHADOWS[1], height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {it.photo && <img src={resolveImg(it.photo, ctx.product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: 'var(--ratio, 4/3)', objectFit: 'cover' }} />}
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', flex: 1 }}>
+        <div style={{ display: 'flex', gap: 3, marginBottom: 8 }}>{Array.from({ length: Math.round(it.stars || 5) }).map((_, k) => <LP_ICONS.Star key={k} width={17} height={17} fill="#f59e0b" color="#f59e0b" />)}</div>
+        <Txt as="blockquote" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ margin: 0, lineHeight: 1.65, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))', flex: 1 }} />
+        <figcaption style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontWeight: 700 }}>
+          {it.image && <img src={resolveImg(it.image, ctx.product)} alt="" loading="lazy" style={{ width: 42, height: 42, borderRadius: 99, objectFit: 'cover' }} />}
+          <span><Txt w={w} path={`items.${i}.name`} v={it.name || ''} ctx={ctx} /><br /><Txt w={w} path={`items.${i}.place`} v={it.place || ''} ctx={ctx} style={{ fontSize: 13, fontWeight: 400, opacity: .65 }} /></span>
+        </figcaption>
+      </div>
+    </figure>
+  );
+}
+
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const t = ctx.theme, p = w.props, e = ctx.edit;
   const product = ctx.product;
@@ -247,12 +333,12 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'image':
       const src = resolveImg(p.src, product);
       return src
-        ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: p.ratio ? '100%' : 'auto', aspectRatio: p.ratio || undefined, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
-        : <div style={{ aspectRatio: p.ratio || '4/3', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
+        ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
+        : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
     case 'video': {
       const v = videoEmbed(p.url);
       if (!v) return <div style={{ aspectRatio: '16/9', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Paste a YouTube, Facebook or video file link</div>;
-      const frame: CSSProperties = { width: '100%', aspectRatio: p.ratio || '16/9', border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: e ? 'none' : undefined };
+      const frame: CSSProperties = { width: '100%', aspectRatio: `var(--ratio, ${p.ratio || '16/9'})`, border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: e ? 'none' : undefined };
       return v.kind === 'iframe' ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} /> : <video src={v.src} controls playsInline preload="metadata" poster={p.poster} style={{ ...frame, objectFit: 'cover' }} />;
     }
     case 'button': return <Btn w={w} ctx={ctx} />;
@@ -261,7 +347,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'icon-box': {
       const row = p.layout === 'row';
       return (
-        <div style={{ display: 'flex', flexDirection: row ? 'row' : 'column', alignItems: row ? 'flex-start' : 'var(--ai, center)', gap: 14, textAlign: row ? 'left' : 'inherit' }}>
+        <div style={{ display: 'flex', flexDirection: `var(--fd, ${row ? 'row' : 'column'})` as any, alignItems: 'var(--ai, center)', gap: 14, textAlign: row ? 'left' : 'inherit' }}>
           <span style={{ flex: 'none', width: (p.iconSize || 28) + 28, height: (p.iconSize || 28) + 28, borderRadius: p.round === false ? t.radius : 99, background: p.iconBg ? tokenColor(p.iconBg, t) : 'color-mix(in srgb, var(--lp-accent) 14%, transparent)', color: p.iconColor ? tokenColor(p.iconColor, t) : t.accent, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={p.icon} size={p.iconSize || 28} /></span>
           <div style={{ minWidth: 0 }}>
             <Txt as="div" w={w} path="title" v={p.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 'var(--fst, clamp(17px,2.8cqw,21px))', marginBottom: 4 }} />
@@ -284,7 +370,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'gallery':
       return (
         <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(var(--cols, ${p.cols || 3}),minmax(0,1fr))` }}>
-          {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: p.ratio || '1/1', objectFit: 'cover', borderRadius: 12 }} />)}
+          {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || '1/1'})`, objectFit: 'cover', borderRadius: 12 }} />)}
           {(p.images || []).length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
         </div>
       );
@@ -321,12 +407,60 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
         </div>
       );
     }
+    case 'slider': {
+      const items: any[] = p.items || [];
+      if (!items.length) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add slides</div>;
+      return (
+        <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 12} edit={!!e}>
+          {items.map((it, i) => {
+            const img = <img src={resolveImg(it.image, product)} alt={it.caption || ''} loading="lazy" draggable={false} style={{ width: '100%', aspectRatio: 'var(--ratio, 1/1)', objectFit: 'cover', borderRadius: p.radius ?? 14, display: 'block' }} />;
+            return <div key={i}>{it.link && !e ? <a href={it.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{(it.caption || e) && <Txt as="div" w={w} path={`items.${i}.caption`} v={it.caption || ''} ctx={ctx} style={{ textAlign: 'center', marginTop: 8, fontSize: 14, opacity: .85 }} />}</div>;
+          })}
+        </Carousel>
+      );
+    }
+    case 'reviews': {
+      const items: any[] = p.items || [];
+      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <ReviewCard key={i} it={it} w={w} i={i} ctx={ctx} />)}</div>;
+      return <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16} edit={!!e}>{items.map((it, i) => <div key={i} style={{ height: 'auto' }}><ReviewCard it={it} w={w} i={i} ctx={ctx} /></div>)}</Carousel>;
+    }
+    case 'marquee': {
+      const items: any[] = p.items?.length ? p.items : [{ text: 'Your text' }];
+      const row = items.map((it, i) => <span key={i} style={{ padding: '0 28px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 28 }}><Txt w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} /><span aria-hidden style={{ opacity: .6 }}>{p.sep ?? '✦'}</span></span>);
+      return (
+        <div style={{ overflow: 'hidden', width: '100%', fontWeight: 700, fontSize: 'var(--fs, 18px)' }}>
+          <div style={{ display: 'flex', width: 'max-content', animation: e ? undefined : `lp-marq ${p.speed || 24}s linear infinite` }}><div style={{ display: 'flex' }}>{row}</div><div style={{ display: 'flex' }} aria-hidden>{row}</div></div>
+        </div>
+      );
+    }
+    case 'stockbar': {
+      const pct = Math.min(100, Math.max(3, Number(p.percent ?? 70)));
+      return (
+        <div>
+          <Txt as="div" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ fontWeight: 800, marginBottom: 8, fontSize: 'var(--fs, 17px)' }} />
+          <div style={{ height: 16, borderRadius: 99, background: 'color-mix(in srgb, var(--lp-muted) 25%, transparent)', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,var(--lp-accent),color-mix(in srgb,var(--lp-accent) 60%,#fff))', backgroundSize: '200% 100%', }} />
+          </div>
+        </div>
+      );
+    }
+    case 'table':
+      return (
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs, 16px)' }}>
+          <tbody>{(p.rows || []).map((r: any, i: number) => (
+            <tr key={i} style={{ background: i % 2 === 0 ? 'color-mix(in srgb, var(--lp-accent) 7%, transparent)' : 'transparent' }}>
+              <td style={{ padding: '12px 14px', fontWeight: 700, width: '40%', borderBottom: '1px solid color-mix(in srgb, var(--lp-muted) 25%, transparent)' }}><Txt w={w} path={`rows.${i}.a`} v={r.a || ''} ctx={ctx} /></td>
+              <td style={{ padding: '12px 14px', borderBottom: '1px solid color-mix(in srgb, var(--lp-muted) 25%, transparent)' }}><Txt w={w} path={`rows.${i}.b`} v={r.b || ''} ctx={ctx} /></td>
+            </tr>))}</tbody>
+        </table>
+      );
     case 'countdown': return <Countdown w={w} ctx={ctx} />;
     case 'spacer': return <div style={{ height: p.h ?? 32 }} aria-hidden />;
     case 'divider': return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: .4, margin: 0 }} />;
     case 'compare': return <Compare w={w} product={product} />;
     case 'html': return e ? <div style={{ padding: 20, background: '#0001', borderRadius: 12, textAlign: 'center' }}>Custom HTML block (shown on the live page)</div> : <CustomHtmlFrame html={p.code || ''} />;
     case 'checkout':
+      if (e && ctx.checkout) return <div style={{ pointerEvents: 'none' }}>{ctx.checkout(w)}</div>;
       if (e || !ctx.checkout) return <div id="order" style={{ padding: 28, border: '2px dashed #2563eb88', borderRadius: 16, textAlign: 'center', color: t.text, background: t.surface }}><strong>Order form</strong><br /><span style={{ opacity: .7, fontSize: 14 }}>The real order form (name, phone, address, delivery area, coupon, total) appears here on the live page.</span></div>;
       return <>{ctx.checkout(w)}</>;
     default: return null;
@@ -356,7 +490,7 @@ function ColumnView({ col, ctx }: { col: Column; ctx: Ctx }) {
   const [over, setOver] = useState(false);
   const justify = col.valign === 'center' ? 'center' : col.valign === 'end' ? 'flex-end' : 'flex-start';
   return (
-    <div className={`lp-col ${sel ? 'lp-sel' : ''}`} data-lp={ctx.edit ? 'column' : undefined}
+    <div className={`lp-col ${sel ? 'lp-sel' : ''} ${fx(col.style)}`} data-anim={col.style.anim} data-lp={ctx.edit ? 'column' : undefined}
       onClick={ctx.edit ? (e) => { e.stopPropagation(); ctx.edit!.onSelect(col.id); } : undefined}
       style={{ gridColumn: `span ${col.span}`, justifyContent: justify, gap: 14, position: 'relative', ...colCss, ...(over ? { outline: '2px dashed #2563eb', outlineOffset: -2 } : {}) }}
       data-id={col.id}
@@ -382,7 +516,7 @@ function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const css = styleCss(ctx.product ? { ...w.style, bgImage: resolveImg(w.style.bgImage, ctx.product) || undefined } : w.style, ctx.theme);
   const inline = w.type === 'button' || w.type === 'badge' || (w.type === 'image' && !!w.style.maxW);
   return (
-    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={e?.selected === w.id ? 'lp-sel' : ''}
+    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={`${e?.selected === w.id ? 'lp-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(w.id); } : undefined}
       style={{ position: 'relative', ...css, ...(inline ? { display: 'flex', justifyContent: 'var(--jc, center)' } : {}) }}>
       {e && e.selected === w.id && <Toolbar id={w.id} label={w.type.replace('-', ' ')} edit={e} grip />}
@@ -395,7 +529,7 @@ function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
   const e = ctx.edit;
   const css = styleCss({ ...s.style, maxW: undefined, bgImage: s.style.bgImage ? resolveImg(s.style.bgImage, ctx.product) || undefined : undefined }, ctx.theme);
   return (
-    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={e?.selected === s.id ? 'lp-sel' : ''}
+    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={`${e?.selected === s.id ? 'lp-sel' : ''} ${fx(s.style)}`} data-anim={s.style.anim}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
       style={{ position: 'relative', ...css }}>
       {e && e.selected === s.id && <Toolbar id={s.id} label={s.name || 'section'} edit={e} />}
@@ -407,6 +541,13 @@ function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
 }
 
 /** Draws a page: the same component serves the live page, the editor canvas and the template previews. */
+/** Plays a widget's entrance animation again (used by the editor's "Play" button). */
+export function replayAnim(id: string) {
+  const el = document.querySelector<HTMLElement>(`.lp-root [data-id="${id}"]`);
+  if (!el) return;
+  el.classList.remove('lp-in'); void el.offsetWidth; el.classList.add('lp-in');
+}
+
 export default function Render({ content, product, edit, checkout, width }: RenderProps) {
   const t = content.theme;
   // Components read colours through CSS variables, so a widget, column or section can re-colour everything inside it.
@@ -414,8 +555,18 @@ export default function Render({ content, product, edit, checkout, width }: Rend
   const ctx = useMemo<Ctx>(() => ({ theme: vt, product, edit, checkout }), [vt, product, edit, checkout]);
   const rules = useMemo(() => deviceRules(content, vt, !!edit), [content, vt, edit]);
   const vars: Record<string, string> = { '--lp-bg': t.bg, '--lp-surface': t.surface, '--lp-text': t.text, '--lp-muted': t.muted, '--lp-accent': t.accent, '--lp-accentText': t.accentText, '--lp-deep': t.deep };
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current; if (!root) return;
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-anim]'));
+    if (edit || typeof IntersectionObserver === 'undefined') { targets.forEach((el) => el.classList.add('lp-in')); return; }
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('lp-in'); io.unobserve(en.target); } }), { threshold: 0.12 });
+    targets.forEach((el) => { if (!el.classList.contains('lp-in')) io.observe(el); });
+    return () => io.disconnect();
+  }, [content, edit]);
+  const page = content.pageStyle ? styleCss(content.pageStyle, vt) : {};
   return (
-    <div className={`lp-root ${edit ? 'lp-edit' : ''}`} style={{ ...vars, background: t.bg, color: t.text, fontFamily: FONTS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
+    <div ref={rootRef} className={`lp-root ${edit ? 'lp-edit' : ''}`} style={{ ...vars, background: t.bg, ...page, color: t.text, fontFamily: FONTS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
       <style>{CSS}{rules}</style>
       {content.sections.map((s) => <SectionView key={s.id} s={s} ctx={ctx} />)}
     </div>

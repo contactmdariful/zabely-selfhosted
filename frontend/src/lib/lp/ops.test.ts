@@ -69,4 +69,17 @@ describe('landing ops', () => {
     c = resetDevice(c, id, 'mobile'); expect(effectiveStyle(st(), 'mobile').size).toBe(50);
     c = patchStyleFor(c, id, { size: undefined }, 'tablet'); expect(effectiveStyle(st(), 'tablet').size).toBe(50);
   });
+  it('every widget type can be created and has the data its renderer needs', () => {
+    for (const t of ['heading','text','image','video','button','icon-box','icon-list','gallery','review','faq','price','countdown','badge','spacer','divider','compare','checkout','html','slider','reviews','marquee','stockbar','table'] as const) {
+      const w = newWidget(t); expect(w.type).toBe(t); expect(w.id).toBeTruthy();
+    }
+    const sl = newWidget('slider'); expect(sl.style.cols).toBe(3); expect(sl.style.m?.cols).toBe(1);
+    expect(newWidget('reviews').props.items.length).toBeGreaterThan(2);
+  });
+  it('slider columns are independent per device', () => {
+    let c = base(); const col = c.sections[0].columns[0]; const w = newWidget('slider'); c = insertWidget(c, col.id, 0, w);
+    c = patchStyleFor(c, w.id, { cols: 2 }, 'tablet');
+    const st = findWidget(c, w.id)!.widget.style;
+    expect([effectiveStyle(st, 'desktop').cols, effectiveStyle(st, 'tablet').cols, effectiveStyle(st, 'mobile').cols]).toEqual([3, 2, 1]);
+  });
 });

@@ -23,9 +23,15 @@ const VAR_THEME = { surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted:
 const MUTED = (pct: number) => `color-mix(in srgb, var(--lp-muted) ${pct}%, transparent)`;
 const FORM_CSS = `[data-inline-checkout] button[type=submit]{background:var(--lp-accent)!important;color:var(--lp-accentText)!important}
 [data-inline-checkout] .text-primary{color:var(--lp-accent)!important}
+[data-inline-checkout] .border-primary{border-color:var(--lp-accent)!important}
+[data-inline-checkout] .bg-primary\\/10{background:color-mix(in srgb,var(--lp-accent) 12%,transparent)!important}
+[data-inline-checkout] .bg-primary:not(button){background:var(--lp-accent)!important}
+[data-inline-checkout] .text-primary-foreground{color:var(--lp-accentText)!important}
 [data-inline-checkout] input:focus-visible,[data-inline-checkout] button:focus-visible{outline-color:var(--lp-accent)!important}`;
 
-export default function InlineOrder({ product, theme: realTheme }: { product: any; theme?: LandingTheme }) {
+export interface OrderOpts { submitLabel?: string; showProduct?: boolean; showColors?: boolean; showQty?: boolean; fieldBg?: string; fieldBorder?: string; fieldRadius?: number; title?: string }
+
+export default function InlineOrder({ product, theme: realTheme, opts = {} }: { product: any; theme?: LandingTheme; opts?: OrderOpts }) {
   const theme = { ...VAR_THEME, radius: realTheme?.radius ?? 14 };
   const { setItem, singleQuantityMode } = useCart();
   const { data: globalColors = [] } = useActiveColors();
@@ -73,14 +79,15 @@ export default function InlineOrder({ product, theme: realTheme }: { product: an
   return (
     <div id="order" onFocusCapture={touch} onPointerDownCapture={touch}
       style={{ background: theme.surface, color: theme.text, borderRadius: Math.min(theme.radius + 4, 26), padding: 'clamp(16px,4cqw,28px)', boxShadow: '0 12px 40px rgba(0,0,0,.14)', scrollMarginTop: 16, ...line }}>
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 14 }}>
+      {opts.title && <div style={{ fontWeight: 800, fontSize: 20, marginBottom: 12 }}>{opts.title}</div>}
+      {opts.showProduct !== false && <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 14 }}>
         {product.images?.[0]?.image_url && <img src={product.images[0].image_url} alt="" width={72} height={72} style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', flex: 'none' }} />}
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, lineHeight: 1.3 }}>{product.name_en}</div>
           <div style={{ fontWeight: 800, color: theme.accent, fontSize: 20 }}>{bnTaka(each)}{product.compare_price > product.price && <s style={{ fontSize: 14, marginLeft: 8, opacity: .55, color: theme.text }}>{bnTaka(product.compare_price)}</s>}</div>
           {(freeDelivery || product.free_shipping) && <div style={{ fontSize: 13, color: theme.accent, fontWeight: 600 }}>ফ্রি ডেলিভারি</div>}
         </div>
-      </div>
+      </div>}
 
       {tiers.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
@@ -93,7 +100,7 @@ export default function InlineOrder({ product, theme: realTheme }: { product: an
         </div>
       )}
 
-      {colors.length > 0 && (
+      {colors.length > 0 && opts.showColors !== false && (
         <div style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>রঙ</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -110,7 +117,7 @@ export default function InlineOrder({ product, theme: realTheme }: { product: an
         </div>
       )}
 
-      {!singleQuantityMode && (
+      {!singleQuantityMode && opts.showQty !== false && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <span style={{ fontSize: 14, fontWeight: 600 }}>পরিমাণ</span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -121,9 +128,13 @@ export default function InlineOrder({ product, theme: realTheme }: { product: an
         </div>
       )}
 
-      <style>{FORM_CSS}</style>
+      <style>{FORM_CSS}{[
+        opts.fieldBg && `[data-inline-checkout] input,[data-inline-checkout] textarea,[data-inline-checkout] select,[data-inline-checkout] [role=combobox]{background:${opts.fieldBg}!important}`,
+        opts.fieldBorder && `[data-inline-checkout] input,[data-inline-checkout] textarea,[data-inline-checkout] select,[data-inline-checkout] [role=combobox]{border-color:${opts.fieldBorder}!important}`,
+        opts.fieldRadius !== undefined && `[data-inline-checkout] input,[data-inline-checkout] textarea,[data-inline-checkout] select,[data-inline-checkout] [role=combobox],[data-inline-checkout] button[type=submit]{border-radius:${opts.fieldRadius}px!important}`,
+      ].filter(Boolean).join('\n')}</style>
       {soldOut ? <p style={{ textAlign: 'center', fontWeight: 700, padding: 16 }}>স্টক শেষ</p> : (
-        <Suspense fallback={<div style={{ height: 280 }} />}><CheckoutModal inline inlineActive={active} /></Suspense>
+        <Suspense fallback={<div style={{ height: 280 }} />}><CheckoutModal inline inlineActive={active} submitLabel={opts.submitLabel} /></Suspense>
       )}
     </div>
   );

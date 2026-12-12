@@ -17,9 +17,11 @@ import { contentFromTemplate, newSection, newWidget, TEMPLATES } from '@/lib/lp/
 import { addSection, duplicateNode, hist, insertWidget, kindOf, moveNode, moveWidget, patchNode, patchStyleFor, resetDevice, effectiveStyle, removeNode, sectionOf, setColumnSpans, setProps, type History } from '@/lib/lp/ops';
 import { findColumn, findSection, findWidget } from '@/lib/lp/model';
 import Render from '@/components/landing/v2/Render';
+import InlineOrder from '@/components/landing/v2/InlineOrder';
 import { MOCK_PRODUCT } from '@/components/landing/editor/TemplatePreview';
 import Inspector from '@/components/landing/editor/Inspector';
-import { ColorField, Row, NumField } from '@/components/landing/editor/fields';
+import { ColorField, Row, NumField, ImageField } from '@/components/landing/editor/fields';
+import { Gradient } from '@/components/landing/editor/Inspector';
 import { useAdminProducts } from './LandingPages';
 import { getPublicOrigin } from '@/lib/utils';
 
@@ -27,8 +29,9 @@ const PALETTE: { group: string; types: WidgetType[] }[] = [
   { group: 'Basic', types: ['heading', 'text', 'image', 'button', 'badge', 'spacer', 'divider'] },
   { group: 'Product', types: ['price', 'checkout', 'countdown', 'gallery', 'compare'] },
   { group: 'Content', types: ['icon-box', 'icon-list', 'review', 'faq', 'video', 'html'] },
+  { group: 'Slider, proof & more', types: ['slider', 'reviews', 'marquee', 'stockbar', 'table'] },
 ];
-const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', image: 'Camera', video: 'Tv', button: 'Hand', 'icon-box': 'Gem', 'icon-list': 'CheckCircle2', gallery: 'Boxes', review: 'Star', faq: 'MessageCircle', price: 'Tag', countdown: 'Timer', badge: 'BadgeCheck', spacer: 'Ruler', divider: 'Scissors', compare: 'Eye', checkout: 'ShoppingCart', html: 'Cog' };
+const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', image: 'Camera', video: 'Tv', button: 'Hand', 'icon-box': 'Gem', 'icon-list': 'CheckCircle2', gallery: 'Boxes', review: 'Star', faq: 'MessageCircle', price: 'Tag', countdown: 'Timer', badge: 'BadgeCheck', spacer: 'Ruler', divider: 'Scissors', compare: 'Eye', checkout: 'ShoppingCart', html: 'Cog', slider: 'Boxes', reviews: 'Star', marquee: 'Wind', stockbar: 'Battery', table: 'Scale' };
 const SECTION_LAYOUTS: number[][] = [[12], [6, 6], [4, 4, 4], [8, 4], [4, 8], [3, 3, 3, 3]];
 const DEVICES = { desktop: { w: 1200, icon: Monitor, label: 'Desktop' }, tablet: { w: 768, icon: Tablet, label: 'Tablet' }, mobile: { w: 390, icon: Smartphone, label: 'Mobile' } } as const;
 
@@ -207,6 +210,9 @@ export default function LandingPageEditor() {
           {(['accent', 'accentText', 'bg', 'surface', 'text', 'muted', 'deep'] as const).map((k) => (<Row key={k} label={{ accent: 'Accent (buttons, price)', accentText: 'Text on accent', bg: 'Page background', surface: 'Card background', text: 'Main text', muted: 'Secondary text', deep: 'Deep colour' }[k]}><ColorField theme={theme} value={theme[k]} onChange={(v) => v && setTheme({ [k]: v })} /></Row>))}
           <Row label="Font"><Select value={theme.font} onValueChange={(v) => setTheme({ font: v as any })}><SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="hind">Hind Siliguri (clean)</SelectItem><SelectItem value="serif">Serif (elegant)</SelectItem><SelectItem value="sans">Sans (modern)</SelectItem></SelectContent></Select></Row>
           <Row label="Corner roundness"><NumField value={theme.radius} onChange={(v) => setTheme({ radius: v ?? 0 })} max={40} /></Row></div>
+        <div className="space-y-2 rounded-lg border p-2"><p className="text-xs font-semibold">Page background</p>
+          <Row label="Image (optional, over the colour above)"><ImageField value={content.pageStyle?.bgImage || ''} onChange={(v) => commit((c) => ({ ...c, pageStyle: { ...c.pageStyle, bgImage: v || undefined } }))} /></Row>
+          <Gradient s={content.pageStyle || {}} theme={theme} setStyle={(p) => commit((c) => ({ ...c, pageStyle: { ...c.pageStyle, ...p } }))} /></div>
         <div className="space-y-2 rounded-lg border p-2"><p className="text-xs font-semibold">Search and sharing</p>
           <Row label="SEO title"><Input value={meta.seo_title || ''} onChange={(e) => { setMeta({ ...meta, seo_title: e.target.value }); setDirty(true); }} className="h-8 text-sm" /></Row>
           <Row label="SEO description"><Textarea value={meta.seo_description || ''} onChange={(e) => { setMeta({ ...meta, seo_description: e.target.value }); setDirty(true); }} rows={2} className="text-sm" /></Row>
@@ -259,7 +265,7 @@ export default function LandingPageEditor() {
           ) : (
             <div className="mx-auto overflow-hidden rounded-lg bg-white shadow-lg" style={{ width: dev.w, zoom: zoom, transition: 'width .2s' } as React.CSSProperties} onClick={(e) => e.stopPropagation()}>
               <div onClick={() => setSelected(null)}>
-                <Render content={content} product={product} edit={hooks} />
+                <Render content={content} product={product} edit={hooks} checkout={(w) => <InlineOrder product={realProduct || null} theme={theme} opts={w.props} />} />
               </div>
               {content.sections.length === 0 && <div className="p-16 text-center text-sm text-muted-foreground">Empty page. Add a section from the left, or pick a template in the Page tab.</div>}
               <div className="flex justify-center p-4"><Button size="sm" variant="outline" onClick={() => addSectionLayout([12])}><Plus className="mr-1 h-4 w-4" />Add section</Button></div>

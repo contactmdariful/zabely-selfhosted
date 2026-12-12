@@ -126,7 +126,7 @@ const clearCheckoutDraft = (): void => {
  * `inlineActive` then plays the role of "the form is open": it turns on once the visitor starts using the form, so the
  * InitiateCheckout event, draft saving and the coupon check start at that moment and not when the page loads.
  */
-const CheckoutModal = ({ inline = false, inlineActive = false }: { inline?: boolean; inlineActive?: boolean } = {}) => {
+const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { inline?: boolean; inlineActive?: boolean; submitLabel?: string } = {}) => {
   const { isCheckoutOpen: modalOpen, setCheckoutOpen, items, clearCart, getCartTotal } = useCart();
   const isCheckoutOpen = inline ? inlineActive : modalOpen;
   const { isAdmin, user, isCustomer } = useAuth();
@@ -538,7 +538,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false }: { inline?: bool
                         {submitting ? (
                           <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> অর্ডার জমা হচ্ছে...</>
                         ) : (
-                          `অর্ডার কনফার্ম করুন — ${bnTaka(total)}`
+                          `${inline && submitLabel ? submitLabel : 'অর্ডার কনফার্ম করুন'} — ${bnTaka(total)}`
                         )}
                       </Button>
           </div>

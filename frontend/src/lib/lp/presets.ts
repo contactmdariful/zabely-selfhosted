@@ -9,8 +9,15 @@ const H = (text: string, style: Style = {}, tag = 'h2') => wd('heading', { text,
 const T = (text: string, style: Style = {}) => wd('text', { text }, { align: 'center', ...style });
 const IMG = (n: number, style: Style = {}, extra: Record<string, any> = {}) => wd('image', { src: `{img${n}}`, alt: '{name}', ...extra }, { radius: 18, ...style });
 const CTA = (text = 'এখনই অর্ডার করুন', extra: Record<string, any> = {}) => wd('button', { text, action: 'order', icon: 'ShoppingBag', ...extra }, { align: 'center' });
-const box = (icon: string, title: string, text: string, extra: Record<string, any> = {}, style: Style = {}) => wd('icon-box', { icon, title, text, ...extra }, style);
+const box = (icon: string, title: string, text: string, extra: Record<string, any> = {}, style: Style = {}) => wd('icon-box', { icon, title, text, ...extra }, { align: extra.layout === 'row' ? 'left' : 'center', ...style });
 const card = (bg = 'surface'): Style => ({ bg, radius: 18, padT: 22, padB: 22, padL: 20, padR: 20, shadow: 1 });
+
+export const REVIEW_ITEMS = [
+  { name: 'রুবিনা আক্তার', place: 'ঢাকা', text: 'অর্ডার করার দুই দিনের মধ্যেই পেয়ে গেছি। প্রোডাক্টের মান ছবির মতোই, খুব ভালো লেগেছে।', stars: 5 },
+  { name: 'তানভীর হোসেন', place: 'চট্টগ্রাম', text: 'দাম অনুযায়ী অনেক ভালো। প্যাকেজিং সুন্দর ছিল, আবারও নেব ইনশাআল্লাহ।', stars: 5 },
+  { name: 'সুমাইয়া ইসলাম', place: 'সিলেট', text: 'বন্ধুকে দেখে অর্ডার করেছি, এখন নিজেই সবাইকে রেকমেন্ড করছি।', stars: 5 },
+  { name: 'ফারহান আহমেদ', place: 'রাজশাহী', text: 'ডেলিভারি দ্রুত ছিল, ক্যাশ অন ডেলিভারি হওয়ায় ভরসা পেয়েছি।', stars: 5 },
+];
 
 export const TRUST = [
   { icon: 'Truck', text: 'সারা বাংলাদেশে হোম ডেলিভারি' },
@@ -21,14 +28,10 @@ export const TRUST = [
 const benefits3 = (items: [string, string, string][], style: Style = {}, layout?: string) =>
   sc(items.map(([i, t, d]) => cl(4, [box(i, t, d, layout ? { layout } : {})], card())), style, { gap: 20 });
 
-const reviews = (bg?: string, title = 'আমাদের কাস্টমাররা যা বলছেন') => sc([
-  cl(12, [H(title, {}, 'h2')]),
-  ...[
-    ['রুবিনা আক্তার', 'ঢাকা', 'অর্ডার করার দুই দিনের মধ্যেই পেয়ে গেছি। প্রোডাক্টের মান ছবির মতোই, খুব ভালো লেগেছে।'],
-    ['তানভীর হোসেন', 'চট্টগ্রাম', 'দাম অনুযায়ী অনেক ভালো। প্যাকেজিং সুন্দর ছিল, আবারও নেব ইনশাআল্লাহ।'],
-    ['সুমাইয়া ইসলাম', 'সিলেট', 'বন্ধুকে দেখে অর্ডার করেছি, এখন নিজেই সবাইকে রেকমেন্ড করছি।'],
-  ].map(([name, place, text]) => cl(4, [wd('review', { name, place, text, stars: 5 })])),
-], bg ? { bg } : {}, { gap: 20 });
+const reviews = (bg?: string, title = 'আমাদের কাস্টমাররা যা বলছেন') => sc([cl(12, [
+  H(title, {}, 'h2'),
+  wd('reviews', { layout: 'slider', autoplay: true, interval: 5, arrows: true, dots: true, items: REVIEW_ITEMS.map((r) => ({ ...r, photo: '', image: '' })) }, { cols: 3, m: { cols: 1 } }),
+])], bg ? { bg } : {}, { gap: 20 });
 
 const faq = (extra: [string, string][] = []) => sc([cl(12, [
   H('সচরাচর জিজ্ঞাসা'),
@@ -87,7 +90,7 @@ const heroVideo = (o: { title: string; text: string; style?: Style }) => sc([cl(
   CTA(),
 ])], { padT: 40, padB: 56, ...o.style }, { maxW: 860, name: 'Hero' });
 
-const gallery = (cols = 3, title = 'আরও কাছ থেকে দেখুন', style: Style = {}) => sc([cl(12, [H(title), wd('gallery', { images: ['{img0}', '{img1}', '{img2}'], cols, ratio: '1/1' })])], style);
+const gallery = (cols = 3, title = 'আরও কাছ থেকে দেখুন', style: Style = {}) => sc([cl(12, [H(title), wd('gallery', { images: ['{img0}', '{img1}', '{img2}'], ratio: '1/1' }, { cols })])], style);
 
 const t = (x: Partial<LandingTheme>, base: LandingTheme): LandingTheme => ({ ...base, ...x });
 const LIGHT: LandingTheme = { bg: '#ffffff', surface: '#f6f7f9', text: '#111827', muted: '#4b5563', accent: '#16a34a', accentText: '#ffffff', deep: '#14532d', font: 'hind', radius: 14 };
@@ -181,7 +184,7 @@ export function newWidget(type: WidgetType): Widget {
     case 'button': return wd('button', { text: 'অর্ডার করুন', action: 'order', icon: 'ShoppingBag' }, { align: 'center' });
     case 'icon-box': return box('Star', 'Feature title', 'Short description of this feature.', {}, { align: 'center' });
     case 'icon-list': return wd('icon-list', { items: [{ text: 'First point' }, { text: 'Second point' }, { text: 'Third point' }], icon: 'CheckCircle2' });
-    case 'gallery': return wd('gallery', { images: ['{img0}', '{img1}', '{img2}'], cols: 3, ratio: '1/1' });
+    case 'gallery': return wd('gallery', { images: ['{img0}', '{img1}', '{img2}'] }, { cols: 3, ratio: '1/1' });
     case 'review': return wd('review', { name: 'Customer name', place: 'Dhaka', text: 'What the customer said.', stars: 5 });
     case 'faq': return wd('faq', { items: [{ q: 'Question?', a: 'Answer.' }] });
     case 'price': return wd('price', {}, { align: 'center' });
@@ -191,6 +194,11 @@ export function newWidget(type: WidgetType): Widget {
     case 'divider': return wd('divider', {});
     case 'compare': return wd('compare', { before: '{img1}', after: '{img0}', labelBefore: 'আগে', labelAfter: 'পরে' });
     case 'checkout': return wd('checkout', {});
+    case 'slider': return wd('slider', { items: ['{img0}', '{img1}', '{img2}', '{img0}'].map((image) => ({ image, caption: '' })), autoplay: true, interval: 4, arrows: true, dots: true, gap: 12 }, { cols: 3, ratio: '1/1', m: { cols: 1 } });
+    case 'reviews': return wd('reviews', { layout: 'slider', autoplay: false, arrows: true, dots: true, items: REVIEW_ITEMS.map((r) => ({ ...r, photo: '', image: '' })) }, { cols: 3, ratio: '4/3', m: { cols: 1 } });
+    case 'marquee': return wd('marquee', { items: [{ text: 'ফ্রি ডেলিভারি' }, { text: 'ক্যাশ অন ডেলিভারি' }, { text: '৭ দিনের রিটার্ন' }], speed: 24 }, { size: 18, bg: 'accent', color: 'accentText', padT: 12, padB: 12 });
+    case 'stockbar': return wd('stockbar', { text: 'তাড়াতাড়ি করুন! মাত্র ১২টি বাকি আছে', percent: 22 });
+    case 'table': return wd('table', { rows: [{ a: 'উপাদান', b: 'প্রিমিয়াম' }, { a: 'ওজন', b: '৫০০ গ্রাম' }, { a: 'ওয়ারেন্টি', b: '৬ মাস' }] });
     case 'html': return wd('html', { code: '<p style="text-align:center">Custom HTML</p>' });
   }
 }

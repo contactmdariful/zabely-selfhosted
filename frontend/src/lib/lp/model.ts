@@ -1,7 +1,8 @@
 /** Landing page model: a page is sections, a section is columns, a column is widgets. Everything is plain JSON. */
 export type WidgetType =
   | 'heading' | 'text' | 'image' | 'video' | 'button' | 'icon-box' | 'icon-list' | 'gallery' | 'review' | 'faq'
-  | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html';
+  | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html'
+  | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table';
 
 /** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
 export interface Style {
@@ -15,6 +16,13 @@ export interface Style {
   accent?: string; accentText?: string; surface?: string;
   /** Column width (of 12) and gallery columns: they can differ per device too. */
   span?: number; cols?: number;
+  /** Shape of an image / video / slide (e.g. "1/1", "16/9") and icon-box direction; both can differ per device. */
+  ratio?: string; layout?: 'row' | 'stack'; opacity?: number;
+  /** Gradient background (or text colour with `textGrad`). With a background image it becomes the overlay. */
+  gradA?: string; gradB?: string; gradC?: string; gradAngle?: number; gradType?: 'linear' | 'radial'; textGrad?: boolean;
+  /** Motion: entrance animation, endless effect and hover effect. */
+  anim?: 'fade' | 'up' | 'down' | 'left' | 'right' | 'zoom' | 'flip' | 'bounce'; animDur?: number; animDelay?: number;
+  loop?: 'pulse' | 'float' | 'shake' | 'glow' | 'swing' | 'spin'; hover?: 'lift' | 'scale' | 'glow' | 'tilt';
   /** Per-device overrides. Desktop is the base style; `t` applies to tablets (720-1023px) and `m` to phones (under 720px) only. */
   t?: Omit<Style, 't' | 'm'>; m?: Omit<Style, 't' | 'm'>;
 }
@@ -33,7 +41,7 @@ export interface LandingTheme {
   font: 'hind' | 'serif' | 'sans'; radius: number; dark?: boolean;
 }
 
-export interface PageContent { v: 2; theme: LandingTheme; sections: Section[] }
+export interface PageContent { v: 2; theme: LandingTheme; sections: Section[]; /** Whole-page background (colour, gradient or image). */ pageStyle?: Style }
 
 export const TOKENS = ['bg', 'surface', 'text', 'muted', 'accent', 'accentText', 'deep', 'white', 'black'] as const;
 export type Token = (typeof TOKENS)[number];
@@ -44,6 +52,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   heading: 'Heading', text: 'Text', image: 'Image', video: 'Video', button: 'Button', 'icon-box': 'Icon box', 'icon-list': 'Icon list',
   gallery: 'Gallery', review: 'Review', faq: 'FAQ', price: 'Price', countdown: 'Countdown', badge: 'Badge', spacer: 'Spacer',
   divider: 'Divider', compare: 'Before / After', checkout: 'Order form', html: 'Custom HTML',
+  slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table',
 };
 
 export const isV2 = (c: any): c is PageContent => !!c && c.v === 2 && Array.isArray(c.sections);
