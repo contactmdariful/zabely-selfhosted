@@ -40,9 +40,13 @@ const SHADOWS = ['none', '0 2px 8px rgba(0,0,0,.08)', '0 8px 24px rgba(0,0,0,.14
 export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<string, any> {
   const css: Record<string, any> = {};
   const px = (n?: number) => (n === undefined || n === null ? undefined : `${n}px`);
-  if (s.color) css.color = tokenColor(s.color, t);
-  if (s.size) css['--fs'] = `${s.size}px`;
-  if (s.sizeM) css['--fsm'] = `${s.sizeM}px`;
+  if (s.color) { css.color = tokenColor(s.color, t); css['--lp-text'] = css.color; }
+  if (s.size) { css['--fs'] = `${s.size}px`; css['--fst'] = `${Math.round(s.size * 1.25)}px`; }
+  if (s.accent) css['--lp-accent'] = tokenColor(s.accent, t);
+  if (s.accentText) css['--lp-accentText'] = tokenColor(s.accentText, t);
+  if (s.surface) css['--lp-surface'] = tokenColor(s.surface, t);
+  if (s.cols) css['--cols'] = s.cols;
+  if (s.align) { css['--jc'] = s.align === 'left' ? 'flex-start' : s.align === 'right' ? 'flex-end' : 'center'; css['--ai'] = css['--jc']; }
   if (s.weight) css.fontWeight = s.weight;
   if (s.align) css.textAlign = s.align;
   if (s.italic) css.fontStyle = 'italic';
@@ -69,6 +73,32 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
   return css;
 }
 
+/** CSS text for one node's declarations; every property is !important so a device rule beats the inline base style. */
+const decl = (css: Record<string, any>) => Object.entries(css).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  .map(([k, v]) => `${k.startsWith('--') ? k : k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}:${typeof v === 'number' && !k.startsWith('--') && !['fontWeight', 'lineHeight', 'opacity', 'zIndex'].includes(k) ? v + 'px' : v}!important`).join(';');
+const BP = { desktop: '(min-width:1024px)', tablet: '(min-width:720px) and (max-width:1023px)', mobile: '(max-width:719px)' };
+
+function deviceRules(content: PageContent, theme: LandingTheme, edit: boolean): string {
+  const out: string[] = [];
+  const one = (id: string, st: Style, isCol: boolean) => {
+    for (const dev of ['desktop', 'tablet', 'mobile'] as const) {
+      const o: any = dev === 'desktop' ? (st.hide ? { hide: true } : null) : dev === 'tablet' ? st.t : st.m;
+      if (!o) continue;
+      const { hide, span, ...rest } = o as Style;
+      const css: Record<string, any> = dev === 'desktop' ? {} : styleCss(rest, theme);
+      if (hide) { if (edit) css.opacity = 0.3; else css.display = 'none'; }
+      if (span && isCol) css.gridColumn = `span ${span}`;
+      const d = decl(css);
+      if (d) out.push(`@container ${BP[dev]}{.lp-root [data-id="${id}"]{${d}}}`);
+    }
+  };
+  for (const s of content.sections) {
+    one(s.id, s.style, false);
+    for (const c of s.columns) { one(c.id, c.style, true); for (const w of c.widgets) one(w.id, w.style, false); }
+  }
+  return out.join('\n');
+}
+
 const CSS = `
 .lp-root{container-type:inline-size;position:relative;margin:0 auto;-webkit-text-size-adjust:100%}
 .lp-root *{box-sizing:border-box}
@@ -78,18 +108,13 @@ const CSS = `
 .lp-fs{font-size:var(--fs)}
 @container (max-width:719px){
  .lp-col{grid-column:1/-1!important}
- .lp-hm{display:none!important}
  .lp-rev{display:flex;flex-direction:column-reverse}
- .lp-fsm{font-size:var(--fsm)!important}
- .lp-pm{padding-left:18px!important;padding-right:18px!important}
 }
-@container (min-width:720px){.lp-hd{display:none!important}}
 .lp-edit [data-lp]{cursor:pointer}
 .lp-edit [data-lp]:hover{outline:1px dashed #60a5fa;outline-offset:-1px}
 .lp-edit [data-lp].lp-sel{outline:2px solid #2563eb!important;outline-offset:-2px}
 .lp-edit [contenteditable=true]{outline:none;cursor:text;min-width:12px}
 .lp-edit [contenteditable=true]:focus{box-shadow:0 0 0 2px rgba(37,99,235,.45);border-radius:3px}
-.lp-edit .lp-hm,.lp-edit .lp-hd{opacity:.35}
 .lp-faq summary{list-style:none;cursor:pointer}.lp-faq summary::-webkit-details-marker{display:none}
 `;
 
@@ -155,7 +180,7 @@ function Btn({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const fg = kind === 'solid' ? t.accentText : t.accent;
   const st: CSSProperties = {
     background: bg, color: fg, border: kind === 'solid' ? 'none' : `2px solid ${t.accent}`, borderRadius: t.radius, padding: '16px 28px',
-    fontWeight: 800, fontSize: 18, display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
+    fontWeight: 800, fontSize: 'var(--fs, 18px)', display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
     boxShadow: kind === 'solid' ? '0 8px 20px rgba(0,0,0,.18)' : 'none', fontFamily: 'inherit',
   };
   const inner = <>{p.icon && <Icon name={p.icon} size={22} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></>;
@@ -182,10 +207,10 @@ function Countdown({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const bn = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
   const parts = [[Math.floor(left / 3600), 'ঘণ্টা'], [Math.floor((left % 3600) / 60), 'মিনিট'], [left % 60, 'সেকেন্ড']] as const;
   return (
-    <div style={{ display: 'flex', gap: 10, justifyContent: w.style.align === 'left' ? 'flex-start' : w.style.align === 'right' ? 'flex-end' : 'center' }}>
+    <div style={{ display: 'flex', gap: 10, justifyContent: 'var(--jc, center)' }}>
       {parts.map(([n, l]) => (
         <div key={l} style={{ background: ctx.theme.deep, color: '#fff', borderRadius: Math.min(ctx.theme.radius, 14), padding: '10px 14px', minWidth: 70, textAlign: 'center' }}>
-          <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>{bn(n)}</div><div style={{ fontSize: 12, opacity: .8 }}>{l}</div>
+          <div style={{ fontSize: 'var(--fs, 28px)', fontWeight: 800, lineHeight: 1.1 }}>{bn(n)}</div><div style={{ fontSize: 12, opacity: .8 }}>{l}</div>
         </div>
       ))}
     </div>
@@ -215,10 +240,10 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'heading': {
       const Tag = (p.tag || 'h2') as 'h1' | 'h2' | 'h3';
       const dflt = Tag === 'h1' ? 'clamp(30px,8cqw,56px)' : Tag === 'h2' ? 'clamp(24px,5.4cqw,40px)' : 'clamp(19px,3.6cqw,26px)';
-      return <Tag className={`lp-fs ${w.style.sizeM ? 'lp-fsm' : ''}`} style={{ margin: 0, fontSize: w.style.size ? 'var(--fs)' : dflt, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
+      return <Tag style={{ margin: 0, fontSize: `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
     }
     case 'text':
-      return <Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} className={`lp-fs ${w.style.sizeM ? 'lp-fsm' : ''}`} style={{ margin: 0, fontSize: w.style.size ? 'var(--fs)' : 'clamp(16px,2.6cqw,19px)', lineHeight: w.style.lineHeight || 1.7 }} />;
+      return <Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ margin: 0, fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />;
     case 'image':
       const src = resolveImg(p.src, product);
       return src
@@ -232,15 +257,15 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     }
     case 'button': return <Btn w={w} ctx={ctx} />;
     case 'badge':
-      return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: p.bgColor ? tokenColor(p.bgColor, t) : t.accent, color: p.color ? tokenColor(p.color, t) : t.accentText, borderRadius: 99, padding: '6px 16px', fontWeight: 700, fontSize: 14 }}>{p.icon && <Icon name={p.icon} size={16} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></span>;
+      return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: p.bgColor ? tokenColor(p.bgColor, t) : t.accent, color: p.color ? tokenColor(p.color, t) : t.accentText, borderRadius: 99, padding: '6px 16px', fontWeight: 700, fontSize: 'var(--fs, 14px)' }}>{p.icon && <Icon name={p.icon} size={16} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></span>;
     case 'icon-box': {
       const row = p.layout === 'row';
       return (
-        <div style={{ display: 'flex', flexDirection: row ? 'row' : 'column', alignItems: row ? 'flex-start' : (w.style.align === 'left' ? 'flex-start' : 'center'), gap: 14, textAlign: row ? 'left' : (w.style.align || 'center') }}>
-          <span style={{ flex: 'none', width: (p.iconSize || 28) + 28, height: (p.iconSize || 28) + 28, borderRadius: p.round === false ? t.radius : 99, background: p.iconBg ? tokenColor(p.iconBg, t) : `${t.accent}22`, color: p.iconColor ? tokenColor(p.iconColor, t) : t.accent, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={p.icon} size={p.iconSize || 28} /></span>
+        <div style={{ display: 'flex', flexDirection: row ? 'row' : 'column', alignItems: row ? 'flex-start' : 'var(--ai, center)', gap: 14, textAlign: row ? 'left' : 'inherit' }}>
+          <span style={{ flex: 'none', width: (p.iconSize || 28) + 28, height: (p.iconSize || 28) + 28, borderRadius: p.round === false ? t.radius : 99, background: p.iconBg ? tokenColor(p.iconBg, t) : 'color-mix(in srgb, var(--lp-accent) 14%, transparent)', color: p.iconColor ? tokenColor(p.iconColor, t) : t.accent, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={p.icon} size={p.iconSize || 28} /></span>
           <div style={{ minWidth: 0 }}>
-            <Txt as="div" w={w} path="title" v={p.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 'clamp(17px,2.8cqw,21px)', marginBottom: 4 }} />
-            <Txt as="div" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ opacity: .85, lineHeight: 1.6, fontSize: 'clamp(15px,2.4cqw,17px)' }} />
+            <Txt as="div" w={w} path="title" v={p.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 'var(--fst, clamp(17px,2.8cqw,21px))', marginBottom: 4 }} />
+            <Txt as="div" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ opacity: .85, lineHeight: 1.6, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))' }} />
           </div>
         </div>
       );
@@ -251,14 +276,14 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           {(p.items || []).map((it: any, i: number) => (
             <li key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <span style={{ flex: 'none', color: p.iconColor ? tokenColor(p.iconColor, t) : t.accent, marginTop: 3 }}><Icon name={it.icon || p.icon || 'CheckCircle2'} size={22} /></span>
-              <Txt w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ fontSize: 'clamp(16px,2.6cqw,19px)', lineHeight: 1.55 }} />
+              <Txt w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: 1.55 }} />
             </li>
           ))}
         </ul>
       );
     case 'gallery':
       return (
-        <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(${p.cols || 3},minmax(0,1fr))` }}>
+        <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(var(--cols, ${p.cols || 3}),minmax(0,1fr))` }}>
           {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: p.ratio || '1/1', objectFit: 'cover', borderRadius: 12 }} />)}
           {(p.images || []).length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
         </div>
@@ -267,7 +292,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       return (
         <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, padding: 20, boxShadow: SHADOWS[1], height: '100%' }}>
           <div style={{ display: 'flex', gap: 3, color: '#f59e0b', marginBottom: 10 }}>{Array.from({ length: Math.round(p.stars || 5) }).map((_, i) => <LP_ICONS.Star key={i} width={18} height={18} fill="#f59e0b" />)}</div>
-          <Txt as="blockquote" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ margin: 0, lineHeight: 1.65, fontSize: 'clamp(15px,2.4cqw,17px)' }} />
+          <Txt as="blockquote" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ margin: 0, lineHeight: 1.65, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))' }} />
           <figcaption style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontWeight: 700 }}>
             {p.image && <img src={p.image} alt="" loading="lazy" style={{ width: 40, height: 40, borderRadius: 99, objectFit: 'cover' }} />}
             <span><Txt w={w} path="name" v={p.name || ''} ctx={ctx} /><br /><Txt w={w} path="place" v={p.place || ''} ctx={ctx} style={{ fontSize: 13, fontWeight: 400, opacity: .65 }} /></span>
@@ -278,7 +303,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       return (
         <div style={{ display: 'grid', gap: 10 }}>
           {(p.items || []).map((it: any, i: number) => (
-            <details key={i} open={!!e} className="lp-faq" style={{ background: t.surface, color: t.text, borderRadius: Math.min(t.radius, 16), padding: '14px 18px', boxShadow: SHADOWS[1] }}>
+            <details key={i} open={!!e} className="lp-faq" style={{ fontSize: 'var(--fs, 16px)', background: t.surface, color: t.text, borderRadius: Math.min(t.radius, 16), padding: '14px 18px', boxShadow: SHADOWS[1] }}>
               <summary style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', gap: 10 }}><Txt w={w} path={`items.${i}.q`} v={it.q || ''} ctx={ctx} /><span aria-hidden style={{ color: t.accent }}>+</span></summary>
               <Txt as="div" w={w} path={`items.${i}.a`} v={it.a || ''} ctx={ctx} style={{ marginTop: 10, opacity: .85, lineHeight: 1.65 }} />
             </details>
@@ -289,8 +314,8 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       if (!product) return <div style={{ opacity: .6 }}>Price shows once a product is attached</div>;
       const off = product.compare_price && product.compare_price > product.price ? Math.round((1 - product.price / product.compare_price) * 100) : 0;
       return (
-        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, justifyContent: w.style.align === 'left' ? 'flex-start' : w.style.align === 'right' ? 'flex-end' : 'center' }}>
-          <span style={{ fontSize: 'clamp(34px,8cqw,56px)', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{bnTaka(product.price)}</span>
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, justifyContent: 'var(--jc, center)' }}>
+          <span style={{ fontSize: 'var(--fs, clamp(34px,8cqw,56px))', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{bnTaka(product.price)}</span>
           {off > 0 && <span style={{ fontSize: 22, textDecoration: 'line-through', opacity: .55 }}>{bnTaka(product.compare_price)}</span>}
           {off > 0 && <span style={{ background: t.accent, color: t.accentText, borderRadius: 99, padding: '4px 12px', fontWeight: 700, fontSize: 14 }}>{off.toLocaleString('bn-BD')}% ছাড়</span>}
         </div>
@@ -331,7 +356,7 @@ function ColumnView({ col, ctx }: { col: Column; ctx: Ctx }) {
   const [over, setOver] = useState(false);
   const justify = col.valign === 'center' ? 'center' : col.valign === 'end' ? 'flex-end' : 'flex-start';
   return (
-    <div className={`lp-col ${sel ? 'lp-sel' : ''} ${col.style.hideM ? 'lp-hm' : ''} ${col.style.hideD ? 'lp-hd' : ''}`} data-lp={ctx.edit ? 'column' : undefined}
+    <div className={`lp-col ${sel ? 'lp-sel' : ''}`} data-lp={ctx.edit ? 'column' : undefined}
       onClick={ctx.edit ? (e) => { e.stopPropagation(); ctx.edit!.onSelect(col.id); } : undefined}
       style={{ gridColumn: `span ${col.span}`, justifyContent: justify, gap: 14, position: 'relative', ...colCss, ...(over ? { outline: '2px dashed #2563eb', outlineOffset: -2 } : {}) }}
       data-id={col.id}
@@ -354,15 +379,12 @@ function ColumnView({ col, ctx }: { col: Column; ctx: Ctx }) {
 
 function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const e = ctx.edit;
-  const hide = `${w.style.hideM ? 'lp-hm' : ''} ${w.style.hideD ? 'lp-hd' : ''}`;
   const css = styleCss(ctx.product ? { ...w.style, bgImage: resolveImg(w.style.bgImage, ctx.product) || undefined } : w.style, ctx.theme);
-  const align = w.style.align;
-  const flexAlign = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : align === 'center' ? 'center' : undefined;
-  const inline = w.type === 'button' || w.type === 'badge' || w.type === 'image' && !!w.style.maxW;
+  const inline = w.type === 'button' || w.type === 'badge' || (w.type === 'image' && !!w.style.maxW);
   return (
-    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={`${hide} ${e?.selected === w.id ? 'lp-sel' : ''}`}
+    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={e?.selected === w.id ? 'lp-sel' : ''}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(w.id); } : undefined}
-      style={{ position: 'relative', ...css, ...(inline && flexAlign ? { display: 'flex', justifyContent: flexAlign } : {}) }}>
+      style={{ position: 'relative', ...css, ...(inline ? { display: 'flex', justifyContent: 'var(--jc, center)' } : {}) }}>
       {e && e.selected === w.id && <Toolbar id={w.id} label={w.type.replace('-', ' ')} edit={e} grip />}
       <WidgetView w={w} ctx={ctx} />
     </div>
@@ -371,10 +393,9 @@ function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
 
 function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
   const e = ctx.edit;
-  const hide = `${s.style.hideM ? 'lp-hm' : ''} ${s.style.hideD ? 'lp-hd' : ''}`;
   const css = styleCss({ ...s.style, maxW: undefined, bgImage: s.style.bgImage ? resolveImg(s.style.bgImage, ctx.product) || undefined : undefined }, ctx.theme);
   return (
-    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={`${hide} lp-pm ${e?.selected === s.id ? 'lp-sel' : ''}`}
+    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={e?.selected === s.id ? 'lp-sel' : ''}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
       style={{ position: 'relative', ...css }}>
       {e && e.selected === s.id && <Toolbar id={s.id} label={s.name || 'section'} edit={e} />}
@@ -388,10 +409,14 @@ function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
 /** Draws a page: the same component serves the live page, the editor canvas and the template previews. */
 export default function Render({ content, product, edit, checkout, width }: RenderProps) {
   const t = content.theme;
-  const ctx = useMemo<Ctx>(() => ({ theme: t, product, edit, checkout }), [t, product, edit, checkout]);
+  // Components read colours through CSS variables, so a widget, column or section can re-colour everything inside it.
+  const vt = useMemo<LandingTheme>(() => ({ ...t, bg: 'var(--lp-bg)', surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted: 'var(--lp-muted)', accent: 'var(--lp-accent)', accentText: 'var(--lp-accentText)', deep: 'var(--lp-deep)' }), [t]);
+  const ctx = useMemo<Ctx>(() => ({ theme: vt, product, edit, checkout }), [vt, product, edit, checkout]);
+  const rules = useMemo(() => deviceRules(content, vt, !!edit), [content, vt, edit]);
+  const vars: Record<string, string> = { '--lp-bg': t.bg, '--lp-surface': t.surface, '--lp-text': t.text, '--lp-muted': t.muted, '--lp-accent': t.accent, '--lp-accentText': t.accentText, '--lp-deep': t.deep };
   return (
-    <div className={`lp-root ${edit ? 'lp-edit' : ''}`} style={{ background: t.bg, color: t.text, fontFamily: FONTS[t.font], width: width || '100%', maxWidth: '100%' }}>
-      <style>{CSS}</style>
+    <div className={`lp-root ${edit ? 'lp-edit' : ''}`} style={{ ...vars, background: t.bg, color: t.text, fontFamily: FONTS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
+      <style>{CSS}{rules}</style>
       {content.sections.map((s) => <SectionView key={s.id} s={s} ctx={ctx} />)}
     </div>
   );

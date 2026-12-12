@@ -6,12 +6,17 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { Column, LandingTheme, Section, Style, Widget } from '@/lib/lp/model';
+import type { Column, Device, LandingTheme, Section, Style, Widget } from '@/lib/lp/model';
 import { WIDGET_LABELS } from '@/lib/lp/model';
 import { ColorField, IconField, ImageField, NumField, Row, Seg } from './fields';
 
 export interface InspectorProps {
   node: { kind: 'section'; n: Section } | { kind: 'column'; n: Column } | { kind: 'widget'; n: Widget };
+  /** The style as the current device shows it (base + that device's own overrides). */
+  style: Style;
+  device: Device;
+  hasOverride: boolean;
+  onReset: () => void;
   theme: LandingTheme;
   setProp: (path: string, v: unknown) => void;
   setStyle: (patch: Partial<Style>) => void;
@@ -111,12 +116,12 @@ function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingThem
   );
 }
 
-function TextStyle({ s, theme, setStyle }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void }) {
+function TextStyle({ s, theme, setStyle, widget }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; widget?: boolean }) {
   return (
     <div className="space-y-3">
       <Row label="Text colour"><ColorField value={s.color} onChange={(v) => setStyle({ color: v })} theme={theme} /></Row>
-      <div className="grid grid-cols-2 gap-2"><Row label="Size (desktop px)"><NumField value={s.size} onChange={(v) => setStyle({ size: v })} min={10} max={160} /></Row><Row label="Size (mobile px)"><NumField value={s.sizeM} onChange={(v) => setStyle({ sizeM: v })} min={10} max={120} /></Row></div>
-      <Row label="Weight"><Seg value={s.weight} onChange={(v) => setStyle({ weight: v as number })} options={[{ v: 400, label: 'Regular' }, { v: 600, label: 'Semi' }, { v: 800, label: 'Bold' }]} /></Row>
+      {widget && <Row label="Font size (px)"><NumField value={s.size} onChange={(v) => setStyle({ size: v })} min={10} max={160} placeholder="auto" /></Row>}
+      {widget && <Row label="Weight"><Seg value={s.weight} onChange={(v) => setStyle({ weight: v as number })} options={[{ v: 400, label: 'Regular' }, { v: 600, label: 'Semi' }, { v: 800, label: 'Bold' }]} /></Row>}
       <Row label="Align"><Seg value={s.align} onChange={(v) => setStyle({ align: v as any })} options={[{ v: 'left', label: <AlignLeft className="mx-auto h-3.5 w-3.5" />, title: 'Left' }, { v: 'center', label: <AlignCenter className="mx-auto h-3.5 w-3.5" />, title: 'Centre' }, { v: 'right', label: <AlignRight className="mx-auto h-3.5 w-3.5" />, title: 'Right' }]} /></Row>
       <div className="grid grid-cols-2 gap-2"><Row label="Line height"><NumField value={s.lineHeight} onChange={(v) => setStyle({ lineHeight: v })} min={1} max={3} step={0.1} /></Row><Row label="Letter spacing"><NumField value={s.letterSpacing} onChange={(v) => setStyle({ letterSpacing: v })} min={-2} max={12} step={0.5} /></Row></div>
       <Row label="Font"><Seg value={s.font} onChange={(v) => setStyle({ font: v as any })} options={[{ v: 'hind', label: 'Hind' }, { v: 'serif', label: 'Serif' }, { v: 'sans', label: 'Sans' }]} /></Row>
@@ -125,10 +130,17 @@ function TextStyle({ s, theme, setStyle }: { s: Style; theme: LandingTheme; setS
   );
 }
 
-const Visibility = ({ s, setStyle }: { s: Style; setStyle: (p: Partial<Style>) => void }) => (
-  <div className="space-y-2 border-t pt-3">
-    <div className="flex items-center justify-between"><span className="text-xs">Hide on mobile</span><Switch checked={!!s.hideM} onCheckedChange={(v) => setStyle({ hideM: v || undefined })} /></div>
-    <div className="flex items-center justify-between"><span className="text-xs">Hide on desktop</span><Switch checked={!!s.hideD} onCheckedChange={(v) => setStyle({ hideD: v || undefined })} /></div>
+const Visibility = ({ s, setStyle, device }: { s: Style; setStyle: (p: Partial<Style>) => void; device: Device }) => (
+  <div className="flex items-center justify-between border-t pt-3"><span className="text-xs">Hide on {device}</span><Switch checked={!!s.hide} onCheckedChange={(v) => setStyle({ hide: v || undefined })} /></div>
+);
+
+/** Colours that restyle everything inside a widget / column / section. */
+const ColourOverrides = ({ s, theme, setStyle, kind }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; kind: string }) => (
+  <div className="space-y-3 rounded-lg border p-2">
+    <p className="text-xs font-semibold">Colours inside this {kind}</p>
+    <Row label="Accent (buttons, price, icons)"><ColorField value={s.accent} onChange={(v) => setStyle({ accent: v })} theme={theme} /></Row>
+    <Row label="Text on accent"><ColorField value={s.accentText} onChange={(v) => setStyle({ accentText: v })} theme={theme} /></Row>
+    <Row label="Card background"><ColorField value={s.surface} onChange={(v) => setStyle({ surface: v })} theme={theme} /></Row>
   </div>
 );
 
@@ -137,17 +149,23 @@ const LAYOUTS: { label: string; spans: number[] }[] = [
   { label: '7 · 5', spans: [7, 5] }, { label: '5 · 7', spans: [5, 7] }, { label: '3 columns', spans: [4, 4, 4] }, { label: '4 columns', spans: [3, 3, 3, 3] },
 ];
 
-export default function Inspector({ node, theme, setProp, setStyle, setNode, setSpans }: InspectorProps) {
+export default function Inspector({ node, style: st, device, hasOverride, onReset, theme, setProp, setStyle, setNode, setSpans }: InspectorProps) {
   const title = node.kind === 'widget' ? WIDGET_LABELS[node.n.type] : node.kind === 'column' ? 'Column' : (node.n.name || 'Section');
   return (
     <div className="flex h-full flex-col">
       <div className="border-b px-3 py-2 text-sm font-semibold">{title}<span className="ml-2 text-xs font-normal text-muted-foreground capitalize">{node.kind}</span></div>
+      {device !== 'desktop' && (
+        <div className="flex items-center justify-between gap-2 border-b bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+          <span>Style changes here apply to <b>{device}</b> only.</span>
+          {hasOverride && <button type="button" className="underline" onClick={onReset}>Reset to desktop</button>}
+        </div>)}
       <Tabs defaultValue={node.kind === 'widget' ? 'content' : 'style'} key={node.n.id} className="min-h-0 flex-1 overflow-y-auto">
         <TabsList className="m-3 grid grid-cols-2"><TabsTrigger value="content">{node.kind === 'widget' ? 'Content' : 'Layout'}</TabsTrigger><TabsTrigger value="style">Style</TabsTrigger></TabsList>
         <TabsContent value="content" className="space-y-3 px-3 pb-6">
           {node.kind === 'widget' && <WidgetContent w={node.n} theme={theme} setProp={setProp} />}
           {node.kind === 'column' && <>
-            <Row label="Width (of 12)"><NumField value={node.n.span} onChange={(v) => setNode({ span: v ?? 12 })} min={1} max={12} /></Row>
+            <Row label={`Width on ${device} (of 12)`}><NumField value={device === 'desktop' ? node.n.span : st.span ?? (device === 'mobile' ? 12 : node.n.span)} min={1} max={12}
+              onChange={(v) => (device === 'desktop' ? setNode({ span: v ?? 12 }) : setStyle({ span: v }))} /></Row>
             <Row label="Vertical position"><Seg value={node.n.valign} onChange={(v) => setNode({ valign: v })} options={[{ v: 'start', label: 'Top' }, { v: 'center', label: 'Middle' }, { v: 'end', label: 'Bottom' }]} /></Row></>}
           {node.kind === 'section' && <>
             <Row label="Name (for your reference)"><Text v={node.n.name} on={(v) => setNode({ name: v })} /></Row>
@@ -157,10 +175,11 @@ export default function Inspector({ node, theme, setProp, setStyle, setNode, set
             <div className="flex items-center justify-between"><span className="text-xs">Reverse column order on mobile</span><Switch checked={!!node.n.reverseM} onCheckedChange={(v) => setNode({ reverseM: v })} /></div></>}
         </TabsContent>
         <TabsContent value="style" className="space-y-3 px-3 pb-6">
-          {node.kind === 'widget' && TEXTY.has(node.n.type) && <TextStyle s={node.n.style} theme={theme} setStyle={setStyle} />}
-          {node.kind === 'section' && <TextStyle s={node.n.style} theme={theme} setStyle={setStyle} />}
-          <div className="border-t pt-3"><BoxStyle s={node.n.style} theme={theme} setStyle={setStyle} layout={node.kind} /></div>
-          <Visibility s={node.n.style} setStyle={setStyle} />
+          {(node.kind === 'section' || (node.kind === 'widget' && TEXTY.has(node.n.type))) && <TextStyle s={st} theme={theme} setStyle={setStyle} widget={node.kind === 'widget'} />}
+          {node.kind === 'widget' && node.n.type === 'gallery' && <Row label={`Columns on ${device}`}><Seg value={st.cols ?? node.n.props.cols ?? 3} onChange={(v) => setStyle({ cols: v as number })} options={[1, 2, 3, 4].map((n) => ({ v: n, label: String(n) }))} /></Row>}
+          <ColourOverrides s={st} theme={theme} setStyle={setStyle} kind={node.kind} />
+          <div className="border-t pt-3"><BoxStyle s={st} theme={theme} setStyle={setStyle} layout={node.kind} /></div>
+          <Visibility s={st} setStyle={setStyle} device={device} />
         </TabsContent>
       </Tabs>
     </div>

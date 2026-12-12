@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contentFromTemplate, TEMPLATES, newWidget } from './presets';
-import { duplicateNode, hist, insertWidget, kindOf, moveNode, moveWidget, patchStyle, removeNode, setByPath, setColumnSpans, setProps } from './ops';
-import { isV2 } from './model';
+import { effectiveStyle, patchStyleFor, resetDevice, duplicateNode, hist, insertWidget, kindOf, moveNode, moveWidget, patchStyle, removeNode, setByPath, setColumnSpans, setProps } from './ops';
+import { findWidget, isV2 } from './model';
 
 const ids = (c: any) => { const out: string[] = []; c.sections.forEach((s: any) => { out.push(s.id); s.columns.forEach((col: any) => { out.push(col.id); col.widgets.forEach((w: any) => out.push(w.id)); }); }); return out; };
 
@@ -55,5 +55,18 @@ describe('landing ops', () => {
     let h = hist.init(base()); const a = h.present;
     h = hist.push(h, setProps(a, a.sections[0].columns[0].widgets[0].id, 'text', 'x'));
     h = hist.undo(h); expect(h.present).toBe(a); h = hist.redo(h); expect(h.present).not.toBe(a);
+  });
+  it('edits one device without touching the others', () => {
+    let c = base(); const id = c.sections[0].columns[0].widgets.find((x) => x.type === 'heading')!.id;
+    const st = () => findWidget(c, id)!.widget.style;
+    c = patchStyleFor(c, id, { color: '#111111', size: 50 }, 'desktop');
+    c = patchStyleFor(c, id, { size: 34, align: 'center' }, 'tablet');
+    c = patchStyleFor(c, id, { size: 26, color: '#ff0000' }, 'mobile');
+    expect(effectiveStyle(st(), 'desktop')).toMatchObject({ color: '#111111', size: 50 });
+    expect(effectiveStyle(st(), 'tablet')).toMatchObject({ color: '#111111', size: 34, align: 'center' });
+    expect(effectiveStyle(st(), 'mobile')).toMatchObject({ color: '#ff0000', size: 26 });
+    expect(effectiveStyle(st(), 'desktop').align).not.toBe('center');
+    c = resetDevice(c, id, 'mobile'); expect(effectiveStyle(st(), 'mobile').size).toBe(50);
+    c = patchStyleFor(c, id, { size: undefined }, 'tablet'); expect(effectiveStyle(st(), 'tablet').size).toBe(50);
   });
 });

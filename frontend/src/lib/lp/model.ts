@@ -5,13 +5,20 @@ export type WidgetType =
 
 /** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
 export interface Style {
-  color?: string; size?: number; sizeM?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
+  color?: string; size?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
   lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans';
   bg?: string; bgImage?: string; overlay?: number; // overlay 0-90 (% black) over a background image
   padT?: number; padR?: number; padB?: number; padL?: number; marT?: number; marB?: number;
   radius?: number; borderW?: number; borderColor?: string; shadow?: 0 | 1 | 2 | 3;
-  maxW?: number; hideD?: boolean; hideM?: boolean; minH?: number;
+  maxW?: number; hide?: boolean; minH?: number;
+  /** Colours a widget, column or section can override for everything inside it (theme colours are the defaults). */
+  accent?: string; accentText?: string; surface?: string;
+  /** Column width (of 12) and gallery columns: they can differ per device too. */
+  span?: number; cols?: number;
+  /** Per-device overrides. Desktop is the base style; `t` applies to tablets (720-1023px) and `m` to phones (under 720px) only. */
+  t?: Omit<Style, 't' | 'm'>; m?: Omit<Style, 't' | 'm'>;
 }
+export type Device = 'desktop' | 'tablet' | 'mobile';
 
 export interface Widget { id: string; type: WidgetType; props: Record<string, any>; style: Style }
 export interface Column { id: string; span: number; valign?: 'start' | 'center' | 'end'; widgets: Widget[]; style: Style }

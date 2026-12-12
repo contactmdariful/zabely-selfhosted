@@ -19,7 +19,14 @@ const MAX_QTY = 10;
  * Putting the product in the cart on load is silent. AddToCart and InitiateCheckout are sent once, when the visitor
  * first touches the block, so opening the page never inflates the ad numbers.
  */
-export default function InlineOrder({ product, theme }: { product: any; theme: LandingTheme }) {
+const VAR_THEME = { surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted: 'var(--lp-muted)', accent: 'var(--lp-accent)', accentText: 'var(--lp-accentText)', radius: 14 };
+const MUTED = (pct: number) => `color-mix(in srgb, var(--lp-muted) ${pct}%, transparent)`;
+const FORM_CSS = `[data-inline-checkout] button[type=submit]{background:var(--lp-accent)!important;color:var(--lp-accentText)!important}
+[data-inline-checkout] .text-primary{color:var(--lp-accent)!important}
+[data-inline-checkout] input:focus-visible,[data-inline-checkout] button:focus-visible{outline-color:var(--lp-accent)!important}`;
+
+export default function InlineOrder({ product, theme: realTheme }: { product: any; theme?: LandingTheme }) {
+  const theme = { ...VAR_THEME, radius: realTheme?.radius ?? 14 };
   const { setItem, singleQuantityMode } = useCart();
   const { data: globalColors = [] } = useActiveColors();
   const freeDelivery = useFreeDelivery(product?.free_shipping);
@@ -61,7 +68,7 @@ export default function InlineOrder({ product, theme }: { product: any; theme: L
   if (!product) return <p style={{ textAlign: 'center', opacity: .7 }}>Attach a product to this page to show the order form.</p>;
   const each = unitPrice(product.price, tiers, qty);
   const soldOut = variants.length > 0 && variants.reduce((s, v) => s + v.stock, 0) <= 0;
-  const line = { border: `1px solid ${theme.muted}44` };
+  const line = { border: `1px solid ${MUTED(27)}` };
 
   return (
     <div id="order" onFocusCapture={touch} onPointerDownCapture={touch}
@@ -94,7 +101,7 @@ export default function InlineOrder({ product, theme }: { product: any; theme: L
               const out = stockOf(c.name) <= 0, on = color === c.name;
               return (
                 <button key={c.id} type="button" disabled={out} onClick={() => { touch(); setColor(c.name); }} aria-pressed={on}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 99, padding: '6px 12px', fontSize: 14, border: `2px solid ${on ? theme.accent : theme.muted + '55'}`, background: 'transparent', color: theme.text, opacity: out ? .4 : 1 }}>
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 99, padding: '6px 12px', fontSize: 14, border: `2px solid ${on ? theme.accent : MUTED(33)}`, background: 'transparent', color: theme.text, opacity: out ? .4 : 1 }}>
                   <span style={{ width: 16, height: 16, borderRadius: 99, background: c.hex_code, border: '1px solid #0003' }} />{c.name}{out && ' (শেষ)'}
                 </button>
               );
@@ -114,6 +121,7 @@ export default function InlineOrder({ product, theme }: { product: any; theme: L
         </div>
       )}
 
+      <style>{FORM_CSS}</style>
       {soldOut ? <p style={{ textAlign: 'center', fontWeight: 700, padding: 16 }}>স্টক শেষ</p> : (
         <Suspense fallback={<div style={{ height: 280 }} />}><CheckoutModal inline inlineActive={active} /></Suspense>
       )}

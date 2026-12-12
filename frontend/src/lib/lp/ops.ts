@@ -1,4 +1,4 @@
-import { uid, type Column, type PageContent, type Section, type Style, type Widget } from './model';
+import { uid, type Column, type Device, type PageContent, type Section, type Style, type Widget } from './model';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 export type Kind = 'section' | 'column' | 'widget';
@@ -28,6 +28,24 @@ export const patchStyle = (c: PageContent, id: string, patch: Partial<Style>) =>
   for (const k of Object.keys(style)) if (style[k] === undefined || style[k] === '') delete style[k];
   return { ...n, style };
 });
+/** Edits a style for one device only. Desktop edits the base; tablet / mobile edit that device's own overrides. */
+export const patchStyleFor = (c: PageContent, id: string, patch: Partial<Style>, device: Device) => updateNode(c, id, (n) => {
+  const clean = (o: any) => { for (const k of Object.keys(o)) if (o[k] === undefined || o[k] === '') delete o[k]; return o; };
+  if (device === 'desktop') return { ...n, style: clean({ ...n.style, ...patch }) };
+  const key = device === 'tablet' ? 't' : 'm';
+  const over = clean({ ...(n.style[key] || {}), ...patch });
+  const style: any = { ...n.style, [key]: over };
+  if (!Object.keys(over).length) delete style[key];
+  return { ...n, style };
+});
+export const resetDevice = (c: PageContent, id: string, device: Device) => updateNode(c, id, (n) => {
+  const style: any = { ...n.style }; delete style[device === 'tablet' ? 't' : 'm']; return { ...n, style };
+});
+/** The style a device really shows: the base plus that device's own overrides. */
+export const effectiveStyle = (s: Style, device: Device): Style => {
+  if (device === 'desktop') { const { t, m, ...rest } = s; return rest; }
+  const { t, m, ...base } = s; return { ...base, ...(device === 'tablet' ? t : m) };
+};
 export const patchNode = (c: PageContent, id: string, patch: Record<string, unknown>) => updateNode(c, id, (n) => ({ ...n, ...patch }));
 
 const fresh = <T extends Section | Column | Widget>(n: T): T => {

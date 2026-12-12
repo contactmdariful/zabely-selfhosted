@@ -14,7 +14,7 @@ import { useProduct } from '@/hooks/useProducts';
 import { LP_ICONS } from '@/lib/lp/icons';
 import { isV2, WIDGET_LABELS, type LandingTheme, type PageContent, type Section, type Style, type Widget, type WidgetType } from '@/lib/lp/model';
 import { contentFromTemplate, newSection, newWidget, TEMPLATES } from '@/lib/lp/presets';
-import { addSection, duplicateNode, hist, insertWidget, kindOf, moveNode, moveWidget, patchNode, patchStyle, removeNode, sectionOf, setColumnSpans, setProps, type History } from '@/lib/lp/ops';
+import { addSection, duplicateNode, hist, insertWidget, kindOf, moveNode, moveWidget, patchNode, patchStyleFor, resetDevice, effectiveStyle, removeNode, sectionOf, setColumnSpans, setProps, type History } from '@/lib/lp/ops';
 import { findColumn, findSection, findWidget } from '@/lib/lp/model';
 import Render from '@/components/landing/v2/Render';
 import { MOCK_PRODUCT } from '@/components/landing/editor/TemplatePreview';
@@ -30,7 +30,7 @@ const PALETTE: { group: string; types: WidgetType[] }[] = [
 ];
 const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', image: 'Camera', video: 'Tv', button: 'Hand', 'icon-box': 'Gem', 'icon-list': 'CheckCircle2', gallery: 'Boxes', review: 'Star', faq: 'MessageCircle', price: 'Tag', countdown: 'Timer', badge: 'BadgeCheck', spacer: 'Ruler', divider: 'Scissors', compare: 'Eye', checkout: 'ShoppingCart', html: 'Cog' };
 const SECTION_LAYOUTS: number[][] = [[12], [6, 6], [4, 4, 4], [8, 4], [4, 8], [3, 3, 3, 3]];
-const DEVICES = { desktop: { w: 0, icon: Monitor, label: 'Desktop' }, tablet: { w: 768, icon: Tablet, label: 'Tablet' }, mobile: { w: 390, icon: Smartphone, label: 'Mobile' } } as const;
+const DEVICES = { desktop: { w: 1200, icon: Monitor, label: 'Desktop' }, tablet: { w: 768, icon: Tablet, label: 'Tablet' }, mobile: { w: 390, icon: Smartphone, label: 'Mobile' } } as const;
 
 const emptyHtmlContent = (): PageContent => ({ ...contentFromTemplate('blank'), sections: [] });
 
@@ -48,6 +48,13 @@ export default function LandingPageEditor() {
   const [leftOpen, setLeftOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const loaded = useRef(false);
+  const [canvasW, setCanvasW] = useState(1200);
+  const mainRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = mainRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setCanvasW(el.clientWidth)); ro.observe(el); setCanvasW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [h === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!data?.page || loaded.current) return;
@@ -149,6 +156,7 @@ export default function LandingPageEditor() {
   const setTheme = (patch: Partial<LandingTheme>) => commit((c) => ({ ...c, theme: { ...c.theme, ...patch } }));
   const htmlMode = meta.mode === 'html';
   const dev = DEVICES[device];
+  const zoom = Math.min(1, Math.max(0.3, (canvasW - 32) / dev.w));
 
   // ---------- left panel
   const leftPanel = (
@@ -241,7 +249,7 @@ export default function LandingPageEditor() {
         </aside>
 
         {/* canvas */}
-        <main className="min-w-0 flex-1 overflow-auto p-2 sm:p-4" onClick={() => setSelected(null)}>
+        <main ref={mainRef} className="min-w-0 flex-1 overflow-auto p-2 sm:p-4" onClick={() => setSelected(null)}>
           {htmlMode ? (
             <div className="mx-auto max-w-3xl space-y-2 rounded-xl border bg-background p-4">
               <p className="text-sm font-semibold">Custom HTML page</p>
@@ -249,7 +257,7 @@ export default function LandingPageEditor() {
               <p className="text-xs text-muted-foreground">Save, then press View to see it live with the order form under it. Switch off “Paste your own HTML” in the Page tab to go back to the builder.</p>
             </div>
           ) : (
-            <div className="mx-auto overflow-hidden rounded-lg bg-white shadow-lg" style={{ width: dev.w || '100%', maxWidth: '100%', transition: 'width .2s' }} onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto overflow-hidden rounded-lg bg-white shadow-lg" style={{ width: dev.w, zoom: zoom, transition: 'width .2s' } as React.CSSProperties} onClick={(e) => e.stopPropagation()}>
               <div onClick={() => setSelected(null)}>
                 <Render content={content} product={product} edit={hooks} />
               </div>
@@ -265,7 +273,10 @@ export default function LandingPageEditor() {
             <div className="flex justify-end lg:hidden"><Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelected(null)}><X className="h-4 w-4" /></Button></div>
             <Inspector node={node} theme={theme}
               setProp={(p, v) => commit((c) => setProps(c, node.n.id, p, v))}
-              setStyle={(patch: Partial<Style>) => commit((c) => patchStyle(c, node.n.id, patch))}
+              style={effectiveStyle(node.n.style, device)} device={device}
+              hasOverride={device !== 'desktop' && !!(device === 'tablet' ? node.n.style.t : node.n.style.m)}
+              onReset={() => commit((c) => resetDevice(c, node.n.id, device))}
+              setStyle={(patch: Partial<Style>) => commit((c) => patchStyleFor(c, node.n.id, patch, device))}
               setNode={(patch) => commit((c) => patchNode(c, node.n.id, patch))}
               setSpans={(spans) => commit((c) => setColumnSpans(c, node.kind === 'section' ? node.n.id : sectionOf(c, node.n.id)!.id, spans))} />
           </aside>
