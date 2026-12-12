@@ -40,3 +40,20 @@ jobs:
           $S 'cd ~ && for d in */; do case "$d" in zabely-app/|mail/|etc/|logs/|tmp/|ssl/|perl5/|lscache/|cache/|.*) ;; *) echo "  ~/$d  index: $(ls "$d" 2>/dev/null | head -5 | tr "\n" " ")";; esac; done; echo "-- inside public_html:"; ls -d ~/public_html/*/ 2>/dev/null | head -20'
           echo "== staging database login"
           printf '%s\n%s\n%s\n' "$SDB" "$SUSER" "$SPASS" | $S 'read -r D; read -r U; read -r MYSQL_PWD; export MYSQL_PWD; mysql -u"$U" "$D" -e "select current_user() as login, database() as db, version() as server, (select count(*) from information_schema.tables where table_schema=database()) as tables" 2>&1 | head -5'
+      - name: Password lock (yes/no only)
+        env:
+          KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          LP: ${{ secrets.STAGING_LOCK_PASSWORD }}
+        run: |
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes $USER_@$HOST"
+          P=$(printf %s "$LP" | tr -d '\r\n')
+          echo "secret length ok: $([ ${#P} -ge 8 ] && echo yes || echo 'no (shorter than 8)')   has space: $([[ "$P" == *" "* ]] && echo yes || echo no)"
+          $S 'ls -la ~/zabely-app-staging/shared/.htpasswd 2>&1; echo "-- docroot"; ls -d ~/staging.zabely.com; head -c 600 ~/staging.zabely.com/.htaccess | head -12; echo; echo "-- user line shape"; cut -c1-14 ~/zabely-app-staging/shared/.htpasswd' 2>&1 | sed 's/^/  /'
+          LINE=$($S 'cat ~/zabely-app-staging/shared/.htpasswd' 2>/dev/null | head -1)
+          SALT=$(echo "$LINE" | cut -d'$' -f3)
+          [ -n "$SALT" ] && { MINE="staging:$(openssl passwd -apr1 -salt "$SALT" "$P")"; [ "$MINE" = "$LINE" ] && echo "server file matches the secret: yes" || echo "server file matches the secret: NO"; }
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -o /dev/null -D - https://staging.zabely.com/up | grep -iE "^HTTP|^server|^www-auth" | sed 's/^/  no login: /'
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -u "staging:$P" -o /dev/null -w "  with login: %{http_code}\n" https://staging.zabely.com/up
