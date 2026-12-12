@@ -275,7 +275,7 @@ const Header = () => {
 
               {/* Account */}
               <Link
-                to={user && !isAdmin && !isStaff ? "/my-orders" : "/customer/login"}
+                to={user && !isAdmin && !isStaff ? "/account" : "/customer/login"}
                 aria-label={user && !isAdmin && !isStaff ? "My account" : "Login"}
                 className="hidden lg:flex h-[2.9em] w-[2.9em] items-center justify-center rounded-[0.9em] border border-border/70 bg-background text-foreground shadow-sm transition-all hover:border-primary/50 hover:text-primary"
               >
@@ -466,7 +466,7 @@ const Header = () => {
                   Track Order
                 </Link>
                 <Link
-                  to={user && !isAdmin && !isStaff ? "/my-orders" : "/customer/login"}
+                  to={user && !isAdmin && !isStaff ? "/account" : "/customer/login"}
                   className="flex items-center gap-3 px-4 py-3 text-sm font-medium hover:bg-muted/50 transition-colors"
                   onClick={() => setMobileMenuOpen(false)}
                 >

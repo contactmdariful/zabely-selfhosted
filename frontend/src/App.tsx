@@ -86,6 +86,18 @@ const ProductDetail = lazyRoute(() => import("./pages/ProductDetail"));
 const Cart = lazyRoute(() => import("./pages/Cart"));
 const Checkout = lazyRetry(() => import("./pages/Checkout"));
 const CustomerDashboard = lazyRetry(() => import("./pages/CustomerDashboard"));
+const AccountLayout = lazyRetry(() => import("./pages/account/AccountLayout"));
+const AccountOverview = lazyRetry(() => import("./pages/account/Overview"));
+const AccountOrders = lazyRetry(() => import("./pages/account/Orders"));
+const AccountOrderDetail = lazyRetry(() => import("./pages/account/OrderDetail"));
+const AccountTrack = lazyRetry(() => import("./pages/account/Track"));
+const AccountWishlist = lazyRetry(() => import("./pages/account/Wishlist"));
+const AccountAddresses = lazyRetry(() => import("./pages/account/Addresses"));
+const AccountPayments = lazyRetry(() => import("./pages/account/Payments"));
+const AccountReturns = lazyRetry(() => import("./pages/account/Returns"));
+const AccountReviews = lazyRetry(() => import("./pages/account/Reviews"));
+const AccountProfile = lazyRetry(() => import("./pages/account/Profile"));
+const AccountSupport = lazyRetry(() => import("./pages/account/Support"));
 const CustomerLogin = lazyRetry(() => import("./pages/CustomerLogin"));
 const PaymentSuccess = lazyRetry(() => import("./pages/PaymentSuccess"));
 const PaymentCancel = lazyRetry(() => import("./pages/PaymentCancel"));
@@ -267,6 +279,19 @@ const App = () => (
                     <Route path="/checkout" element={<Navigate to="/cart" replace />} />
                     <Route path="/track-order" element={<TrackOrder />} />
                     <Route path="/my-orders" element={<CustomerDashboard />} />
+                    <Route path="/account" element={<AccountLayout />}>
+                      <Route index element={<AccountOverview />} />
+                      <Route path="orders" element={<AccountOrders />} />
+                      <Route path="orders/:id" element={<AccountOrderDetail />} />
+                      <Route path="track" element={<AccountTrack />} />
+                      <Route path="wishlist" element={<AccountWishlist />} />
+                      <Route path="addresses" element={<AccountAddresses />} />
+                      <Route path="payments" element={<AccountPayments />} />
+                      <Route path="returns" element={<AccountReturns />} />
+                      <Route path="reviews" element={<AccountReviews />} />
+                      <Route path="profile" element={<AccountProfile />} />
+                      <Route path="support" element={<AccountSupport />} />
+                    </Route>
                     <Route path="/customer/login" element={<CustomerLogin />} />
                     <Route path="/payment-success" element={<PaymentSuccess />} />
                     <Route path="/payment-cancel" element={<PaymentCancel />} />

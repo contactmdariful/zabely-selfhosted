@@ -24,7 +24,7 @@ const MobileBottomNav = () => {
     return location.pathname.startsWith(href);
   };
 
-  const accountUrl = isCustomerLoggedIn ? '/my-orders' : '/customer/login';
+  const accountUrl = isCustomerLoggedIn ? '/account' : '/customer/login';
   const accountLabel = isCustomerLoggedIn ? 'Account' : 'Login';
 
   const side = [

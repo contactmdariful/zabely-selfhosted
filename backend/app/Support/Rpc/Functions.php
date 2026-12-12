@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_purge_orders'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_purge_orders', 'staff_order_return_requests', 'staff_set_return_request'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -234,6 +234,42 @@ final class Functions
 
         return ['valid' => $q['ok'], 'code' => $q['coupon']->code ?? \App\Support\Orders\Coupons::normalize($a['_code'] ?? ''),
             'discount' => round($q['discount_paisa'] / 100, 2), 'message' => $q['ok'] ? null : $q['message']];
+    }
+
+    public function staff_order_return_requests(array $a): array
+    {
+        $this->requireStaff();
+        $id = (string) ($a['_order_id'] ?? '');
+        if (! Str::isUuid($id)) {
+            return [];
+        }
+
+        return DB::table('return_requests')->where('order_id', $id)->orderByDesc('created_at')->get()->map(fn ($r) => [
+            'id' => $r->id, 'reason' => $r->reason, 'details' => $r->details, 'status' => $r->status, 'staff_note' => $r->staff_note,
+            'items' => $r->items ? json_decode($r->items, true) : [], 'created_at' => $r->created_at,
+        ])->all();
+    }
+
+    public function staff_set_return_request(array $a): array
+    {
+        $this->requireStaff();
+        $id = (string) ($a['_id'] ?? '');
+        $to = (string) ($a['_status'] ?? '');
+        $flow = ['requested' => ['approved', 'rejected'], 'approved' => ['received', 'rejected'], 'received' => ['refunded']];
+        $r = Str::isUuid($id) ? DB::table('return_requests')->where('id', $id)->first() : null;
+        if (! $r) {
+            $this->fail('Return request not found');
+        }
+        if (! in_array($to, $flow[$r->status] ?? [], true)) {
+            $this->fail('This request cannot move from '.$r->status.' to '.$to);
+        }
+        $note = trim((string) ($a['_note'] ?? ''));
+        DB::table('return_requests')->where('id', $id)->update([
+            'status' => $to, 'staff_note' => $note !== '' ? mb_substr($note, 0, 500) : $r->staff_note,
+            'resolved_at' => in_array($to, ['rejected', 'refunded'], true) ? $this->now() : null, 'updated_at' => $this->now(),
+        ]);
+
+        return ['status' => $to];
     }
 
     public function admin_coupons(array $a): array
