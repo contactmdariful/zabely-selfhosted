@@ -25,11 +25,11 @@ const CustomerReturnRequestCard = ({ orderId, items }: { orderId: string; items:
   const [note, setNote] = useState('');
   const { data } = useQuery({
     queryKey: ['return-requests', orderId],
-    queryFn: async () => (await db.from('return_requests').select('*').eq('order_id', orderId).order('created_at', { ascending: false })).data as Req[] | null,
+    queryFn: async () => (await db.rpc('staff_order_return_requests', { _order_id: orderId })).data as Req[] | null,
   });
   if (!data?.length) return null;
   const move = async (r: Req, to: string) => {
-    const { error } = await db.from('return_requests').update({ status: to, staff_note: note.trim() || r.staff_note, resolved_at: ['rejected', 'refunded'].includes(to) ? new Date().toISOString() : null }).eq('id', r.id);
+    const { error } = await db.rpc('staff_set_return_request', { _id: r.id, _status: to, _note: note });
     if (error) return toast({ title: 'Could not update', description: error.message, variant: 'destructive' });
     setNote('');
     qc.invalidateQueries({ queryKey: ['return-requests', orderId] });
