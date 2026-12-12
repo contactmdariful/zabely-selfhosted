@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check]
 
 jobs:
   run:
@@ -87,6 +87,25 @@ jobs:
           done
           rm -f $CNF
           echo "== uapi databases:"; uapi --output=json Mysql list_databases 2>/dev/null | grep -o '"database":"[^"]*"' | head
+          SH
+              ;;
+            courier-check)
+              # Read-only look at courier status sync, then one normal sync run (the same job cron runs every 30 minutes).
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          T='$o = DB::table("orders")->where("order_number", "285")->first(["id","status","booking_status","consignment_id","courier_id","updated_at"]);
+          echo json_encode($o), "\n";
+          if ($o) { foreach (DB::table("courier_status_events")->where("order_id", $o->id)->orderByDesc("created_at")->limit(6)->get(["created_at","source","raw_status","outcome","target_status","result","reason"]) as $e) echo "  ev ", json_encode($e), "\n";
+            echo "  lease ", json_encode(DB::table("courier_sync_leases")->where("order_id", $o->id)->first()), "\n"; }
+          echo "shipped+partial with consignment: ", DB::table("orders")->whereIn("status",["shipped","partial_delivered"])->whereNotNull("consignment_id")->count(), "\n";
+          echo "last courier event any order: ", DB::table("courier_status_events")->max("created_at"), "\n";
+          echo "events last 24h: ", DB::table("courier_status_events")->where("created_at", ">", now("UTC")->subDay())->count(), "\n";'
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$T"
+          echo "== log lines about courier (today, yesterday):"
+          for d in $(date -u +%F) $(date -u -d yesterday +%F); do grep -hiE "courier|steadfast|SYNC" ~/zabely-app/shared/storage/logs/laravel-$d.log 2>/dev/null | tail -n 8 | cut -c1-240; done
+          echo "== cron:"; crontab -l 2>/dev/null | grep -v "^#" | cut -c1-160
+          echo "== sync now:"; timeout 600 /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:sync-courier-status 2>&1 | tail -n 5 | cut -c1-400
+          echo "== after:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$T" | head -4
           SH
               ;;
             courier-payments)
