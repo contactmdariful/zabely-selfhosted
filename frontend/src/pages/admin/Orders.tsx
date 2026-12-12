@@ -1,4 +1,5 @@
 import { WORK_STAGES } from '@/lib/workStages';
+import PhoneLink from '@/components/admin/PhoneLink';
 import { canPurgeOrders, purgeBlock, PURGE_BLOCK_TEXT } from '@/lib/orderPurge';
 import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
@@ -1266,7 +1267,7 @@ const Orders = () => {
                         <button type="button" onClick={() => setQuickEditOrder(order)} title="Quick edit — customer, items, price"
                           className="text-left font-medium break-words hover:text-primary hover:underline">{order.customer_name}</button>
                         <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-                          <span>{order.customer_phone}</span>
+                          <PhoneLink phone={order.customer_phone} className="text-foreground" />
                           <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal capitalize">{order.shipping_zone.replace('_', ' ')}</Badge>
                         </div>
                         <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} />
@@ -1359,7 +1360,7 @@ const Orders = () => {
                 {displayedAbandonedOrders.map(order => <div key={order.id} className="rounded-lg border bg-card p-4 space-y-3">
                   <div className="flex justify-between gap-2"><span className="font-semibold">#{order.order_number}</span><span className="font-semibold text-primary">৳{order.total}</span></div>
                   <Badge variant="outline">Incomplete</Badge>
-                  <div><p className="font-medium break-words">{order.customer_name}</p><p className="text-sm text-muted-foreground">{order.customer_phone}</p>
+                  <div><p className="font-medium break-words">{order.customer_name}</p><p className="text-sm"><PhoneLink phone={order.customer_phone} /></p>
                     <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} /></div>
                   <OrderProductSummary items={orderProducts(order)} loading={productsLoading} error={!!productsError} />
                   <div className="flex flex-wrap items-center gap-2 border-t pt-3">
@@ -1402,7 +1403,7 @@ const Orders = () => {
                           <TableCell>
                             <div>
                               <div className="font-medium">{order.customer_name}</div>
-                              <div className="text-sm text-muted-foreground">{order.customer_phone}</div>
+                              <div className="text-sm"><PhoneLink phone={order.customer_phone} /></div>
                               <div className="text-xs text-muted-foreground truncate max-w-[200px]">{order.customer_address}</div>
                             </div>
                           </TableCell>
@@ -1548,9 +1549,7 @@ const Orders = () => {
                         <TableCell>
                           <div>
                             <div className="font-medium">{order.customer_name}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {order.customer_phone}
-                            </div>
+                            <div className="text-sm"><PhoneLink phone={order.customer_phone} /></div>
                           </div>
                         </TableCell>
                         <TableCell>৳{order.total}</TableCell>

@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import PhoneLink from '@/components/admin/PhoneLink';
 import { taka, type FinanceOrderRow } from '@/hooks/useFinance';
 import OrderActionsMenu from '@/components/admin/orders/OrderActionsMenu';
 import ConsignmentLine from '@/components/admin/orders/ConsignmentLine';
@@ -181,10 +182,8 @@ const OrderCardView = ({
                 <div className="min-w-0">
                   <button type="button" className="block max-w-full text-left" onClick={() => (onQuickEdit ?? onViewOrder)(order)} title="Quick edit">
                     <p className="text-sm font-medium truncate hover:underline">{order.customer_name}</p>
-                    <div className="text-xs text-muted-foreground">
-                      <span>{order.customer_phone}</span>
-                    </div>
                   </button>
+                  <div className="text-sm"><PhoneLink phone={order.customer_phone} /></div>
                   <CourierRatingSummary row={fraud} loading={ratingLoadingFor ? ratingLoadingFor(order.customer_phone) : ratingsLoading} error={ratingsError} onDetails={() => onRatingDetails?.(order.customer_phone)} />
                   {order.customer_address && (
                     <p className="text-xs text-muted-foreground truncate">{order.customer_address}</p>

@@ -1,4 +1,5 @@
 import PurchaseStatus from './orders/PurchaseStatus';
+import PhoneLink from '@/components/admin/PhoneLink';
 import { phoneToSave, toServerPhone } from '@/lib/adminPhone';
 import { adminThumbUrl } from '@/lib/adminThumb';
 import { sendPurchase } from '@/lib/metaPurchaseSend';
@@ -1033,8 +1034,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
                 <span>{order.customer_name}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-muted-foreground" />
-                <span>{order.customer_phone}</span>
+                <PhoneLink phone={order.customer_phone} />
                 {(() => {
                   const isNew = !fraudData || fraudData.total_deliveries === 0;
                   if (isNew) {
