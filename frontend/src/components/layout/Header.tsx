@@ -18,7 +18,6 @@ import { getOptimizedImageUrl } from '@/lib/imageUtils';
 const Header = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const [expandedMobileCategory, setExpandedMobileCategory] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'categories' | 'menu'>('categories');
@@ -37,7 +36,6 @@ const Header = () => {
       navigate(`/shop?search=${encodeURIComponent(searchQuery)}`);
       setSearchQuery('');
       setMobileMenuOpen(false);
-      setSearchOpen(false);
     }
   };
 
@@ -109,21 +107,21 @@ const Header = () => {
       {/* ═══ Main bar — mobile: one glass row. Desktop (lg+): a floating rounded bar that scales with the screen:
           every size inside it is in em, and --hb (the bar's font size) follows the viewport width, so a 1024px
           laptop and a 2560px monitor get the same proportions. ═══ */}
-      <div className="glass-surface shadow-sm lg:!border-0 lg:!bg-transparent lg:!shadow-none lg:![backdrop-filter:none] lg:px-[clamp(8px,1.1vw,24px)] lg:pt-2">
+      <div className="px-2.5 pt-2 sm:px-4 lg:px-[clamp(8px,1.1vw,24px)]">
         <div
-          className="container mx-auto px-4 sm:px-6 lg:px-[1.1em] lg:w-full lg:max-w-[min(96vw,2400px)] lg:text-[length:var(--hb)] lg:rounded-[1.7em] lg:border lg:border-border/60 lg:bg-background/90 lg:backdrop-blur-xl lg:shadow-[0_14px_34px_-16px_hsl(var(--primary)/0.4)]"
+          className="mx-auto w-full max-w-[min(96vw,2400px)] rounded-[1.35rem] border border-border/60 bg-background/90 px-2.5 backdrop-blur-xl shadow-[0_10px_26px_-14px_hsl(var(--primary)/0.45)] sm:px-4 lg:px-[1.1em] lg:text-[length:var(--hb)] lg:rounded-[1.7em] lg:shadow-[0_14px_34px_-16px_hsl(var(--primary)/0.4)]"
           style={{ ['--hb' as string]: 'clamp(12.5px, 0.42vw + 8.2px, 21px)' }}
         >
-          <div className="flex items-center h-11 sm:h-16 lg:h-[4.6em] gap-1.5 sm:gap-4 lg:gap-[1em]">
+          <div className="flex items-center h-[3.25rem] sm:h-16 lg:h-[4.6em] gap-2 sm:gap-4 lg:gap-[1em]">
             {/* Mobile hamburger */}
             <Button
               variant="ghost"
               size="icon"
               aria-label="Open menu"
-              className="lg:hidden shrink-0 -ml-2 h-8 w-8"
+              className="lg:hidden shrink-0 h-10 w-10 rounded-xl bg-muted/70 hover:bg-muted"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             >
-              {mobileMenuOpen ? <X className="h-[18px] w-[18px]" /> : <Menu className="h-[18px] w-[18px]" />}
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </Button>
 
             {/* Logo */}
@@ -136,7 +134,7 @@ const Header = () => {
                 height={50}
                 decoding="async"
                 style={{ height: `${siteInfo?.header_logo_height || 36}px` }}
-                className="w-auto max-w-[100px] lg:!h-[2.5em] lg:max-w-[12em] object-contain max-h-7 sm:max-h-none lg:max-h-[2.9em]"
+                className="w-auto max-w-[120px] lg:!h-[2.5em] lg:max-w-[12em] object-contain max-h-8 sm:max-h-none lg:max-h-[2.9em]"
               />
             </Link>
 
@@ -254,16 +252,12 @@ const Header = () => {
 
             {/* Actions — right side */}
             <div className="flex items-center gap-1.5 lg:gap-[0.6em] ml-auto lg:ml-0 shrink-0">
-              {/* Mobile search — icon opens the bar below */}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="lg:hidden h-8 w-8 sm:h-10 sm:w-10 rounded-full"
-                aria-label="Search"
-                onClick={() => setSearchOpen(!searchOpen)}
-              >
-                <Search className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
-              </Button>
+              {/* Mobile: tap to call (cash-on-delivery shoppers like to ask before ordering) */}
+              {siteInfo?.phone && (
+                <a href={`tel:${siteInfo.phone}`} aria-label="Call us" className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl bg-muted/70 text-foreground active:scale-95">
+                  <Phone className="h-5 w-5" />
+                </a>
+              )}
 
               {/* Phone (very wide screens only) */}
               {siteInfo?.phone && (
@@ -288,37 +282,21 @@ const Header = () => {
               </div>
             </div>
           </div>
+          {/* Mobile and tablet: search is always one tap away */}
+          <form onSubmit={handleSearch} className="relative pb-2.5 lg:hidden">
+            <Search className="pointer-events-none absolute left-3.5 top-[calc(50%-0.3125rem)] h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              enterKeyHint="search"
+              placeholder="Search products, brands…"
+              aria-label="Search products"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-11 rounded-full border-border/70 bg-muted/60 pl-10 pr-4 text-base focus-visible:ring-1 focus-visible:ring-primary"
+            />
+          </form>
         </div>
       </div>
-
-      {/* Search overlay — slides down */}
-      {searchOpen && (
-        <div className="lg:hidden border-b border-border bg-background/95 backdrop-blur-xl animate-in slide-in-from-top-2 duration-200">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-3">
-            <form onSubmit={handleSearch} className="relative max-w-2xl mx-auto">
-              <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Search for products, brands..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-12 pl-12 pr-4 rounded-2xl bg-muted/50 border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary text-base"
-                autoFocus
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Close search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
-                onClick={() => setSearchOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ═══ Mobile menu — full screen overlay ═══ */}
       {mobileMenuOpen && (
