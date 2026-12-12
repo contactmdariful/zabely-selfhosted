@@ -1,0 +1,83 @@
+name: Staging data sync
+
+# Copies the LIVE shop's data and images onto the staging site (staging.zabely.com), on the server itself, then switches
+# off every outside connection in that copy (SMS, courier, Meta, payments, fraud checks). The live database is only
+# READ (one consistent snapshot, no locks); everything is written to the staging database, which is emptied first.
+# Customers' data is in the copy, so the staging site stays password-locked.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type staging.zabely.com to replace the data on the staging site'
+        default: ''
+
+concurrency:
+  group: deploy-staging.zabely.com
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash ${{ github.workspace }}/.github/redact-run.sh {0}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: Sync
+        env:
+          KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          PASS: ${{ secrets.CPANEL_SSH_PASSPHRASE }}
+          HOST: ${{ secrets.CPANEL_HOST }}
+          USER_: ${{ secrets.CPANEL_USER }}
+          PORT: ${{ secrets.CPANEL_SSH_PORT }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = "staging.zabely.com" ] || { echo "Type staging.zabely.com in 'confirm' to go ahead"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          K=$(printf '%s\n' "$KEY" | tr -d '\r' | sed '/^[[:space:]]*$/d')
+          printf '%s\n' "$K" | grep -q -- '-----BEGIN' || K=$(printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\n%s\n-----END OPENSSH PRIVATE KEY-----' "$K")
+          printf '%s\n' "$K" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
+          S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST"
+          $S 'bash -s' <<'SH'
+          set -euo pipefail
+          umask 077
+          LIVE="$HOME/zabely-app"; ST="$HOME/zabely-app-staging"
+          [ -f "$LIVE/shared/.env" ] && [ -f "$ST/shared/.env" ] && [ -d "$ST/current" ] || { echo "Deploy the staging site first (Deploy to cPanel, domain staging.zabely.com)"; exit 1; }
+          PHP=""; for p in /opt/cpanel/ea-php83/root/usr/bin/php /opt/alt/php83/usr/bin/php; do [ -x "$p" ] && PHP="$p" && break; done
+          cd "$ST/current"
+          mk() { ENVF="$1" $PHP -r 'require "vendor/autoload.php"; $e = Dotenv\Dotenv::parse(file_get_contents(getenv("ENVF")));
+            printf("[client]\nuser=%s\npassword=\"%s\"\ndatabase=%s\ndefault-character-set=utf8mb4\n", $e["DB_USERNAME"], addcslashes($e["DB_PASSWORD"], "\"\\"), $e["DB_DATABASE"]);'; }
+          LC=$(mktemp); SC=$(mktemp); trap 'rm -f "$LC" "$SC"' EXIT
+          mk "$LIVE/shared/.env" > "$LC"; mk "$ST/shared/.env" > "$SC"
+          LDB=$(grep '^database=' "$LC"); SDB=$(grep '^database=' "$SC")
+          [ "$LDB" != "$SDB" ] || { echo "Staging and live use the same database. Refusing."; exit 1; }
+          grep '^APP_URL=' "$ST/shared/.env" | grep -q 'staging' || { echo "The staging site's APP_URL is not a staging address. Refusing."; exit 1; }
+          echo "== tables"
+          LT=$(mysql --defaults-extra-file="$LC" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
+          ST_T=$(mysql --defaults-extra-file="$SC" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
+          SKIP=" migrations cache cache_locks sessions jobs job_batches failed_jobs "
+          COMMON=""; for t in $ST_T; do case "$SKIP" in *" $t "*) continue;; esac; echo "$LT" | grep -qx "$t" && COMMON="$COMMON $t"; done
+          echo "copying $(echo $COMMON | wc -w) tables"
+          echo "== data (live is only read)"
+          {
+            echo "SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0; SET time_zone='+00:00'; SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO';"
+            for t in $ST_T; do case "$SKIP" in *" $t "*) continue;; esac; echo "TRUNCATE TABLE \`$t\`;"; done
+            mysqldump --defaults-extra-file="$LC" --no-create-info --skip-triggers --complete-insert --hex-blob --single-transaction --skip-lock-tables \
+              --default-character-set=utf8mb4 --skip-comments --skip-add-locks --tz-utc $COMMON
+            echo "SET FOREIGN_KEY_CHECKS=1; SET UNIQUE_CHECKS=1;"
+          } | mysql --defaults-extra-file="$SC"
+          echo "== images (hard links: the live files are never opened for writing)"
+          rm -rf "$ST/shared/storage/app/public.new"
+          cp -al "$LIVE/shared/storage/app/public" "$ST/shared/storage/app/public.new"
+          rm -rf "$ST/shared/storage/app/public.old"; mv "$ST/shared/storage/app/public" "$ST/shared/storage/app/public.old"
+          mv "$ST/shared/storage/app/public.new" "$ST/shared/storage/app/public"; rm -rf "$ST/shared/storage/app/public.old"
+          echo "== sandbox: every outside connection off in the copy"
+          PREVIEW_SANDBOX=1 $PHP artisan zabely:preview-sandbox
+          $PHP artisan cache:clear --no-interaction >/dev/null || true
+          for t in orders customers products; do echo "$t: $(mysql --defaults-extra-file="$SC" -N -e "select count(*) from $t")"; done
+          echo "live untouched: $(mysql --defaults-extra-file="$LC" -N -e "select count(*) from orders") orders"
+          SH

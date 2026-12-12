@@ -58,6 +58,11 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=30
     env:
       DOMAIN: ${{ inputs.domain }}
+      # Any domain except the real shop is a test site: its own app folder, its own incoming folder, its own database
+      # (STAGING_DB_*), the scheduler stays off and the site is password-locked. Nothing here can reach the live shop.
+      LIVE: ${{ inputs.domain == 'zabely.com' && '1' || '0' }}
+      APP_DIR_NAME: ${{ inputs.domain == 'zabely.com' && 'zabely-app' || 'zabely-app-staging' }}
+      INCOMING: ${{ inputs.domain == 'zabely.com' && 'zabely-incoming' || 'zabely-incoming-staging' }}
       SITE_URL: https://${{ inputs.domain }}
       IMPORT: ${{ inputs.import_data && '1' || '0' }}
       SANDBOX: ${{ inputs.sandbox && '1' || '0' }}
@@ -69,6 +74,12 @@ jobs:
       - name: Check inputs
         env:
           CONFIRM: ${{ inputs.confirm }}
+          LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
+          S_DB: ${{ secrets.STAGING_DB_DATABASE }}
+          S_USER: ${{ secrets.STAGING_DB_USERNAME }}
+          S_PASS: ${{ secrets.STAGING_DB_PASSWORD }}
+          L_DB: ${{ secrets.DB_DATABASE }}
+          L_USER: ${{ secrets.DB_USERNAME }}
         run: |
           echo "$DOMAIN" | grep -Eq '^[a-z0-9.-]+\.[a-z]{2,}$' || { echo "Bad domain"; exit 1; }
           if [ "$IMPORT" = 1 ] && [ "$CONFIRM" != "$DOMAIN" ]; then
@@ -80,6 +91,11 @@ jobs:
           if [ "$CATCHUP" = 1 ] && [ "$IMPORT" = 0 ]; then echo "catchup needs import_data (it starts from the copy time)"; exit 1; fi
           if [ "$DOMAIN" = "zabely.com" ] && { [ "$SANDBOX" = 1 ] || [ "$NOINDEX" = 1 ]; }; then
             echo "zabely.com is the real shop: run with sandbox and noindex turned off"; exit 1
+          fi
+          if [ "$LIVE" = 0 ]; then
+            [ -n "$LOCK_PASSWORD" ] || { echo "A test site must be password-locked: add the secret STAGING_LOCK_PASSWORD (GitHub > Settings > Secrets > Actions)"; exit 1; }
+            [ -n "$S_DB" ] && [ -n "$S_USER" ] && [ -n "$S_PASS" ] || { echo "Add STAGING_DB_DATABASE, STAGING_DB_USERNAME and STAGING_DB_PASSWORD"; exit 1; }
+            [ "$S_DB" != "$L_DB" ] && [ "$S_USER" != "$L_USER" ] || { echo "The test site's database must not be the live one. Refusing."; exit 1; }
           fi
           echo "RELEASE=$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}" >> $GITHUB_ENV
           echo "COPY_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
@@ -191,9 +207,10 @@ jobs:
           HOST: ${{ secrets.CPANEL_HOST }}
           USER_: ${{ secrets.CPANEL_USER }}
           PORT: ${{ secrets.CPANEL_SSH_PORT }}
-          DB_DATABASE: ${{ secrets.DB_DATABASE }}
-          DB_USERNAME: ${{ secrets.DB_USERNAME }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_DATABASE: ${{ inputs.domain == 'zabely.com' && secrets.DB_DATABASE || secrets.STAGING_DB_DATABASE }}
+          DB_USERNAME: ${{ inputs.domain == 'zabely.com' && secrets.DB_USERNAME || secrets.STAGING_DB_USERNAME }}
+          DB_PASSWORD: ${{ inputs.domain == 'zabely.com' && secrets.DB_PASSWORD || secrets.STAGING_DB_PASSWORD }}
+          LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |
@@ -206,22 +223,25 @@ jobs:
           q() { case "$1" in *"'"*) printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g')";; *) printf "'%s'" "$1";; esac; }
           { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; echo "SUPABASE_DB_URL=$(q "$SUPABASE_DB_URL")"; echo "SUPABASE_URL=$(q "$SUPABASE_URL")"
             [ "$CATCHUP" = 1 ] && echo "CATCHUP_SINCE=$COPY_AT"; true; } > $RUNNER_TEMP/out/env.partial
+          # Test sites: the password lock (Apache's own file, made here; the password never reaches the server in clear)
+          if [ "$LIVE" = 0 ]; then echo "staging:$(openssl passwd -apr1 "$LOCK_PASSWORD")" > $RUNNER_TEMP/out/htpasswd; fi
           cp deploy/remote-deploy.sh deploy/web/index.php $RUNNER_TEMP/out/
           cp deploy/web/.htaccess $RUNNER_TEMP/out/htaccess
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST" >> $GITHUB_ENV
           S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o BatchMode=yes $USER_@$HOST"
-          $S 'rm -rf ~/zabely-incoming && mkdir -m 700 ~/zabely-incoming'
-          tar -cf - -C $RUNNER_TEMP/out . | $S 'tar -xf - -C ~/zabely-incoming && ls -la ~/zabely-incoming | tail -n +2'
+          $S "rm -rf ~/$INCOMING && mkdir -m 700 ~/$INCOMING"
+          tar -cf - -C $RUNNER_TEMP/out . | $S "tar -xf - -C ~/$INCOMING && ls -la ~/$INCOMING | tail -n +2"
           rm -f $RUNNER_TEMP/out/env.partial
 
       - name: Install on the server
-        run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT CLOUDFLARE=$CLOUDFLARE bash ~/zabely-incoming/remote-deploy.sh"
+        run: $SSH "RELEASE=$RELEASE SITE_URL=$SITE_URL DOMAIN=$DOMAIN NOINDEX=$NOINDEX IMPORT=$IMPORT CLOUDFLARE=$CLOUDFLARE LIVE=$LIVE APP_DIR_NAME=$APP_DIR_NAME INCOMING=$INCOMING bash ~/$INCOMING/remote-deploy.sh"
 
       - name: Warm up the pages visitors open first (no events, no orders)
         env:
           HOST: ${{ secrets.CPANEL_HOST }}
+          LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) "$@"; }
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
           for i in 1 2 3; do
             for p in / /product/zabely-luxesteel-shoe-organizer-rack /up; do
               echo "warm $i $p -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 60 "$SITE_URL$p")"
@@ -248,9 +268,10 @@ jobs:
       - name: Smoke test
         env:
           HOST: ${{ secrets.CPANEL_HOST }}
+          LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
           # Ask this server directly, even while the domain's DNS still points elsewhere
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) "$@"; }
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
           sleep 3
           for p in / /up /sitemap.xml /favicon.ico /product/zabely-luxesteel-shoe-organizer-rack; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"
@@ -259,4 +280,4 @@ jobs:
           echo "product page -> $(curl -s --max-time 20 "$SITE_URL/product/zabely-luxesteel-shoe-organizer-rack" | grep -o '__PRODUCT_BOOTSTRAP__\|data-prerender-path="[^"]*"' | sort -u | tr '\n' ' ')"
           echo "products -> $(curl -s --max-time 20 "$SITE_URL/rest/v1/products?select=id,cost_price&limit=1" -H 'apikey: x' | head -c 200)"
           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL/up")
-          [ "$code" = 200 ] || { echo "Laravel /up answered $code"; $SSH "grep -hE '\\.(ERROR|CRITICAL):' ~/zabely-app/shared/storage/logs/laravel-\$(date -u +%F).log 2>/dev/null | tail -n 20 | cut -c1-200"; exit 1; }
+          [ "$code" = 200 ] || { echo "Laravel /up answered $code"; $SSH "grep -hE '\\.(ERROR|CRITICAL):' ~/$APP_DIR_NAME/shared/storage/logs/laravel-\$(date -u +%F).log 2>/dev/null | tail -n 20 | cut -c1-200"; exit 1; }
