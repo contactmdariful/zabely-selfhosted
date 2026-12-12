@@ -1,4 +1,5 @@
 import { WORK_STAGES } from '@/lib/workStages';
+import { canPurgeOrders, purgeBlock, PURGE_BLOCK_TEXT } from '@/lib/orderPurge';
 import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 import { bookingToast, cancelOrderWithReason, type BookingResponse } from '@/lib/lifecycleActions';
@@ -145,6 +146,7 @@ const advancePaymentStatusLabels: Record<AdvancePaymentStatus, string> = {
 const Orders = () => {
   const { user } = useAuth();
   const { hasPermission, isSuperAdmin, userRoles } = usePermissions();
+  const canPurge = canPurgeOrders(userRoles);
   const statusCtx = { lifecycle: LIFECYCLE_3C_ENABLED, courierOps: LIFECYCLE_3C_ENABLED && COURIER_OPS_ENABLED, canEdit: isSuperAdmin || hasPermission('orders.edit'), followUp: FOLLOW_UP_ENABLED, canUndoDelivery: isSuperAdmin || userRoles.includes('admin') };
   const [followUpOrder, setFollowUpOrder] = useState<Order | null>(null);
   const [busyOrderIds, setBusyOrderIds] = useState<Set<string>>(new Set());
@@ -407,6 +409,12 @@ const Orders = () => {
     () => visibleTrash(trashedOrders, orderSummary ?? orders ?? []),
     [trashedOrders, orderSummary, orders],
   );
+  const purgeSummary = useMemo(() => {
+    const chosen = deletedOrders.filter((o) => selectedDeletedOrderIds.has(o.id));
+    const blocked = chosen.flatMap((o) => { const block = purgeBlock(o); return block ? [{ id: o.id, number: o.order_number, block }] : []; });
+    const ids = chosen.filter((o) => !purgeBlock(o)).map((o) => o.id);
+    return { ids, ok: ids.length, blocked };
+  }, [deletedOrders, selectedDeletedOrderIds]);
 
   // Show the table as soon as the first rows arrive; counts, trash and
   // ratings fill in on their own and never hold the table behind a skeleton.
@@ -682,15 +690,26 @@ const Orders = () => {
     },
   });
 
+  // Trash → delete for good: only orders the courier never picked up (the server checks every one again).
   const bulkPermanentDeleteOrderMutation = useMutation({
-    mutationFn: async (_orderIds: string[]) => {
-      throw new Error('অর্ডার স্থায়ীভাবে মোছা যায় না। ট্র্যাশে থাকা অর্ডার Restore করা যায়।');
+    mutationFn: async (orderIds: string[]) => {
+      const { data, error } = await supabase.rpc('admin_purge_orders' as never, { _order_ids: orderIds } as never);
+      if (error) throw error;
+      return data as unknown as { deleted: { id: string; order_number: string | null; stock_returned: number }[]; skipped: { id: string; reason: string }[] };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setBulkPermanentDeleteOpen(false);
+      setSelectedDeletedOrderIds(new Set());
+      queryClient.invalidateQueries({ queryKey: ['admin-orders-deleted'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-summary'] });
+      const units = res.deleted.reduce((n, d) => n + (d.stock_returned || 0), 0);
+      toast({
+        title: `${res.deleted.length}টি অর্ডার স্থায়ীভাবে মুছে ফেলা হয়েছে`,
+        description: [units > 0 ? `${units}টি প্রোডাক্ট স্টকে ফেরত গেছে।` : '', res.skipped.length > 0 ? `${res.skipped.length}টি মোছা যায়নি (নিয়ম অনুযায়ী রাখা হয়েছে)।` : ''].filter(Boolean).join(' ') || undefined,
+      });
     },
     onError: (error) => {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: 'মোছা যায়নি', description: error.message, variant: 'destructive' });
       setBulkPermanentDeleteOpen(false);
     },
   });
@@ -938,7 +957,7 @@ const Orders = () => {
             </h1>
             <p className="text-xs text-muted-foreground sm:text-sm">
               {activeTab === 'abandoned' ? `Checkouts the customer did not finish${orderCounts ? ` · ${orderCounts.incomplete}` : ''}`
-                : activeTab === 'trash' ? `Deleted orders — restore or delete permanently${trashFetched ? ` · ${deletedOrders.length}` : ''}`
+                : activeTab === 'trash' ? `Deleted orders — restore, or delete for good if the courier never picked it up${trashFetched ? ` · ${deletedOrders.length}` : ''}`
                 : `${showSkeleton || !orderCounts ? '…' : orderCounts.stages.all ?? orderCounts.active} active orders`}
             </p>
           </div>
@@ -1465,6 +1484,12 @@ const Orders = () => {
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 bg-muted rounded-lg">
                 <span className="text-sm font-medium">{selectedDeletedOrderIds.size}টি সিলেক্টেড</span>
                 <div className="flex items-center gap-2">
+                  {canPurge && (
+                    <Button variant="destructive" size="sm" className="gap-1" onClick={() => setBulkPermanentDeleteOpen(true)}>
+                      <Trash2 className="h-4 w-4" />
+                      স্থায়ীভাবে মুছুন
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -1549,6 +1574,23 @@ const Orders = () => {
                               <RotateCcw className="h-4 w-4" />
                               <span className="hidden sm:inline">Restore</span>
                             </Button>
+                            {canPurge && (() => {
+                              const block = purgeBlock(order);
+                              return block ? (
+                                <span className="hidden lg:inline self-center max-w-[180px] text-left text-[11px] leading-tight text-muted-foreground">{PURGE_BLOCK_TEXT[block]}</span>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="gap-1 text-destructive"
+                                  aria-label="স্থায়ীভাবে মুছুন"
+                                  onClick={() => { setSelectedDeletedOrderIds(new Set([order.id])); setBulkPermanentDeleteOpen(true); }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  <span className="hidden sm:inline">মুছুন</span>
+                                </Button>
+                              );
+                            })()}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -1714,20 +1756,34 @@ const Orders = () => {
       <AlertDialog open={bulkPermanentDeleteOpen} onOpenChange={setBulkPermanentDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">বাল্ক স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
-            <AlertDialogDescription>
-              <strong>সতর্কতা:</strong> এই কাজটি অপরিবর্তনীয়! {selectedDeletedOrderIds.size}টি অর্ডার এবং তাদের সব আইটেম স্থায়ীভাবে মুছে যাবে এবং আর ফেরত আনা যাবে না।
+            <AlertDialogTitle className="text-destructive">স্থায়ীভাবে মুছে ফেলুন</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  <strong>সতর্কতা:</strong> {purgeSummary.ok}টি অর্ডার আর তাদের আইটেম স্থায়ীভাবে মুছে যাবে, আর ফেরত আনা যাবে না।
+                  কুরিয়ার পিকআপ করেনি এমন অর্ডারের আটকে রাখা স্টক ফেরত যাবে।
+                </p>
+                {purgeSummary.blocked.length > 0 && (
+                  <div className="rounded-md bg-muted p-2 text-xs">
+                    <p className="font-medium mb-1">{purgeSummary.blocked.length}টি মোছা হবে না:</p>
+                    <ul className="space-y-0.5">
+                      {purgeSummary.blocked.slice(0, 8).map((b) => <li key={b.id}>#{b.number} — {PURGE_BLOCK_TEXT[b.block]}</li>)}
+                      {purgeSummary.blocked.length > 8 && <li>…আরও {purgeSummary.blocked.length - 8}টি</li>}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>বাতিল</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => bulkPermanentDeleteOrderMutation.mutate(Array.from(selectedDeletedOrderIds))}
-              disabled={bulkPermanentDeleteOrderMutation.isPending}
+              onClick={(e) => { e.preventDefault(); bulkPermanentDeleteOrderMutation.mutate(purgeSummary.ids); }}
+              disabled={bulkPermanentDeleteOrderMutation.isPending || purgeSummary.ok === 0}
             >
               {bulkPermanentDeleteOrderMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {selectedDeletedOrderIds.size}টি স্থায়ীভাবে মুছুন
+              {purgeSummary.ok}টি স্থায়ীভাবে মুছুন
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

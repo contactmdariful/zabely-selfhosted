@@ -165,6 +165,8 @@ export interface Order {
   follow_up_at?: string | null;
   call_attempt_count?: number | null;
   cancel_reason?: string | null;
+  /** Local: when the courier picked the parcel up (stock left the warehouse). */
+  stock_out_at?: string | null;
   tracking_code: string | null;
   is_deleted: boolean;
   deleted_at: string | null;

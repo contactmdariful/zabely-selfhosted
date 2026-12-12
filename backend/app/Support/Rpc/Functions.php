@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_purge_orders'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -501,15 +501,7 @@ final class Functions
     /** Stock row an order item draws from (size/color match, else the product's plain variant), locked. */
     private function itemVariant(object $item): ?object
     {
-        $color = $item->color ?: null;
-        $size = (string) ($item->size ?? '');
-
-        return DB::table('product_variants as pv')->leftJoin('colors as c', 'c.id', '=', 'pv.color_id')->leftJoin('sizes as s', 's.id', '=', 'pv.size_id')
-            ->where('pv.product_id', $item->product_id)
-            ->where(fn ($q) => $q->whereNull('pv.color_id')->when($color !== null, fn ($q) => $q->orWhereRaw('lower(c.name) = lower(?)', [$color])))
-            ->where(fn ($q) => $size === '' ? $q : $q->where('s.name', $size)->orWhereNull('pv.size_id'))
-            ->when($color !== null, fn ($q) => $q->orderByRaw('lower(c.name) = lower(?) desc', [$color]))
-            ->orderBy('pv.created_at')->lockForUpdate()->first(['pv.id', 'pv.stock']);
+        return \App\Support\Orders\OrderStock::variantFor($item, true);
     }
 
     /** Subtotal from the items, free delivery when every product ships free, total after discount. */
@@ -926,5 +918,73 @@ final class Functions
         OrderTriggers::event($orderId, 'return_inspected', null, null, null, 'admin', $this->user->id, ['restocked' => $restocked]);
 
         return ['success' => true, 'restocked' => $restocked];
+    }
+
+    /** Inventory page: units still on the shelf but promised to orders the courier has not picked up yet. */
+    public function admin_stock_held(array $a): array
+    {
+        $this->requireStaff();
+        $out = [];
+        foreach (\App\Support\Orders\OrderStock::heldByVariant() as $variantId => $units) {
+            $out[] = ['variant_id' => $variantId, 'held' => $units];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Trash → delete for good (Super Admin, Admin, Manager). Only orders the courier never picked up: Incomplete,
+     * Pending, Confirmed, cancelled before pickup. A booked parcel must be cancelled first. Held stock goes back.
+     * Customer order/cancel counts are left as they are, so fraud checks still see the history.
+     */
+    public function admin_purge_orders(array $a): array
+    {
+        $acc = $this->user?->access();
+        if (! $acc || ! $acc->hasRole('super_admin', 'admin', 'manager')) {
+            $this->fail('Only Super Admin, Admin or Manager can delete orders for good', '42501');
+        }
+        $ids = $a['_order_ids'] ?? null;
+        if (! is_array($ids) || $ids === [] || count($ids) > 200) {
+            $this->fail('Select between 1 and 200 orders');
+        }
+        $ids = array_values(array_unique(array_filter(array_map('strval', $ids), fn ($id) => Str::isUuid($id))));
+        $deleted = [];
+        $skipped = [];
+        foreach ($ids as $id) {
+            DB::transaction(function () use ($id, &$deleted, &$skipped) {
+                $o = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
+                if (! $o) {
+                    return;
+                }
+                $row = (array) $o;
+                $wentOut = DB::table('order_events')->where('order_id', $id)->where('field', 'status')
+                    ->whereIn('new_value', \App\Support\Orders\OrderStock::OUT)->exists()
+                    || DB::table('courier_status_events')->where('order_id', $id)->where('result', 'applied')
+                        ->whereIn('target_status', \App\Support\Orders\OrderStock::OUT)->exists();
+                $paid = DB::table('payments')->where('order_id', $id)->whereIn('status', ['paid', 'completed', 'success'])->exists()
+                    || DB::table('order_advance_payments')->where('order_id', $id)->whereNotIn('verification_status', ['rejected'])->exists();
+                $why = \App\Support\Orders\OrderStock::purgeBlock($row, $wentOut, $paid);
+                if ($why !== null) {
+                    $skipped[] = ['id' => $id, 'order_number' => $o->order_number, 'reason' => $why];
+
+                    return;
+                }
+                $units = \App\Support\Orders\OrderStock::isHeld($row)
+                    ? \App\Support\Orders\OrderStock::release($id, 'order_deleted', $this->user->id) : 0;
+                DB::table('abandoned_checkouts')->where('converted_order_id', $id)->update(['converted_order_id' => null]);
+                DB::table('order_advance_payments')->where('order_id', $id)->delete();
+                DB::table('orders')->where('id', $id)->delete(); // items, events, courier rows cascade
+                DB::table('activity_logs')->insert(['id' => (string) Str::uuid(), 'user_id' => $this->user->id, 'action' => 'order_purged',
+                    'entity_type' => 'order', 'entity_id' => $id, 'details' => json_encode(['order_number' => $o->order_number, 'status' => $o->status,
+                        'customer_phone' => $o->customer_phone, 'total' => $o->total, 'stock_returned' => $units], JSON_UNESCAPED_UNICODE),
+                    'created_at' => $this->now()]);
+                $deleted[] = ['id' => $id, 'order_number' => $o->order_number, 'stock_returned' => $units];
+            });
+        }
+        if ($deleted !== []) {
+            WriteHooks::afterWrite('orders');
+        }
+
+        return ['deleted' => $deleted, 'skipped' => $skipped];
     }
 }
