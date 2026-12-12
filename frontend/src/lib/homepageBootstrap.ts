@@ -17,6 +17,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { toProductWithDetails } from "@/lib/productDetailQuery";
+import { seedSiteSettings } from "@/lib/siteSettingsCache";
 
 interface HomepageBootstrapPayload {
   banners?: unknown[];
@@ -47,6 +48,7 @@ function readBootstrap(): HomepageBootstrapPayload | null {
 let seeded = false;
 
 export function seedHomepageQueries(queryClient: QueryClient): void {
+  seedSiteSettings(queryClient);
   seedListingQueries(queryClient);
   if (seeded) return;
   const payload = readBootstrap();

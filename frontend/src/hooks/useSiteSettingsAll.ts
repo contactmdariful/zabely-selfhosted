@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { viaBoot } from '@/lib/storefrontBoot';
+import { rememberSiteSettings } from '@/lib/siteSettingsCache';
 
 /**
  * Single shared source of truth for every row in public.site_settings.
@@ -47,6 +48,7 @@ async function fetchAllSiteSettings(): Promise<SiteSettingsMap> {
   for (const row of rows) {
     map[row.key] = row.value;
   }
+  rememberSiteSettings(map);
   return map;
 }
 

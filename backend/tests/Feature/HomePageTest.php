@@ -84,4 +84,22 @@ class HomePageTest extends TestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('<div id="root"></div>', $html);
     }
+
+    public function test_saved_theme_and_settings_are_in_the_page_and_the_stylesheet(): void
+    {
+        DB::table('site_settings')->insert(['key' => 'theme_config', 'value' => json_encode(['primary' => '10 90% 40%', 'darkMode' => true, 'fontFamily' => 'Poppins'])]);
+        DB::table('site_settings')->insert(['key' => 'site_info', 'value' => json_encode(['name_en' => 'Zabely', 'header_logo_url' => 'https://x/logo.png'])]);
+
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('<style id="zb-theme">html:root{--primary:10 90% 40%;', $html);
+        $this->assertStringContainsString("--font-body:'Poppins',", $html);
+        $this->assertMatchesRegularExpression('#<html class="dark"#', $html);
+        $this->assertMatchesRegularExpression('#<script id="__SETTINGS_BOOTSTRAP__" type="application/json">\{"rows":\[[^<]*"key":"site_info"[^<]*header_logo_url#', $html);
+
+        $css = $this->get('/theme-vars')->assertOk()->assertHeader('Content-Type', 'text/css; charset=UTF-8')->getContent();
+        $this->assertStringStartsWith('html:root{--primary:10 90% 40%;', $css);
+        // a hand-edited value can never break out of the stylesheet
+        DB::table('site_settings')->where('key', 'theme_config')->update(['value' => json_encode(['primary' => '1;}body{display:none', 'fontFamily' => "x';}"])]);
+        $this->assertStringContainsString('--primary:24 85% 50%;', $this->get('/theme-vars')->getContent());
+    }
 }

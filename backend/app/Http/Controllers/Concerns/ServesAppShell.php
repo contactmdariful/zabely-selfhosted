@@ -10,6 +10,39 @@ use Illuminate\Support\Facades\Cache;
 /** Shared by the pages Laravel serves itself (home, product): the app shell, public reads, a page's code files. */
 trait ServesAppShell
 {
+    /**
+     * The saved theme inside the page itself: the shell's <link href="/theme-vars"> becomes an inline <style> (no extra
+     * request), and a dark theme gets its class on <html>, so the first paint already has the real colours and fonts.
+     */
+    protected function withTheme(string $html): string
+    {
+        try {
+            $c = \App\Support\Theme\ThemeCss::config();
+            $style = '<style id="zb-theme">'.\App\Support\Theme\ThemeCss::css($c).'</style>';
+            $count = 0;
+            $html = preg_replace('#<link rel="stylesheet" href="/theme-vars"\s*/?>#', $style, $html, 1, $count);
+            $inject = fn (string $h, string $tag) => ($pos = stripos($h, '</head>')) === false ? $h : substr($h, 0, $pos).$tag.substr($h, $pos);
+            if ($count === 0) {
+                $html = $inject($html, $style);
+            }
+            // The same site settings the app would fetch (logo, announcement bar, shipping…), so nothing waits for that request.
+            $rev = (int) \Illuminate\Support\Facades\DB::table('storefront_revision')->where('id', 1)->value('rev');
+            $rows = Cache::remember('settings-boot:v1:'.$rev, 600, fn () => $this->read('site_settings', ['select' => 'key,value', 'order' => 'key.asc']));
+            $json = json_encode(['rows' => $rows, 'ts' => (int) round(microtime(true) * 1000)],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_PRESERVE_ZERO_FRACTION);
+            if ($json !== false) {
+                $html = $inject($html, '<script id="__SETTINGS_BOOTSTRAP__" type="application/json">'.$json.'</script>');
+            }
+            if (\App\Support\Theme\ThemeCss::dark($c)) {
+                $html = preg_replace('/<html\b/i', '<html class="dark"', $html, 1);
+            }
+        } catch (\Throwable) {
+            // the app still applies the theme itself
+        }
+
+        return $html;
+    }
+
     /** The built app shell (never a prerendered snapshot of another page). */
     protected function shell(): ?string
     {

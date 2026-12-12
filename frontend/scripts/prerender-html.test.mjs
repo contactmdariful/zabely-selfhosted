@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { restoreAsyncStylesheets, restoreProductVideoPosters, hoistImagePreloads } from './prerender-html.mjs';
+import { restoreAsyncStylesheets, restoreProductVideoPosters, hoistImagePreloads, stripAppliedTheme } from './prerender-html.mjs';
 import { parse } from 'node-html-parser';
 
 const font = 'https://fonts.googleapis.com/css2?family=Inter&amp;display=swap';
@@ -78,4 +78,10 @@ test('non-video pages stay unchanged and missing posters fail capture safely', (
   const html = '<main><h1>Product</h1></main>';
   assert.equal(restoreProductVideoPosters(html), html);
   assert.throws(() => restoreProductVideoPosters('<div data-product-video><div data-product-video-embed></div></div>'), /missing its poster/);
+});
+
+test('the theme the snapshot browser applied is not baked into the page', () => {
+  const out = stripAppliedTheme('<html lang="bn" class="dark foo" style="--primary: 1 2% 3%;" data-prerendered="true"><body style="x:y"></body></html>');
+  assert.equal(out, '<html lang="bn" class="foo" data-prerendered="true"><body style="x:y"></body></html>');
+  assert.equal(stripAppliedTheme('<html class="dark">'), '<html>');
 });
