@@ -60,6 +60,8 @@ class ProductPageController extends Controller
             $html = $shell; // the app still loads the product itself
         }
 
+        $html = $this->withTheme($html);
+
         return $this->withClickCookie(response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']));
     }
 

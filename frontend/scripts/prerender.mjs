@@ -19,7 +19,7 @@ import serveHandler from "serve-handler";
 import puppeteer from "puppeteer-core";
 import { config as loadDotenv } from 'dotenv';
 import { createPublicResponseCache } from './public-response-cache.mjs';
-import { restoreAsyncStylesheets, hoistImagePreloads, restoreProductVideoPosters } from './prerender-html.mjs';
+import { restoreAsyncStylesheets, hoistImagePreloads, restoreProductVideoPosters, stripAppliedTheme } from './prerender-html.mjs';
 import { writeSpaShells } from './spa-shell.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -174,7 +174,7 @@ async function prerenderRoute(page, route) {
   }
 
   let html = await page.content();
-  html = hoistImagePreloads(restoreAsyncStylesheets(restoreProductVideoPosters(stripMetaPixel(stripDeferredModulepreloads(html)))));
+  html = stripAppliedTheme(hoistImagePreloads(restoreAsyncStylesheets(restoreProductVideoPosters(stripMetaPixel(stripDeferredModulepreloads(html))))));
   html = fixRouteUrls(html, route);
   if (bootstrapScripts.length > 0) {
     // Inject before </head> so it's parsed before the entry <script> runs.

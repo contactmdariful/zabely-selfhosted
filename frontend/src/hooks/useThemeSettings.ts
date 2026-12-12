@@ -155,4 +155,5 @@ export const applyTheme = (theme: ThemeConfig) => {
   } else {
     root.classList.remove('dark');
   }
+  try { localStorage.setItem('zb-dark', theme.darkMode ? '1' : '0'); } catch { /* storage blocked */ }
 };

@@ -137,7 +137,7 @@ const Header = () => {
                 height={50}
                 decoding="async"
                 style={{ height: `${siteInfo?.header_logo_height || 36}px` }}
-                className="w-auto max-w-[120px] lg:!h-[2.5em] lg:max-w-[12em] object-contain max-h-8 sm:max-h-none lg:max-h-[2.9em]"
+                className={cn("w-auto max-w-[120px] lg:!h-[2.5em] lg:max-w-[12em] object-contain max-h-8 sm:max-h-none lg:max-h-[2.9em]", siteInfoLoading && !siteInfo && "invisible")}
               />
             </Link>
 

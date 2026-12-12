@@ -54,4 +54,10 @@ foreach (['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'pwa-512x512.png
 }
 
 // Visitor region in Cloudflare's /cdn-cgi/trace format (the storefront's consent and Pixel rules read it)
+// The theme colours as a small stylesheet that the page head links (render-blocking, so the first paint has them).
+Route::get('theme-vars', function () {
+    $css = \App\Support\Theme\ThemeCss::css();
+
+    return response($css, 200, ['Content-Type' => 'text/css; charset=UTF-8', 'Cache-Control' => 'no-cache', 'ETag' => '"'.md5($css).'"']);
+});
 Route::get('cdn-cgi/trace', \App\Http\Controllers\TraceController::class);

@@ -51,6 +51,10 @@ gtag("consent", "default", {
 
     </script>
     <meta charset="UTF-8" />
+    <!-- The saved theme colours, from the server: render-blocking on purpose (tiny, same site) so the first paint is
+         already in the real colours. Home and product pages carry it inline instead (the server swaps this tag). -->
+    <link rel="stylesheet" href="/theme-vars" />
+    <script>try{if(localStorage.getItem("zb-dark")==="1")document.documentElement.classList.add("dark")}catch(e){}</script>
     <script>
 /* Some in-app browsers (Facebook/Instagram on some phones, private modes) block storage, and reading
    localStorage then throws. Give the page in-memory storage instead so it, and ordering, still work. */

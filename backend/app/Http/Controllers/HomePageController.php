@@ -41,7 +41,7 @@ class HomePageController extends Controller
             $html = $shell;
         }
 
-        $html = $this->withTrackingHints($html);
+        $html = $this->withTheme($this->withTrackingHints($html));
 
         return $this->withClickCookie(response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']));
     }

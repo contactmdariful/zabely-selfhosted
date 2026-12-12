@@ -60,3 +60,17 @@ export function restoreProductVideoPosters(html) {
   }
   return root.toString();
 }
+
+/**
+ * The browser that takes the snapshot has already applied the theme: its colours sit in <html style="--primary:…">
+ * and a dark theme adds class="dark". Baked into the page, they would show the colours of build day until the app
+ * runs. Drop them: the live colours come from /theme-vars (and the saved copy of the dark flag), on every visit.
+ */
+export function stripAppliedTheme(html) {
+  return html.replace(/<html\b[^>]*>/i, (tag) => tag
+    .replace(/\sstyle="[^"]*"/i, '')
+    .replace(/\sclass="([^"]*)"/i, (m, c) => {
+      const rest = c.split(/\s+/).filter((x) => x && x !== 'dark').join(' ');
+      return rest ? ` class="${rest}"` : '';
+    }));
+}
