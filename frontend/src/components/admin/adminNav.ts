@@ -57,6 +57,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { title: 'Inventory', url: '/admin/inventory' },
       { title: 'Reviews', url: '/admin/reviews' },
       { title: 'Coupons', url: '/admin/coupons' },
+      { title: 'Landing Pages', url: '/admin/landing-pages' },
     ],
   },
   {
