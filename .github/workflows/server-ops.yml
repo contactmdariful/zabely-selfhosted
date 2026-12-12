@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check]
 
 jobs:
   run:
@@ -106,6 +106,31 @@ jobs:
           echo "== cron:"; crontab -l 2>/dev/null | grep -v "^#" | cut -c1-160
           echo "== sync now:"; timeout 600 /opt/cpanel/ea-php83/root/usr/bin/php artisan zabely:sync-courier-status 2>&1 | tail -n 5 | cut -c1-400
           echo "== after:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$T" | head -4
+          SH
+              ;;
+            partial-check)
+              # Read-only: partial-delivered order #142 and every partial/returned parcel: money, return state, stock, courier's own words.
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          cat > /tmp/pc.php <<'PHP'
+          $keep = fn($r) => array_filter((array)$r, fn($v,$k)=>preg_match("/^(id|order_number|status|return_status|booking_status|cod_collected|cod_charge|courier_charge|courier_charge_source|total|total_amount|subtotal|advance|delivered_at|consignment_id|updated_at|shipping_zone)/",$k), ARRAY_FILTER_USE_BOTH);
+          $o = DB::table("orders")->where("order_number","142")->first();
+          echo "ORDER ", json_encode($keep($o)), "\n";
+          foreach (DB::table("order_items")->where("order_id",$o->id)->get(["id","quantity","color","size","unit_price","price"]) as $i) echo "  item ", json_encode($i), "\n";
+          foreach (DB::table("order_events")->where("order_id",$o->id)->orderBy("created_at")->get(["created_at","event_type","old_status","new_status"]) as $e) echo "  oev ", json_encode($e), "\n";
+          foreach (DB::table("courier_status_events")->where("order_id",$o->id)->orderBy("created_at")->get(["created_at","source","raw_status","outcome","target_status","result","reason"]) as $e) echo "  cev ", json_encode($e), "\n";
+          echo "  inspections ", DB::table("return_inspections")->where("order_id",$o->id)->count(), "\n";
+          $c = DB::table("couriers")->where("id",$o->courier_id)->first();
+          $h = ["Api-Key"=>$c->api_key,"Secret-Key"=>$c->api_secret,"Accept"=>"application/json"];
+          $r = Illuminate\Support\Facades\Http::withHeaders($h)->timeout(15)->get("https://portal.packzy.com/api/v1/status_by_cid/".$o->consignment_id); echo "STATUS ", $r->status(), " ", substr($r->body(),0,500), "\n";
+          $r = Illuminate\Support\Facades\Http::withHeaders($h)->timeout(15)->get("https://portal.packzy.com/api/v1/trackings_by_invoice/".$o->id); echo "TRACK ", $r->status(), "\n";
+          foreach ((array)$r->json("tracking") as $t) echo "   ", json_encode($t, JSON_UNESCAPED_UNICODE), "\n";
+          echo "ALL partial/returned: ", json_encode(DB::table("orders")->whereIn("status",["partial_delivered","returned"])->selectRaw("status, coalesce(return_status,'-') rs, count(*) n")->groupBy("status","rs")->get()), "\n";
+          echo "webhook logs (142): "; foreach (DB::table("webhook_logs")->where("created_at",">=","2026-11-15")->where("payload","like","%".$o->consignment_id."%")->orderBy("created_at")->limit(12)->get() as $w) echo "\n  ", substr(json_encode($w, JSON_UNESCAPED_UNICODE),0,600);
+          echo "\n";
+          PHP
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$(cat /tmp/pc.php)" 2>&1 | cut -c1-700
+          rm -f /tmp/pc.php
           SH
               ;;
             courier-payments)
