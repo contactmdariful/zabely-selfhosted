@@ -87,8 +87,8 @@ class HomePageTest extends TestCase
 
     public function test_saved_theme_and_settings_are_in_the_page_and_the_stylesheet(): void
     {
-        DB::table('site_settings')->insert(['key' => 'theme_config', 'value' => json_encode(['primary' => '10 90% 40%', 'darkMode' => true, 'fontFamily' => 'Poppins'])]);
-        DB::table('site_settings')->insert(['key' => 'site_info', 'value' => json_encode(['name_en' => 'Zabely', 'header_logo_url' => 'https://x/logo.png'])]);
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'theme_config', 'value' => json_encode(['primary' => '10 90% 40%', 'darkMode' => true, 'fontFamily' => 'Poppins'])]);
+        DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'site_info', 'value' => json_encode(['name_en' => 'Zabely', 'header_logo_url' => 'https://x/logo.png'])]);
 
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('<style id="zb-theme">html:root{--primary:10 90% 40%;', $html);
