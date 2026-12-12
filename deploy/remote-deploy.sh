@@ -120,7 +120,7 @@ if [ -f "$IN/htpasswd" ]; then
   # password lock for a test site; the password file stays outside the web root
   install -m 644 "$IN/htpasswd" "$APP/shared/.htpasswd"   # a password hash; the web server reads it as another user
   {
-    printf 'AuthType Basic\nAuthName "Staging"\nAuthUserFile %s\nRequire valid-user\n\n' "$APP/shared/.htpasswd"
+    printf 'SetEnvIf Request_URI "^/\\.well-known/" ALLOW_DCV=1\nAuthType Basic\nAuthName "Staging"\nAuthUserFile %s\n<RequireAny>\n  Require env ALLOW_DCV\n  Require valid-user\n</RequireAny>\n\n' "$APP/shared/.htpasswd"
   } > "$WEB/.auth"
   # the certificate authority's domain check must get through the lock
   mkdir -p "$WEB/.well-known" && printf 'Require all granted\n' > "$WEB/.well-known/.htaccess"
