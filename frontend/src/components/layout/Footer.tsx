@@ -99,8 +99,8 @@ const Footer = () => {
   const css = { '--zf-accent': d.accent, '--zf-card': d.card, '--zf-text': d.text } as React.CSSProperties;
   const heading = (text: string, i: number) => (
     <div className="zf-rise" style={{ '--i': i } as React.CSSProperties}>
-      <h4 className="text-lg font-extrabold uppercase tracking-wide" style={{ color: d.text }}>{text}</h4>
-      <div className="mt-3 h-[3px] w-14 rounded-full" style={{ background: d.accent }} />
+      <h4 className="text-[13px] font-bold uppercase tracking-wider" style={{ color: d.text }}>{text}</h4>
+      <div className="mt-2 h-[2px] w-9 rounded-full" style={{ background: d.accent }} />
     </div>
   );
 
@@ -109,7 +109,7 @@ const Footer = () => {
       <style>{CSS}</style>
 
       {d.showWave && (
-        <svg aria-hidden className="zf-wave pointer-events-none absolute -bottom-2 left-0 h-48 w-[130%] sm:h-64" viewBox="0 0 1600 220" preserveAspectRatio="none">
+        <svg aria-hidden className="zf-wave pointer-events-none absolute -bottom-2 left-0 h-32 w-[130%] sm:h-44" viewBox="0 0 1600 220" preserveAspectRatio="none">
           <defs>
             <linearGradient id="zf-g" x1="0" x2="1" y1="0" y2="0">
               <stop offset="0" stopColor={d.accent} stopOpacity="0" />
@@ -123,39 +123,39 @@ const Footer = () => {
         </svg>
       )}
 
-      <div className="container relative z-10 mx-auto px-4 pt-14 sm:px-6 lg:px-8 lg:pt-16">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:gap-0 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]" style={{ '--cols': cols } as React.CSSProperties}>
+      <div className="container relative z-10 mx-auto px-4 pt-9 sm:px-6 lg:px-8 lg:pt-11">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-7 lg:gap-0 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]" style={{ '--cols': cols } as React.CSSProperties}>
           {/* Brand */}
-          <div className="space-y-6 lg:pr-10">
+          <div className="col-span-2 space-y-4 lg:col-span-1 lg:pr-8">
             <div className="zf-rise" style={{ '--i': 0 } as React.CSSProperties}>
               {footerLogoUrl ? (
                 <Link to="/" className="inline-block">
                   <img src={getOptimizedImageUrl(footerLogoUrl, 240, 80)} alt={siteName} width={240} height={67} loading="lazy" decoding="async" style={{ height: `${footerLogoHeight}px` }} className={`w-auto object-contain ${ownFooterLogo ? '' : 'brightness-0 invert'}`} />
                 </Link>
               ) : (
-                <Link to="/" className="inline-block text-3xl font-extrabold tracking-tight">{siteName}</Link>
+                <Link to="/" className="inline-block text-2xl font-extrabold tracking-tight">{siteName}</Link>
               )}
             </div>
-            <p className="zf-rise max-w-xs text-lg leading-snug opacity-90" style={{ '--i': 1 } as React.CSSProperties}>{aboutText}</p>
+            <p className="zf-rise max-w-xs text-sm leading-snug opacity-80" style={{ '--i': 1 } as React.CSSProperties}>{aboutText}</p>
             {d.showSocial && hasSocialLinks && (
-              <div className="zf-rise flex flex-wrap items-center gap-3 pt-1" style={{ '--i': 2 } as React.CSSProperties}>
-                <SocialIcon href={footerSettings?.facebook_url} label="Facebook"><Facebook className="h-5 w-5" /></SocialIcon>
-                <SocialIcon href={footerSettings?.youtube_url} label="YouTube"><Youtube className="h-5 w-5" /></SocialIcon>
-                <SocialIcon href={footerSettings?.instagram_url} label="Instagram"><Instagram className="h-5 w-5" /></SocialIcon>
-                <SocialIcon href={footerSettings?.tiktok_url} label="TikTok"><Music2 className="h-5 w-5" /></SocialIcon>
-                <SocialIcon href={whatsappLink} label="WhatsApp"><MessageCircle className="h-5 w-5" /></SocialIcon>
+              <div className="zf-rise flex flex-wrap items-center gap-2.5" style={{ '--i': 2 } as React.CSSProperties}>
+                <SocialIcon href={footerSettings?.facebook_url} label="Facebook"><Facebook className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.youtube_url} label="YouTube"><Youtube className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.instagram_url} label="Instagram"><Instagram className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.tiktok_url} label="TikTok"><Music2 className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={whatsappLink} label="WhatsApp"><MessageCircle className="h-4 w-4" /></SocialIcon>
               </div>
             )}
           </div>
 
           {/* Link groups (Policies, Quick Links … come from Footer Links in the admin) */}
           {linkGroups.map(([groupName, links], gi) => (
-            <div key={groupName as string} className="space-y-6 lg:border-l lg:border-white/10 lg:px-10">
+            <div key={groupName as string} className="space-y-4 lg:border-l lg:border-white/10 lg:px-8">
               {heading(groupName as string, gi + 1)}
-              <ul className="space-y-4">
+              <ul className="space-y-2.5">
                 {(links as any[]).map((link: any, li: number) => {
-                  const inner = (<><ChevronRight className="h-4 w-4 shrink-0" strokeWidth={3} style={{ color: d.accent }} /><span>{link.title_en}</span></>);
-                  const cls = 'zf-link text-base opacity-90 hover:opacity-100';
+                  const inner = (<><ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={3} style={{ color: d.accent }} /><span>{link.title_en}</span></>);
+                  const cls = 'zf-link text-sm opacity-85 hover:opacity-100';
                   return (
                     <li key={link.id} className="zf-rise" style={{ '--i': gi + 2 + li * 0.4 } as React.CSSProperties}>
                       {link.url.startsWith('/')
@@ -170,27 +170,27 @@ const Footer = () => {
 
           {/* Contact */}
           {hasContact && (
-            <div className="space-y-6 lg:border-l lg:border-white/10 lg:pl-10">
+            <div className="col-span-2 space-y-4 lg:col-span-1 lg:border-l lg:border-white/10 lg:pl-8">
               {heading(t('footer.contact'), linkGroups.length + 1)}
-              <ul className="space-y-3.5">
+              <ul className="space-y-2.5">
                 {phone && (
                   <li className="zf-rise" style={{ '--i': 3 } as React.CSSProperties}>
-                    <a href={`tel:${phone}`} className="zf-card flex items-center gap-4 rounded-2xl border border-white/10 px-5 py-3.5 text-base" style={{ background: d.card }}>
-                      <Phone className="h-6 w-6 shrink-0" style={{ color: d.accent }} /><span>{phone}</span>
+                    <a href={`tel:${phone}`} className="zf-card flex items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm" style={{ background: d.card }}>
+                      <Phone className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span>{phone}</span>
                     </a>
                   </li>
                 )}
                 {email && (
                   <li className="zf-rise" style={{ '--i': 4 } as React.CSSProperties}>
-                    <a href={`mailto:${email}`} className="zf-card flex min-w-0 items-center gap-4 rounded-2xl border border-white/10 px-5 py-3.5 text-base" style={{ background: d.card }}>
-                      <Mail className="h-6 w-6 shrink-0" style={{ color: d.accent }} /><span className="min-w-0 break-all">{email}</span>
+                    <a href={`mailto:${email}`} className="zf-card flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm" style={{ background: d.card }}>
+                      <Mail className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span className="min-w-0 break-all">{email}</span>
                     </a>
                   </li>
                 )}
                 {address && (
                   <li className="zf-rise" style={{ '--i': 5 } as React.CSSProperties}>
-                    <div className="zf-card flex items-center gap-4 rounded-2xl border border-white/10 px-5 py-3.5 text-base leading-snug" style={{ background: d.card }}>
-                      <MapPin className="h-6 w-6 shrink-0" style={{ color: d.accent }} /><span>{address}</span>
+                    <div className="zf-card flex items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm leading-snug" style={{ background: d.card }}>
+                      <MapPin className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span>{address}</span>
                     </div>
                   </li>
                 )}
@@ -201,12 +201,12 @@ const Footer = () => {
 
         {/* We Accept */}
         {d.showPayment && (
-          <div className="zf-rise mt-12 flex flex-col gap-4 rounded-3xl px-5 py-4 shadow-[0_10px_40px_-12px_rgba(0,0,0,.6)] sm:flex-row sm:items-center sm:gap-6 sm:px-8" style={{ background: d.payBg, color: d.payText, '--i': 6 } as React.CSSProperties}>
-            <div className="flex shrink-0 items-center gap-4 sm:border-r sm:pr-6" style={{ borderColor: `${d.payText}26` }}>
-              {d.payIcon && <CreditCard className="h-11 w-11" strokeWidth={1.8} style={{ color: d.accent }} />}
+          <div className="zf-rise mt-8 flex flex-col gap-3 rounded-2xl px-4 py-3 shadow-[0_10px_40px_-12px_rgba(0,0,0,.6)] sm:flex-row sm:items-center sm:gap-5 sm:px-6" style={{ background: d.payBg, color: d.payText, '--i': 6 } as React.CSSProperties}>
+            <div className="flex shrink-0 items-center gap-4 sm:border-r sm:pr-5" style={{ borderColor: `${d.payText}26` }}>
+              {d.payIcon && <CreditCard className="h-8 w-8" strokeWidth={1.8} style={{ color: d.accent }} />}
               <div className="leading-tight">
-                <p className="text-xl font-extrabold">{d.payTitle}</p>
-                <p className="text-base opacity-60">{d.paySub}</p>
+                <p className="text-base font-bold">{d.payTitle}</p>
+                <p className="text-xs opacity-60">{d.paySub}</p>
               </div>
             </div>
             <div className="min-w-0 flex-1 overflow-x-auto sm:flex sm:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -219,8 +219,8 @@ const Footer = () => {
         )}
 
         {/* Bottom bar */}
-        <div className="relative z-10 mt-10 border-t border-white/15 py-6 text-center">
-          <p className="text-base opacity-90">
+        <div className="relative z-10 mt-6 border-t border-white/15 py-4 text-center">
+          <p className="text-xs opacity-80 sm:text-sm">
             {copyrightText || `© ${new Date().getFullYear()} ${siteName}. ${t('footer.rights')}.`}
             {d.cookieLabel && <> <span className="mx-1 hidden opacity-50 sm:inline">·</span><Link to="/privacy/advertising" className="mt-1 block underline-offset-4 opacity-80 hover:underline hover:opacity-100 sm:mt-0 sm:inline">{d.cookieLabel}</Link></>}
           </p>
@@ -234,7 +234,7 @@ const SocialIcon = ({ href, label, children }: { href: string | null | undefined
   if (!href) return null;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label}
-      className="zf-soc flex h-12 w-12 items-center justify-center rounded-xl border border-white/30 bg-white/[0.03] hover:border-[var(--zf-accent)] hover:bg-[var(--zf-accent)]/10 hover:shadow-[0_0_22px_-4px_var(--zf-accent)]">
+      className="zf-soc flex h-10 w-10 items-center justify-center rounded-lg border border-white/30 bg-white/[0.03] hover:border-[var(--zf-accent)] hover:bg-[var(--zf-accent)]/10 hover:shadow-[0_0_22px_-4px_var(--zf-accent)]">
       {children}
     </a>
   );

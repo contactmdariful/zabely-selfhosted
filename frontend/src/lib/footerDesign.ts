@@ -15,7 +15,7 @@ export const DEFAULT_FOOTER_DESIGN: FooterDesign = {
   bg: '#0a1529', bgTo: '#0c1a33', accent: '#f97316', text: '#ffffff', card: '#1a2438',
   showSocial: true, showContact: true, showPayment: true, showWave: true, animate: true,
   payTitle: 'We Accept', paySub: 'Payment Methods', payBg: '#f8f9fb', payText: '#0f172a', payIcon: true,
-  payImgH: 80, payImgHM: 28,
+  payImgH: 52, payImgHM: 26,
   cookieLabel: 'Cookie & Ad Preferences',
 };
 
