@@ -50,15 +50,16 @@ jobs:
           PHP=""; for p in /opt/cpanel/ea-php83/root/usr/bin/php /opt/alt/php83/usr/bin/php; do [ -x "$p" ] && PHP="$p" && break; done
           cd "$ST/current"
           mk() { ENVF="$1" $PHP -r 'require "vendor/autoload.php"; $e = Dotenv\Dotenv::parse(file_get_contents(getenv("ENVF")));
-            printf("[client]\nuser=%s\npassword=\"%s\"\ndatabase=%s\ndefault-character-set=utf8mb4\n", $e["DB_USERNAME"], addcslashes($e["DB_PASSWORD"], "\"\\"), $e["DB_DATABASE"]);'; }
+            printf("[client]\nuser=%s\npassword=\"%s\"\ndefault-character-set=utf8mb4\n", $e["DB_USERNAME"], addcslashes($e["DB_PASSWORD"], "\"\\"));'; }
+          dbn() { ENVF="$1" $PHP -r 'require "vendor/autoload.php"; $e = Dotenv\Dotenv::parse(file_get_contents(getenv("ENVF"))); echo $e["DB_DATABASE"];'; }
           LC=$(mktemp); SC=$(mktemp); trap 'rm -f "$LC" "$SC"' EXIT
           mk "$LIVE/shared/.env" > "$LC"; mk "$ST/shared/.env" > "$SC"
-          LDB=$(grep '^database=' "$LC"); SDB=$(grep '^database=' "$SC")
+          LDB=$(dbn "$LIVE/shared/.env"); SDB=$(dbn "$ST/shared/.env")
           [ "$LDB" != "$SDB" ] || { echo "Staging and live use the same database. Refusing."; exit 1; }
           grep '^APP_URL=' "$ST/shared/.env" | grep -q 'staging' || { echo "The staging site's APP_URL is not a staging address. Refusing."; exit 1; }
           echo "== tables"
-          LT=$(mysql --defaults-extra-file="$LC" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
-          ST_T=$(mysql --defaults-extra-file="$SC" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
+          LT=$(mysql --defaults-extra-file="$LC" "$LDB" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
+          ST_T=$(mysql --defaults-extra-file="$SC" "$SDB" -N -e "select table_name from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")
           SKIP=" migrations cache cache_locks sessions jobs job_batches failed_jobs "
           COMMON=""; for t in $ST_T; do case "$SKIP" in *" $t "*) continue;; esac; echo "$LT" | grep -qx "$t" && COMMON="$COMMON $t"; done
           echo "copying $(echo $COMMON | wc -w) tables"
@@ -67,9 +68,9 @@ jobs:
             echo "SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0; SET time_zone='+00:00'; SET SESSION sql_mode='NO_AUTO_VALUE_ON_ZERO';"
             for t in $ST_T; do case "$SKIP" in *" $t "*) continue;; esac; echo "TRUNCATE TABLE \`$t\`;"; done
             mysqldump --defaults-extra-file="$LC" --no-create-info --skip-triggers --complete-insert --hex-blob --single-transaction --skip-lock-tables \
-              --default-character-set=utf8mb4 --skip-comments --skip-add-locks --tz-utc $COMMON
+              --default-character-set=utf8mb4 --skip-comments --skip-add-locks --tz-utc "$LDB" $COMMON
             echo "SET FOREIGN_KEY_CHECKS=1; SET UNIQUE_CHECKS=1;"
-          } | mysql --defaults-extra-file="$SC"
+          } | mysql --defaults-extra-file="$SC" "$SDB"
           echo "== images (hard links: the live files are never opened for writing)"
           rm -rf "$ST/shared/storage/app/public.new"
           cp -al "$LIVE/shared/storage/app/public" "$ST/shared/storage/app/public.new"
@@ -78,6 +79,6 @@ jobs:
           echo "== sandbox: every outside connection off in the copy"
           PREVIEW_SANDBOX=1 $PHP artisan zabely:preview-sandbox
           $PHP artisan cache:clear --no-interaction >/dev/null || true
-          for t in orders customers products; do echo "$t: $(mysql --defaults-extra-file="$SC" -N -e "select count(*) from $t")"; done
-          echo "live untouched: $(mysql --defaults-extra-file="$LC" -N -e "select count(*) from orders") orders"
+          for t in orders customers products; do echo "$t: $(mysql --defaults-extra-file="$SC" "$SDB" -N -e "select count(*) from $t")"; done
+          echo "live untouched: $(mysql --defaults-extra-file="$LC" "$LDB" -N -e "select count(*) from orders") orders"
           SH
