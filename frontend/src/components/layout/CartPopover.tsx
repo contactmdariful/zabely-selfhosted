@@ -14,7 +14,7 @@ const CartPopover = () => {
   const itemCount = getItemCount();
 
   const button = (
-    <Button variant="ghost" size="icon" className="relative lg:h-[2.9em] lg:w-[2.9em] lg:rounded-[0.9em] lg:border lg:border-border/70 lg:bg-background lg:shadow-sm lg:hover:border-primary/50 lg:hover:text-primary lg:text-[length:var(--hb)] lg:[&_svg]:size-[1.45em]" aria-label="Cart"
+    <Button variant="ghost" size="icon" className="relative h-10 w-10 rounded-xl bg-muted/70 hover:bg-muted lg:bg-background lg:h-[2.9em] lg:w-[2.9em] lg:rounded-[0.9em] lg:border lg:border-border/70 lg:bg-background lg:shadow-sm lg:hover:border-primary/50 lg:hover:text-primary lg:text-[length:var(--hb)] lg:[&_svg]:size-[1.45em]" aria-label="Cart"
       onPointerEnter={() => { void loadPanel(); if (!wanted) setWanted('warm'); }}
       onClick={() => setWanted('open')}>
       <ShoppingCart className="h-5 w-5 lg:h-[1.45em] lg:w-[1.45em]" />
