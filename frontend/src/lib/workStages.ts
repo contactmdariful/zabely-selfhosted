@@ -46,7 +46,7 @@ export function workStages(packingStep: boolean): WorkStage[] {
   { key: 'courier_unknown', label: 'Courier update missing', hint: 'Shipped, but no current courier update could be read', match: (o: StageOrder) => o.status === 'shipped' && (!o.courier_stage || o.courier_stage === 'unknown'), optional: true },
   { key: 'delivered', label: 'Delivered', hint: 'Status Delivered', match: (o: StageOrder) => o.status === 'delivered' },
   { key: 'partial', label: 'Partial delivered', hint: 'Status Partial Delivered', match: (o: StageOrder) => o.status === 'partial_delivered' },
-  { key: 'to_inspect', label: 'Returns', hint: 'Returned parcels not yet received back into stock (use Return Received)', match: (o: StageOrder) => o.status === 'returned' && o.return_status !== 'inspected' },
+  { key: 'to_inspect', label: 'Returns', hint: 'Returned and partly delivered parcels not yet received back into stock (use Return Received)', match: (o: StageOrder) => (o.status === 'returned' || o.status === 'partial_delivered') && o.return_status !== 'inspected' },
   { key: 'cancelled', label: 'Cancelled', hint: 'Status Cancelled', match: (o: StageOrder) => o.status === 'cancelled' },
   ];
   return all.filter((s) => packingStep || !s.packingOnly).map(({ packingOnly: _p, ...s }) => s);

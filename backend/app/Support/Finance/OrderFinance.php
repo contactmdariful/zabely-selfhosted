@@ -44,8 +44,11 @@ final class OrderFinance
     {
         $cfg = self::config();
         $q = DB::table('orders as o')
-            ->leftJoinSub(DB::table('order_items')->selectRaw('order_id, sum(coalesce(cost_price,0) * quantity) goods, sum(coalesce(extra_cost,0) * quantity) extra,
-                sum(cost_price is null) missing_cost')->groupBy('order_id'), 'i', 'i.order_id', '=', 'o.id')
+            ->leftJoinSub(DB::table('order_items as oi')->leftJoin('return_inspections as ri', 'ri.order_item_id', '=', 'oi.id')
+                // Units that came back good and went back on the shelf are not a goods cost (a partial delivery keeps only what stayed).
+                ->selectRaw('oi.order_id, sum(coalesce(oi.cost_price,0) * greatest(0, oi.quantity - case when ri.restocked then coalesce(ri.good_qty,0) else 0 end)) goods,
+                sum(coalesce(oi.extra_cost,0) * greatest(0, oi.quantity - case when ri.restocked then coalesce(ri.good_qty,0) else 0 end)) extra,
+                sum(oi.cost_price is null) missing_cost')->groupBy('oi.order_id'), 'i', 'i.order_id', '=', 'o.id')
             ->where('o.is_deleted', false);
         $scope($q);
         $list = $q->get(['o.id', 'o.order_number', 'o.status', 'o.total', 'o.shipping_cost', 'o.shipping_zone', 'o.created_at', 'o.delivered_at',

@@ -68,7 +68,7 @@ export interface ActionContext { lifecycle: boolean; courierOps: boolean; canEdi
 /**
  * The parcel came back to the warehouse: Partial Delivered (customer paid only the delivery charge),
  * Cancelled after courier handover (has a consignment), or Returned but not yet inspected.
- * staff_receive_return moves it to Returned and restocks good items once.
+ * staff_receive_return restocks the good items once; a Partial Delivered order stays Partial Delivered (its cash is income), others become Returned.
  */
 export function canReceiveReturn(o: { status: string; consignment_id?: string | null; return_status?: string | null }): boolean {
   if (o.return_status === 'inspected') return false;
@@ -123,7 +123,7 @@ export type Attention = { kind: 'staff' | 'courier' | 'none'; text: string };
 export function attention(o: TransitionOrder, lifecycle: boolean): Attention {
   const st = lifecycleStage(o);
   // The courier put the parcel on the return list (Steadfast "listed for reversed back").
-  if (o.return_status === 'expected' && canReceiveReturn(o)) return { kind: 'courier', text: 'Return on the way — received automatically when the courier confirms' };
+  if (o.return_status === 'expected' && canReceiveReturn(o)) return { kind: 'staff', text: 'Return on the way — press Return Received when the parcel reaches you (the courier does not report receipt)' };
   switch (st) {
     case 'pending': case 'calling': return { kind: 'staff', text: 'Needs confirmation call' };
     case 'waiting_for_call': return { kind: 'staff', text: 'Follow-up call scheduled' };

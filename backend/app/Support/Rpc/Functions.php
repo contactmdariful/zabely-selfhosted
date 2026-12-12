@@ -852,7 +852,8 @@ final class Functions
             if (! (in_array($o->status, ['partial_delivered', 'returned'], true) || ($o->status === 'cancelled' && $o->consignment_id !== null))) {
                 $this->fail('Only partial delivered, courier-cancelled or returned orders can be received back');
             }
-            if ($o->status !== 'returned') {
+            // A partial delivery stays Partial Delivered (the cash it collected is still income); only the goods come back.
+            if (! in_array($o->status, ['returned', 'partial_delivered'], true)) {
                 $old = (array) $o;
                 $changes = ['status' => 'returned', 'updated_at' => $this->now()];
                 WriteHooks::beforeUpdate('orders', $old, $changes);
@@ -916,6 +917,9 @@ final class Functions
         DB::table('orders')->where('id', $orderId)->update($changes);
         WriteHooks::afterUpdate('orders', $old, $changes);
         OrderTriggers::event($orderId, 'return_inspected', null, null, null, 'admin', $this->user->id, ['restocked' => $restocked]);
+        if (($old['status'] ?? null) === 'partial_delivered') {
+            OrderTriggers::event($orderId, 'return_received', null, null, null, 'admin', $this->user->id, ['previous_status' => 'partial_delivered', 'restocked' => $restocked, 'collected' => $old['cod_collected'] ?? null]);
+        }
 
         return ['success' => true, 'restocked' => $restocked];
     }

@@ -231,7 +231,7 @@ class RpcAndTriggersTest extends TestCase
         $h = $this->staff();
         $args = ['_order_id' => $id, '_items' => [['order_item_id' => $item, 'good_qty' => 1, 'damaged_qty' => 0]]];
         $this->rpc('staff_receive_return', $args, $h)->assertExactJson(['success' => true, 'restocked' => 1, 'previous_status' => 'partial_delivered']);
-        $this->assertSame(['returned', 'inspected'], array_values((array) DB::table('orders')->where('id', $id)->first(['status', 'return_status'])));
+        $this->assertSame(['partial_delivered', 'inspected'], array_values((array) DB::table('orders')->where('id', $id)->first(['status', 'return_status'])));
         $this->assertSame(11, (int) DB::table('product_variants')->where('id', $this->variant)->value('stock'));
         $this->rpc('staff_receive_return', $args, $h)->assertStatus(400)->assertJsonPath('message', 'Return already received for this order');
 
@@ -243,5 +243,36 @@ class RpcAndTriggersTest extends TestCase
             ->assertExactJson(['success' => true, 'restocked' => 0]);
         $this->assertSame(0, (int) DB::table('return_inspections')->where('order_item_id', $item2)->value('restocked'));
         $this->rpc('does_not_exist', [], $h)->assertStatus(404)->assertJsonPath('code', 'PGRST202');
+    }
+
+    public function test_partial_return_restocks_only_what_came_back_and_keeps_income(): void
+    {
+        $h = $this->staff();
+        // 3 units, courier collected 4000 of 9000: staff says 1 unit came back, 2 stayed with the customer.
+        $id = $this->order(['status' => 'partial_delivered', 'consignment_id' => '777', 'cod_collected' => 4000]);
+        $item = (string) Str::uuid();
+        DB::table('order_items')->insert(['id' => $item, 'order_id' => $id, 'product_id' => $this->prod, 'product_name' => 'Rack', 'product_price' => 3000, 'quantity' => 3, 'total' => 9000, 'cost_price' => 1000]);
+        $this->rpc('staff_receive_return', ['_order_id' => $id, '_items' => [['order_item_id' => $item, 'good_qty' => 1, 'damaged_qty' => 0]]], $h)->assertOk();
+        $this->assertSame(['partial_delivered', 'inspected'], array_values((array) DB::table('orders')->where('id', $id)->first(['status', 'return_status'])));
+        $this->assertSame(11, (int) DB::table('product_variants')->where('id', $this->variant)->value('stock'));
+        $this->assertTrue(DB::table('order_events')->where('order_id', $id)->where('event_type', 'return_received')->exists());
+        // goods cost counts only the 2 units the customer kept
+        $row = \App\Support\Finance\OrderFinance::rows(fn ($q) => $q->where('o.id', $id))[0];
+        $this->assertEquals(2000, $row['goods_cost']);
+
+        // The courier-data path: cash of only the delivery charge proves nothing was sold, so everything is restocked.
+        $b = $this->order(['status' => 'partial_delivered', 'consignment_id' => '778', 'cod_collected' => 200]);
+        DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $b, 'product_id' => $this->prod, 'product_name' => 'Rack', 'product_price' => 2999, 'quantity' => 1, 'total' => 2999]);
+        $r = \App\Support\Courier\CourierDb::returnSignal($b, 'received', 'polling', 'x');
+        $this->assertSame(['applied', 'partial_delivered', 1], [$r['result'], $r['status'], $r['restocked']]);
+        $this->assertSame(12, (int) DB::table('product_variants')->where('id', $this->variant)->value('stock'));
+        $this->assertSame('partial_delivered', DB::table('orders')->where('id', $b)->value('status'));
+
+        // Cash larger than a unit: the courier data cannot tell which units came back, so nothing is touched.
+        $c = $this->order(['status' => 'partial_delivered', 'consignment_id' => '779', 'cod_collected' => 4000]);
+        DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $c, 'product_id' => $this->prod, 'product_name' => 'Rack', 'product_price' => 3000, 'quantity' => 3, 'total' => 9000]);
+        $r = \App\Support\Courier\CourierDb::returnSignal($c, 'received', 'polling', 'x');
+        $this->assertSame(['ignored', 'needs_item_choice'], [$r['result'], $r['reason']]);
+        $this->assertSame(12, (int) DB::table('product_variants')->where('id', $this->variant)->value('stock'));
     }
 }

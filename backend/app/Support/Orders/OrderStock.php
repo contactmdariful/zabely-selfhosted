@@ -135,4 +135,28 @@ final class OrderStock
 
         return null;
     }
+
+    /**
+     * Partial delivery: Steadfast reports only the cash it collected, never which units stayed with the customer.
+     * When the cash (plus any paid advance) is less than the price of even the cheapest unit, nothing was sold, the
+     * money is only the delivery charge, so every unit is coming back. Anything else needs staff to say what came back.
+     *
+     * @param  iterable<object>  $items order_items rows (quantity, total)
+     */
+    public static function partialAllBack(object $order, iterable $items): bool
+    {
+        if ($order->cod_collected === null) {
+            return false;
+        }
+        $paid = $order->advance_payment_status === 'paid' ? (float) ($order->advance_payment_amount ?? 0) : 0.0;
+        $min = null;
+        foreach ($items as $oi) {
+            if ((int) $oi->quantity > 0) {
+                $unit = (float) $oi->total / (int) $oi->quantity;
+                $min = $min === null ? $unit : min($min, $unit);
+            }
+        }
+
+        return $min !== null && (float) $order->cod_collected + $paid < $min;
+    }
 }
