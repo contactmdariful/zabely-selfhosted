@@ -73,11 +73,16 @@ final class CourierDb
                 }
 
                 $ver = self::version($orderId);
-                $k = $provider.':'.mb_strtolower($raw).':'.$cur;
-                $prefix = $provider.':'.mb_strtolower($raw).':';
+
                 $final = $cur;
                 $why = null;
-                $decided = DB::table('courier_status_events')->where('order_id', $orderId)->whereIn('result', ['applied', 'ignored'])->get(['event_key', 'result']);
+                // An admin "undo delivery" starts the courier history afresh: the same courier status can apply again after it.
+                $undoneAt = DB::table('order_events')->where('order_id', $orderId)->where('event_type', 'delivery_undone')->max('created_at');
+                $decided = DB::table('courier_status_events')->where('order_id', $orderId)->whereIn('result', ['applied', 'ignored'])
+                    ->when($undoneAt !== null, fn ($q) => $q->where('created_at', '>', $undoneAt))->get(['event_key', 'result']);
+                // Keys after an undo carry its time, so the unique (order, accepted key) index takes the same status again.
+                $k = $provider.':'.mb_strtolower($raw).':'.$cur.($undoneAt !== null ? '@'.$undoneAt : '');
+                $prefix = $provider.':'.mb_strtolower($raw).':';
                 $duplicate = $decided->contains(fn ($e) => $e->event_key === $k
                     || ($e->result === 'applied' && mb_substr($e->event_key, 0, mb_strlen($prefix)) === $prefix));
 
