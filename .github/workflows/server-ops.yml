@@ -125,6 +125,13 @@ jobs:
           $r = Illuminate\Support\Facades\Http::withHeaders($h)->timeout(15)->get("https://portal.packzy.com/api/v1/status_by_cid/".$o->consignment_id); echo "STATUS ", $r->status(), " ", substr($r->body(),0,500), "\n";
           $r = Illuminate\Support\Facades\Http::withHeaders($h)->timeout(15)->get("https://portal.packzy.com/api/v1/trackings_by_invoice/".$o->id); echo "TRACK ", $r->status(), "\n";
           foreach ((array)$r->json("tracking") as $t) echo "   ", json_encode($t, JSON_UNESCAPED_UNICODE), "\n";
+          echo "---- other partial/returned parcels: last tracking lines"; 
+          foreach (DB::table("orders")->whereIn("status",["partial_delivered","returned"])->get(["id","order_number","status","return_status","cod_collected","courier_charge","consignment_id"]) as $x) {
+            echo "#$x->order_number $x->status rs=$x->return_status collected=$x->cod_collected charge=$x->courier_charge\n";
+            $r = Illuminate\\Support\\Facades\\Http::withHeaders($h)->timeout(15)->get("https://portal.packzy.com/api/v1/trackings_by_invoice/".$x->id);
+            $t = (array)$r->json("tracking"); foreach (array_slice($t, -4) as $l) echo "    ", substr($l["created_at"] ?? "",0,16), " ", mb_substr($l["text"] ?? "",0,160), "\n"; }
+          echo "---- payouts containing 320982074:\n";
+          for ($pg=1;$pg<=6;$pg++) { $r = Illuminate\\Support\\Facades\\Http::withHeaders($h)->timeout(20)->get("https://portal.packzy.com/api/v1/payments",["page"=>$pg]); foreach ((array)$r->json("payments") as $pm) { $d = Illuminate\\Support\\Facades\\Http::withHeaders($h)->timeout(20)->get("https://portal.packzy.com/api/v1/payments/".$pm["payment_id"]); foreach ((array)$d->json("payment.consignments") as $cn) if (($cn["consignment_id"] ?? "") == 320982074) echo "  payout ", $pm["payment_id"], " ", json_encode(array_intersect_key($pm, array_flip(["status_label","due_bills","charges","total_amount","paid_at","created_at"]))), " parcel=", json_encode($cn), "\n"; } }
           echo "ALL partial/returned: ", json_encode(DB::table("orders")->whereIn("status",["partial_delivered","returned"])->selectRaw("status, coalesce(return_status,'-') rs, count(*) n")->groupBy("status","rs")->get()), "\n";
           echo "webhook logs (142): "; foreach (DB::table("webhook_logs")->where("created_at",">=","2026-11-15")->where("payload","like","%".$o->consignment_id."%")->orderBy("created_at")->limit(12)->get() as $w) echo "\n  ", substr(json_encode($w, JSON_UNESCAPED_UNICODE),0,600);
           echo "\n";
