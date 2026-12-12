@@ -97,6 +97,15 @@ class CourierSyncTest extends TestCase
         $this->assertSame(['ignored', 'terminal_state'], array_values(array_intersect_key($apply('cancelled'), array_flip(['result', 'reason']))));
         $this->assertSame(4, DB::table('courier_status_events')->where('order_id', $id)->count()); // duplicates are not stored
 
+        // Admin undid the delivery (courier still had the parcel): a later "delivered" from the courier applies again.
+        usleep(2000);
+        DB::table('orders')->where('id', $id)->update(['status' => 'shipped']);
+        DB::table('order_events')->insert(['id' => (string) Str::uuid(), 'order_id' => $id, 'event_type' => 'delivery_undone', 'field' => 'status',
+            'old_value' => 'delivered', 'new_value' => 'shipped', 'source' => 'admin', 'created_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+        usleep(2000);
+        $this->assertSame('applied', $apply('delivered')['result']);
+        $this->assertSame('delivered', $this->orderStatus($id));
+
         $p = $this->order('confirmed');
         $this->assertSame('transition_not_allowed', CourierStatus::applyWebhook($p, CourierStatus::classify('steadfast', 'partial_delivered'))['reason']);
         $snap = CourierDb::snapshot($p);
