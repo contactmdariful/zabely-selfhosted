@@ -54,3 +54,7 @@ jobs:
           # Re-write the lock file from the current secret (after the owner changes the secret), no redeploy needed
           printf '%s\n' "staging:$(openssl passwd -apr1 "$P")" | $S 'cat > ~/zabely-app-staging/shared/.htpasswd && chmod 644 ~/zabely-app-staging/shared/.htpasswd && echo "lock file refreshed from the secret"'
           curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -u "staging:$P" -o /dev/null -w "with login: %{http_code}\n" https://staging.zabely.com/up
+          # open the shop's own API paths in the lock (a Bearer header and a Basic login cannot be sent together)
+          $S 'f=~/staging.zabely.com/.htaccess; sed -i "s#^SetEnvIf Request_URI .*#SetEnvIf Request_URI \"^/(\\.well-known|rest/v1|auth/v1|functions/v1|storage/v1)/\" ALLOW_DCV=1#" "$f"; grep -c "rest/v1" "$f"'
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -o /dev/null -w "api without login: %{http_code}\n" -H "Authorization: Bearer x" -X POST -d '{}' https://staging.zabely.com/functions/v1/landing-pages
+          curl -sk --connect-to "staging.zabely.com:443:$HOST:443" -o /dev/null -w "page without login: %{http_code}\n" https://staging.zabely.com/
