@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { goOrder } from './LandingRenderer';
+import { goOrder } from '@/lib/lp/goOrder';
 
 /**
  * Pasted HTML (for example written by an AI tool) runs in a sandboxed frame without the site's origin, so it cannot read
@@ -29,5 +29,5 @@ export default function CustomHtmlFrame({ html }: { html: string }) {
     return () => window.removeEventListener('message', on);
   }, []);
 
-  return <iframe ref={ref} title="পেজ" srcDoc={doc} sandbox="allow-scripts allow-popups" style={{ width: '100%', height: h, border: 0, display: 'block' }} />;
+  return <iframe ref={ref} title="Page" srcDoc={doc} sandbox="allow-scripts allow-popups" style={{ width: '100%', height: h, border: 0, display: 'block' }} />;
 }

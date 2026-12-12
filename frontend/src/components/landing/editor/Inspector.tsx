@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { AlignCenter, AlignLeft, AlignRight, Plus, Trash2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { Column, LandingTheme, Section, Style, Widget } from '@/lib/lp/model';
+import { WIDGET_LABELS } from '@/lib/lp/model';
+import { ColorField, IconField, ImageField, NumField, Row, Seg } from './fields';
+
+export interface InspectorProps {
+  node: { kind: 'section'; n: Section } | { kind: 'column'; n: Column } | { kind: 'widget'; n: Widget };
+  theme: LandingTheme;
+  setProp: (path: string, v: unknown) => void;
+  setStyle: (patch: Partial<Style>) => void;
+  setNode: (patch: Record<string, unknown>) => void;
+  setSpans: (spans: number[]) => void;
+}
+
+const SEL = ({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (v: string) => void }) => (
+  <Select value={value} onValueChange={onChange}><SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger><SelectContent>{options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select>
+);
+const Text = ({ v, on, long, ph }: { v: any; on: (v: string) => void; long?: boolean; ph?: string }) => long
+  ? <Textarea value={v ?? ''} onChange={(e) => on(e.target.value)} rows={3} placeholder={ph} className="text-sm" />
+  : <Input value={v ?? ''} onChange={(e) => on(e.target.value)} placeholder={ph} className="h-8 text-sm" />;
+
+function List({ items, onChange, render, blank, label }: { items: any[]; onChange: (a: any[]) => void; render: (it: any, set: (patch: any) => void) => React.ReactNode; blank: any; label: string }) {
+  return (
+    <div className="space-y-2">
+      {items.map((it, i) => (
+        <div key={i} className="space-y-1.5 rounded-md border p-2">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{label} {i + 1}</span><Button type="button" size="icon" variant="ghost" className="h-6 w-6" onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 className="h-3 w-3" /></Button></div>
+          {render(it, (patch) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x))))}
+        </div>
+      ))}
+      <Button type="button" size="sm" variant="outline" className="h-8 w-full text-xs" onClick={() => onChange([...items, { ...blank }])}><Plus className="mr-1 h-3 w-3" />Add</Button>
+    </div>
+  );
+}
+
+function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; setProp: (p: string, v: unknown) => void }) {
+  const p = w.props;
+  switch (w.type) {
+    case 'heading': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row><Row label="Level"><SEL value={p.tag || 'h2'} onChange={(v) => setProp('tag', v)} options={[['h1', 'H1 (page title)'], ['h2', 'H2 (section)'], ['h3', 'H3 (small)']]} /></Row></>;
+    case 'text': return <Row label="Text (use **stars** for bold)"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>;
+    case 'image': return <><Row label="Image"><ImageField value={p.src || ''} onChange={(v) => setProp('src', v)} /></Row><Row label="Alt text"><Text v={p.alt} on={(v) => setProp('alt', v)} /></Row>
+      <Row label="Shape"><SEL value={p.ratio || ''} onChange={(v) => setProp('ratio', v || undefined)} options={[['', 'Original'], ['1/1', 'Square'], ['4/3', 'Landscape 4:3'], ['16/9', 'Wide 16:9'], ['3/4', 'Portrait 3:4'], ['4/5', 'Portrait 4:5']]} /></Row></>;
+    case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row>
+      <Row label="Shape"><SEL value={p.ratio || '16/9'} onChange={(v) => setProp('ratio', v)} options={[['16/9', 'Wide 16:9'], ['9/16', 'Vertical 9:16'], ['1/1', 'Square'], ['4/5', 'Portrait 4:5']]} /></Row></>;
+    case 'button': return <>
+      <Row label="Label"><Text v={p.text} on={(v) => setProp('text', v)} /></Row>
+      <Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row>
+      <Row label="When tapped"><SEL value={p.action || 'order'} onChange={(v) => setProp('action', v)} options={[['order', 'Scroll to the order form'], ['link', 'Open a link'], ['call', 'Call a phone number'], ['whatsapp', 'Open WhatsApp']]} /></Row>
+      {(p.action === 'link' || p.action === 'call' || p.action === 'whatsapp') && <Row label={p.action === 'link' ? 'URL' : 'Phone number'}><Text v={p.href} on={(v) => setProp('href', v)} /></Row>}
+      <Row label="Look"><Seg value={p.variant || 'solid'} onChange={(v) => setProp('variant', v || 'solid')} options={[{ v: 'solid', label: 'Solid' }, { v: 'outline', label: 'Outline' }]} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Full width</span><Switch checked={!!p.full} onCheckedChange={(v) => setProp('full', v)} /></div></>;
+    case 'badge': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} /></Row><Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row>
+      <Row label="Background"><ColorField value={p.bgColor} onChange={(v) => setProp('bgColor', v)} theme={theme} /></Row><Row label="Text colour"><ColorField value={p.color} onChange={(v) => setProp('color', v)} theme={theme} /></Row></>;
+    case 'icon-box': return <><Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row><Row label="Title"><Text v={p.title} on={(v) => setProp('title', v)} /></Row><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>
+      <Row label="Layout"><Seg value={p.layout || 'stack'} onChange={(v) => setProp('layout', v || 'stack')} options={[{ v: 'stack', label: 'Icon on top' }, { v: 'row', label: 'Icon beside' }]} /></Row>
+      <Row label="Icon size"><NumField value={p.iconSize} onChange={(v) => setProp('iconSize', v)} min={14} max={80} placeholder="28" /></Row>
+      <Row label="Icon colour"><ColorField value={p.iconColor} onChange={(v) => setProp('iconColor', v)} theme={theme} /></Row>
+      <Row label="Icon background"><ColorField value={p.iconBg} onChange={(v) => setProp('iconBg', v)} theme={theme} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Round icon background</span><Switch checked={p.round !== false} onCheckedChange={(v) => setProp('round', v)} /></div></>;
+    case 'icon-list': return <><Row label="Default icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row><Row label="Icon colour"><ColorField value={p.iconColor} onChange={(v) => setProp('iconColor', v)} theme={theme} /></Row>
+      <Row label="Points"><List label="Point" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ text: 'New point' }} render={(it, set) => <><Text v={it.text} on={(v) => set({ text: v })} /><IconField value={it.icon || p.icon} onChange={(v) => set({ icon: v })} /></>} /></Row></>;
+    case 'gallery': return <><Row label="Columns"><Seg value={p.cols || 3} onChange={(v) => setProp('cols', v || 3)} options={[1, 2, 3, 4].map((n) => ({ v: n, label: String(n) }))} /></Row>
+      <Row label="Shape"><SEL value={p.ratio || '1/1'} onChange={(v) => setProp('ratio', v)} options={[['1/1', 'Square'], ['4/3', 'Landscape'], ['3/4', 'Portrait']]} /></Row>
+      <Row label="Images"><List label="Image" items={(p.images || []).map((s: string) => ({ s }))} onChange={(a) => setProp('images', a.map((x) => x.s))} blank={{ s: '{img0}' }} render={(it, set) => <ImageField compact value={it.s} onChange={(v) => set({ s: v })} />} /></Row></>;
+    case 'review': return <><Row label="Review"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row><Row label="Name"><Text v={p.name} on={(v) => setProp('name', v)} /></Row><Row label="Place"><Text v={p.place} on={(v) => setProp('place', v)} /></Row>
+      <Row label="Stars"><Seg value={p.stars || 5} onChange={(v) => setProp('stars', v || 5)} options={[1, 2, 3, 4, 5].map((n) => ({ v: n, label: String(n) }))} /></Row><Row label="Photo (optional)"><ImageField value={p.image || ''} onChange={(v) => setProp('image', v)} /></Row></>;
+    case 'faq': return <Row label="Questions"><List label="Q" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ q: 'Question?', a: 'Answer.' }} render={(it, set) => <><Text v={it.q} on={(v) => set({ q: v })} ph="Question" /><Text v={it.a} on={(v) => set({ a: v })} long ph="Answer" /></>} /></Row>;
+    case 'countdown': return <Row label="Hours (restarts for each visitor)"><NumField value={p.hours} onChange={(v) => setProp('hours', v ?? 24)} min={1} max={720} placeholder="24" /></Row>;
+    case 'spacer': return <Row label="Height (px)"><NumField value={p.h} onChange={(v) => setProp('h', v ?? 32)} min={4} max={400} placeholder="32" /></Row>;
+    case 'divider': return <><Row label="Thickness"><NumField value={p.thickness} onChange={(v) => setProp('thickness', v ?? 2)} min={1} max={12} placeholder="2" /></Row><Row label="Colour"><ColorField value={p.color} onChange={(v) => setProp('color', v)} theme={theme} /></Row></>;
+    case 'compare': return <><Row label="Before image"><ImageField value={p.before || ''} onChange={(v) => setProp('before', v)} /></Row><Row label="After image"><ImageField value={p.after || ''} onChange={(v) => setProp('after', v)} /></Row>
+      <Row label="Before label"><Text v={p.labelBefore} on={(v) => setProp('labelBefore', v)} /></Row><Row label="After label"><Text v={p.labelAfter} on={(v) => setProp('labelAfter', v)} /></Row></>;
+    case 'html': return <Row label="HTML (runs in a safe frame)"><Textarea value={p.code ?? ''} onChange={(e) => setProp('code', e.target.value)} rows={12} className="font-mono text-xs" /></Row>;
+    case 'price': return <p className="text-xs text-muted-foreground">Shows the attached product's price and discount automatically. Style it in the Style tab.</p>;
+    case 'checkout': return <p className="text-xs text-muted-foreground">The real order form: colour/quantity, name, phone, address, delivery area, coupon and total. It appears here on the live page and is the same form the shop uses. Keep it near the bottom.</p>;
+    default: return null;
+  }
+}
+
+const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'faq', 'price', 'countdown']);
+
+function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; layout?: 'section' | 'column' | 'widget' }) {
+  const [link, setLink] = useState(true);
+  const pad = (k: 'padT' | 'padR' | 'padB' | 'padL', v?: number) => setStyle(link && (k === 'padT' || k === 'padB') ? { padT: v, padB: v } : link ? { padL: v, padR: v } : { [k]: v });
+  return (
+    <div className="space-y-3">
+      <Row label="Background colour"><ColorField value={s.bg} onChange={(v) => setStyle({ bg: v })} theme={theme} /></Row>
+      {layout !== 'widget' && <><Row label="Background image"><ImageField value={s.bgImage || ''} onChange={(v) => setStyle({ bgImage: v || undefined })} /></Row>
+        {s.bgImage && <Row label={`Dark overlay ${s.overlay ?? 0}%`}><input type="range" min={0} max={90} value={s.overlay ?? 0} onChange={(e) => setStyle({ overlay: +e.target.value })} className="w-full" /></Row>}</>}
+      <div className="grid grid-cols-2 gap-2">
+        <Row label="Padding top"><NumField value={s.padT} onChange={(v) => pad('padT', v)} max={300} /></Row><Row label="Padding bottom"><NumField value={s.padB} onChange={(v) => pad('padB', v)} max={300} /></Row>
+        <Row label="Padding left"><NumField value={s.padL} onChange={(v) => pad('padL', v)} max={300} /></Row><Row label="Padding right"><NumField value={s.padR} onChange={(v) => pad('padR', v)} max={300} /></Row>
+      </div>
+      <div className="flex items-center justify-between"><span className="text-xs">Keep top/bottom and left/right equal</span><Switch checked={link} onCheckedChange={setLink} /></div>
+      {layout === 'widget' && <div className="grid grid-cols-2 gap-2"><Row label="Space above"><NumField value={s.marT} onChange={(v) => setStyle({ marT: v })} max={300} /></Row><Row label="Space below"><NumField value={s.marB} onChange={(v) => setStyle({ marB: v })} max={300} /></Row></div>}
+      <div className="grid grid-cols-2 gap-2">
+        <Row label="Corner radius"><NumField value={s.radius} onChange={(v) => setStyle({ radius: v })} max={80} /></Row>
+        <Row label="Border width"><NumField value={s.borderW} onChange={(v) => setStyle({ borderW: v })} max={20} /></Row>
+      </div>
+      {!!s.borderW && <Row label="Border colour"><ColorField value={s.borderColor} onChange={(v) => setStyle({ borderColor: v })} theme={theme} /></Row>}
+      <Row label="Shadow"><Seg value={s.shadow} onChange={(v) => setStyle({ shadow: v as any })} options={[{ v: 0, label: 'None' }, { v: 1, label: 'S' }, { v: 2, label: 'M' }, { v: 3, label: 'L' }]} /></Row>
+      <div className="grid grid-cols-2 gap-2"><Row label="Max width (px)"><NumField value={s.maxW} onChange={(v) => setStyle({ maxW: v })} max={1600} /></Row><Row label="Min height (px)"><NumField value={s.minH} onChange={(v) => setStyle({ minH: v })} max={1200} /></Row></div>
+    </div>
+  );
+}
+
+function TextStyle({ s, theme, setStyle }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void }) {
+  return (
+    <div className="space-y-3">
+      <Row label="Text colour"><ColorField value={s.color} onChange={(v) => setStyle({ color: v })} theme={theme} /></Row>
+      <div className="grid grid-cols-2 gap-2"><Row label="Size (desktop px)"><NumField value={s.size} onChange={(v) => setStyle({ size: v })} min={10} max={160} /></Row><Row label="Size (mobile px)"><NumField value={s.sizeM} onChange={(v) => setStyle({ sizeM: v })} min={10} max={120} /></Row></div>
+      <Row label="Weight"><Seg value={s.weight} onChange={(v) => setStyle({ weight: v as number })} options={[{ v: 400, label: 'Regular' }, { v: 600, label: 'Semi' }, { v: 800, label: 'Bold' }]} /></Row>
+      <Row label="Align"><Seg value={s.align} onChange={(v) => setStyle({ align: v as any })} options={[{ v: 'left', label: <AlignLeft className="mx-auto h-3.5 w-3.5" />, title: 'Left' }, { v: 'center', label: <AlignCenter className="mx-auto h-3.5 w-3.5" />, title: 'Centre' }, { v: 'right', label: <AlignRight className="mx-auto h-3.5 w-3.5" />, title: 'Right' }]} /></Row>
+      <div className="grid grid-cols-2 gap-2"><Row label="Line height"><NumField value={s.lineHeight} onChange={(v) => setStyle({ lineHeight: v })} min={1} max={3} step={0.1} /></Row><Row label="Letter spacing"><NumField value={s.letterSpacing} onChange={(v) => setStyle({ letterSpacing: v })} min={-2} max={12} step={0.5} /></Row></div>
+      <Row label="Font"><Seg value={s.font} onChange={(v) => setStyle({ font: v as any })} options={[{ v: 'hind', label: 'Hind' }, { v: 'serif', label: 'Serif' }, { v: 'sans', label: 'Sans' }]} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Italic</span><Switch checked={!!s.italic} onCheckedChange={(v) => setStyle({ italic: v || undefined })} /></div>
+    </div>
+  );
+}
+
+const Visibility = ({ s, setStyle }: { s: Style; setStyle: (p: Partial<Style>) => void }) => (
+  <div className="space-y-2 border-t pt-3">
+    <div className="flex items-center justify-between"><span className="text-xs">Hide on mobile</span><Switch checked={!!s.hideM} onCheckedChange={(v) => setStyle({ hideM: v || undefined })} /></div>
+    <div className="flex items-center justify-between"><span className="text-xs">Hide on desktop</span><Switch checked={!!s.hideD} onCheckedChange={(v) => setStyle({ hideD: v || undefined })} /></div>
+  </div>
+);
+
+const LAYOUTS: { label: string; spans: number[] }[] = [
+  { label: '1', spans: [12] }, { label: '1/2 · 1/2', spans: [6, 6] }, { label: '2/3 · 1/3', spans: [8, 4] }, { label: '1/3 · 2/3', spans: [4, 8] },
+  { label: '7 · 5', spans: [7, 5] }, { label: '5 · 7', spans: [5, 7] }, { label: '3 columns', spans: [4, 4, 4] }, { label: '4 columns', spans: [3, 3, 3, 3] },
+];
+
+export default function Inspector({ node, theme, setProp, setStyle, setNode, setSpans }: InspectorProps) {
+  const title = node.kind === 'widget' ? WIDGET_LABELS[node.n.type] : node.kind === 'column' ? 'Column' : (node.n.name || 'Section');
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b px-3 py-2 text-sm font-semibold">{title}<span className="ml-2 text-xs font-normal text-muted-foreground capitalize">{node.kind}</span></div>
+      <Tabs defaultValue={node.kind === 'widget' ? 'content' : 'style'} key={node.n.id} className="min-h-0 flex-1 overflow-y-auto">
+        <TabsList className="m-3 grid grid-cols-2"><TabsTrigger value="content">{node.kind === 'widget' ? 'Content' : 'Layout'}</TabsTrigger><TabsTrigger value="style">Style</TabsTrigger></TabsList>
+        <TabsContent value="content" className="space-y-3 px-3 pb-6">
+          {node.kind === 'widget' && <WidgetContent w={node.n} theme={theme} setProp={setProp} />}
+          {node.kind === 'column' && <>
+            <Row label="Width (of 12)"><NumField value={node.n.span} onChange={(v) => setNode({ span: v ?? 12 })} min={1} max={12} /></Row>
+            <Row label="Vertical position"><Seg value={node.n.valign} onChange={(v) => setNode({ valign: v })} options={[{ v: 'start', label: 'Top' }, { v: 'center', label: 'Middle' }, { v: 'end', label: 'Bottom' }]} /></Row></>}
+          {node.kind === 'section' && <>
+            <Row label="Name (for your reference)"><Text v={node.n.name} on={(v) => setNode({ name: v })} /></Row>
+            <Row label="Columns"><div className="grid grid-cols-2 gap-1.5">{LAYOUTS.map((l) => (
+              <Button key={l.label} type="button" size="sm" variant={JSON.stringify(node.n.columns.map((c) => c.span)) === JSON.stringify(l.spans) ? 'default' : 'outline'} className="h-8 text-xs" onClick={() => setSpans(l.spans)}>{l.label}</Button>))}</div></Row>
+            <div className="grid grid-cols-2 gap-2"><Row label="Content width (px)"><NumField value={node.n.maxW || undefined} onChange={(v) => setNode({ maxW: v ?? 0 })} min={320} max={1600} placeholder="full" /></Row><Row label="Gap between columns"><NumField value={node.n.gap} onChange={(v) => setNode({ gap: v ?? 0 })} max={120} /></Row></div>
+            <div className="flex items-center justify-between"><span className="text-xs">Reverse column order on mobile</span><Switch checked={!!node.n.reverseM} onCheckedChange={(v) => setNode({ reverseM: v })} /></div></>}
+        </TabsContent>
+        <TabsContent value="style" className="space-y-3 px-3 pb-6">
+          {node.kind === 'widget' && TEXTY.has(node.n.type) && <TextStyle s={node.n.style} theme={theme} setStyle={setStyle} />}
+          {node.kind === 'section' && <TextStyle s={node.n.style} theme={theme} setStyle={setStyle} />}
+          <div className="border-t pt-3"><BoxStyle s={node.n.style} theme={theme} setStyle={setStyle} layout={node.kind} /></div>
+          <Visibility s={node.n.style} setStyle={setStyle} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

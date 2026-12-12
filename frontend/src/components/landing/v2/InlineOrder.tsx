@@ -1,0 +1,122 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { useCart } from '@/contexts/CartContext';
+import { useActiveColors } from '@/hooks/useColors';
+import { useFreeDelivery } from '@/hooks/useSettings';
+import { bnTaka } from '@/lib/bnNumber';
+import { unitPrice } from '@/lib/quantityTiers';
+import { trackMetaEvent } from '@/lib/metaPixel';
+import type { LandingTheme } from '@/lib/lp/model';
+import { lazyWithRetry } from '@/lib/lazyWithRetry';
+import { Suspense } from 'react';
+
+const CheckoutModal = lazyWithRetry(() => import('@/components/checkout/CheckoutModal'));
+const MAX_QTY = 10;
+
+/**
+ * The order block that sits inside the landing page. The visitor picks colour and quantity, then fills the shop's own
+ * order form right here (same form, delivery rules, coupons, fraud checks and order saving as the pop-up checkout).
+ * Putting the product in the cart on load is silent. AddToCart and InitiateCheckout are sent once, when the visitor
+ * first touches the block, so opening the page never inflates the ad numbers.
+ */
+export default function InlineOrder({ product, theme }: { product: any; theme: LandingTheme }) {
+  const { setItem, singleQuantityMode } = useCart();
+  const { data: globalColors = [] } = useActiveColors();
+  const freeDelivery = useFreeDelivery(product?.free_shipping);
+  const [qty, setQty] = useState(1);
+  const [color, setColor] = useState<string | null>(null);
+  const [active, setActive] = useState(false);
+  const sent = useRef(false);
+
+  const variants: any[] = product?.variants ?? [];
+  const colors = useMemo(() => {
+    const names = [...new Set(variants.flatMap((v) => (v.color ? [v.color.name] : [])))];
+    return globalColors.filter((c: any) => names.includes(c.name));
+  }, [variants, globalColors]);
+  const stockOf = (name: string) => variants.filter((v) => v.color?.name === name).reduce((s, v) => s + v.stock, 0);
+
+  // Pre-select the first colour that is in stock, so the form is never blocked on a choice.
+  useEffect(() => {
+    if (!color && colors.length) { const first = colors.find((c: any) => stockOf(c.name) > 0) || colors[0]; setColor(first.name); }
+  }, [colors]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tiers = product?.quantity_tiers || [];
+  useEffect(() => {
+    if (!product) return;
+    if (colors.length && !color) return;
+    setItem({
+      productId: product.id, productName: product.name_en, price: product.price, comparePrice: product.compare_price,
+      color: color || undefined, colorHex: colors.find((c: any) => c.name === color)?.hex_code,
+      quantity: singleQuantityMode ? 1 : qty, imageUrl: product.images?.[0]?.image_url, tiers,
+    });
+  }, [product?.id, product?.price, color, qty, singleQuantityMode, colors.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const touch = () => {
+    setActive(true);
+    if (sent.current || !product) return;
+    sent.current = true;
+    void trackMetaEvent('AddToCart', { content_ids: [product.id], value: unitPrice(product.price, tiers, qty) * qty, currency: 'BDT', num_items: qty });
+  };
+
+  if (!product) return <p style={{ textAlign: 'center', opacity: .7 }}>Attach a product to this page to show the order form.</p>;
+  const each = unitPrice(product.price, tiers, qty);
+  const soldOut = variants.length > 0 && variants.reduce((s, v) => s + v.stock, 0) <= 0;
+  const line = { border: `1px solid ${theme.muted}44` };
+
+  return (
+    <div id="order" onFocusCapture={touch} onPointerDownCapture={touch}
+      style={{ background: theme.surface, color: theme.text, borderRadius: Math.min(theme.radius + 4, 26), padding: 'clamp(16px,4cqw,28px)', boxShadow: '0 12px 40px rgba(0,0,0,.14)', scrollMarginTop: 16, ...line }}>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 14 }}>
+        {product.images?.[0]?.image_url && <img src={product.images[0].image_url} alt="" width={72} height={72} style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', flex: 'none' }} />}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 800, lineHeight: 1.3 }}>{product.name_en}</div>
+          <div style={{ fontWeight: 800, color: theme.accent, fontSize: 20 }}>{bnTaka(each)}{product.compare_price > product.price && <s style={{ fontSize: 14, marginLeft: 8, opacity: .55, color: theme.text }}>{bnTaka(product.compare_price)}</s>}</div>
+          {(freeDelivery || product.free_shipping) && <div style={{ fontSize: 13, color: theme.accent, fontWeight: 600 }}>ফ্রি ডেলিভারি</div>}
+        </div>
+      </div>
+
+      {tiers.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          {tiers.map((tr: any) => (
+            <button key={tr.qty} type="button" onClick={() => { touch(); setQty(Math.min(MAX_QTY, tr.qty)); }}
+              style={{ border: `1.5px solid ${theme.accent}`, color: qty === tr.qty ? theme.accentText : theme.accent, background: qty === tr.qty ? theme.accent : 'transparent', borderRadius: 99, padding: '5px 12px', fontSize: 14, fontWeight: 600 }}>
+              {tr.qty}টি নিলে প্রতিটি {bnTaka(tr.price)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {colors.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>রঙ</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {colors.map((c: any) => {
+              const out = stockOf(c.name) <= 0, on = color === c.name;
+              return (
+                <button key={c.id} type="button" disabled={out} onClick={() => { touch(); setColor(c.name); }} aria-pressed={on}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, borderRadius: 99, padding: '6px 12px', fontSize: 14, border: `2px solid ${on ? theme.accent : theme.muted + '55'}`, background: 'transparent', color: theme.text, opacity: out ? .4 : 1 }}>
+                  <span style={{ width: 16, height: 16, borderRadius: 99, background: c.hex_code, border: '1px solid #0003' }} />{c.name}{out && ' (শেষ)'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {!singleQuantityMode && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <span style={{ fontSize: 14, fontWeight: 600 }}>পরিমাণ</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" aria-label="কমান" onClick={() => { touch(); setQty((q) => Math.max(1, q - 1)); }} style={{ width: 40, height: 40, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', ...line, background: 'transparent', color: theme.text }}><Minus width={16} height={16} /></button>
+            <b style={{ width: 24, textAlign: 'center', fontSize: 18 }}>{qty}</b>
+            <button type="button" aria-label="বাড়ান" onClick={() => { touch(); setQty((q) => Math.min(MAX_QTY, q + 1)); }} style={{ width: 40, height: 40, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', ...line, background: 'transparent', color: theme.text }}><Plus width={16} height={16} /></button>
+          </span>
+        </div>
+      )}
+
+      {soldOut ? <p style={{ textAlign: 'center', fontWeight: 700, padding: 16 }}>স্টক শেষ</p> : (
+        <Suspense fallback={<div style={{ height: 280 }} />}><CheckoutModal inline inlineActive={active} /></Suspense>
+      )}
+    </div>
+  );
+}
