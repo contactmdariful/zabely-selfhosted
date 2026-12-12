@@ -757,6 +757,8 @@ export type Database = {
           tiktok_url: string | null
           updated_at: string
           whatsapp_message: string | null
+          payment_image_url: string | null
+          design: string | null
           whatsapp_number: string | null
           youtube_url: string | null
         }
@@ -778,6 +780,8 @@ export type Database = {
           tiktok_url?: string | null
           updated_at?: string
           whatsapp_message?: string | null
+          payment_image_url?: string | null
+          design?: string | null
           whatsapp_number?: string | null
           youtube_url?: string | null
         }
@@ -799,6 +803,8 @@ export type Database = {
           tiktok_url?: string | null
           updated_at?: string
           whatsapp_message?: string | null
+          payment_image_url?: string | null
+          design?: string | null
           whatsapp_number?: string | null
           youtube_url?: string | null
         }

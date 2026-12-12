@@ -12,8 +12,8 @@ import { Save } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import HomepageSectionsTab from '@/components/admin/content/HomepageSectionsTab';
 import FooterLinksTab from '@/components/admin/content/FooterLinksTab';
+import FooterDesignCard from '@/components/admin/content/FooterDesignCard';
 import AnnouncementBarTab from '@/components/admin/content/AnnouncementBarTab';
-import NewsletterSubscribersTab from '@/components/admin/content/NewsletterSubscribersTab';
 
 const ContentManager = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,7 +37,6 @@ const ContentManager = () => {
             <TabsTrigger value="announcement">Announcement Bar</TabsTrigger>
             <TabsTrigger value="footer">Footer Settings</TabsTrigger>
             <TabsTrigger value="footer-links">Footer Links</TabsTrigger>
-            <TabsTrigger value="newsletter">Newsletter</TabsTrigger>
           </TabsList>
 
           <TabsContent value="homepage">
@@ -48,16 +47,13 @@ const ContentManager = () => {
             <AnnouncementBarTab />
           </TabsContent>
 
-          <TabsContent value="footer">
+          <TabsContent value="footer" className="space-y-6">
+            <FooterDesignCard />
             <FooterSettingsTab />
           </TabsContent>
 
           <TabsContent value="footer-links">
             <FooterLinksTab />
-          </TabsContent>
-
-          <TabsContent value="newsletter">
-            <NewsletterSubscribersTab />
           </TabsContent>
         </Tabs>
       </div>
@@ -211,9 +207,9 @@ const FooterSettingsTab = () => {
           </div>
         </div>
 
-        {/* About, Copyright & Payment */}
+        {/* About & Copyright */}
         <div className="space-y-4">
-          <h3 className="font-medium">About, Copyright & Payment</h3>
+          <h3 className="font-medium">About & Copyright</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>About Text</Label>
@@ -228,15 +224,6 @@ const FooterSettingsTab = () => {
                 value={formData.copyright_text_en}
                 onChange={(e) => setFormData({ ...formData, copyright_text_en: e.target.value })}
               />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Payment Methods (comma-separated)</Label>
-              <Input
-                value={formData.payment_methods}
-                onChange={(e) => setFormData({ ...formData, payment_methods: e.target.value })}
-                placeholder="bKash,Nagad,COD"
-              />
-              <p className="text-xs text-muted-foreground">Example: bKash,Nagad,COD,Visa,MasterCard</p>
             </div>
           </div>
         </div>

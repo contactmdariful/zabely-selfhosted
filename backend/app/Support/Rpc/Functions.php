@@ -84,7 +84,7 @@ final class Functions
         $footer = match ($footers->count()) {
             0 => null,
             1 => $this->json('footer_settings', $footers[0], ['id', 'contact_phone', 'contact_email', 'contact_address', 'facebook_url', 'instagram_url',
-                'youtube_url', 'tiktok_url', 'whatsapp_number', 'copyright_text_en', 'about_text_en', 'payment_methods', 'whatsapp_message']),
+                'youtube_url', 'tiktok_url', 'whatsapp_number', 'copyright_text_en', 'about_text_en', 'payment_methods', 'whatsapp_message', 'payment_image_url', 'design']),
             default => 'ambiguous',
         };
 
