@@ -224,7 +224,7 @@ jobs:
           { echo "DB_DATABASE=$(q "$DB_DATABASE")"; echo "DB_USERNAME=$(q "$DB_USERNAME")"; echo "DB_PASSWORD=$(q "$DB_PASSWORD")"; echo "SUPABASE_DB_URL=$(q "$SUPABASE_DB_URL")"; echo "SUPABASE_URL=$(q "$SUPABASE_URL")"
             [ "$CATCHUP" = 1 ] && echo "CATCHUP_SINCE=$COPY_AT"; true; } > $RUNNER_TEMP/out/env.partial
           # Test sites: the password lock (Apache's own file, made here; the password never reaches the server in clear)
-          if [ "$LIVE" = 0 ]; then echo "staging:$(openssl passwd -apr1 "$LOCK_PASSWORD")" > $RUNNER_TEMP/out/htpasswd; fi
+          if [ "$LIVE" = 0 ]; then echo "staging:$(openssl passwd -apr1 "$(printf %s "$LOCK_PASSWORD" | tr -d '\r\n')")" > $RUNNER_TEMP/out/htpasswd; fi
           cp deploy/remote-deploy.sh deploy/web/index.php $RUNNER_TEMP/out/
           cp deploy/web/.htaccess $RUNNER_TEMP/out/htaccess
           echo "SSH=ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o BatchMode=yes $USER_@$HOST" >> $GITHUB_ENV
@@ -241,7 +241,8 @@ jobs:
           HOST: ${{ secrets.CPANEL_HOST }}
           LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] || [ "$LIVE" = 0 ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
+          X=(); [ "$CLOUDFLARE" = true ] && X+=(-k); [ "$LIVE" = 0 ] && X+=(-k -u "staging:$(printf %s "$LOCK_PASSWORD" | tr -d '\r\n')")
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" "${X[@]}" "$@"; }
           for i in 1 2 3; do
             for p in / /product/zabely-luxesteel-shoe-organizer-rack /up; do
               echo "warm $i $p -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 60 "$SITE_URL$p")"
@@ -271,7 +272,8 @@ jobs:
           LOCK_PASSWORD: ${{ secrets.STAGING_LOCK_PASSWORD }}
         run: |
           # Ask this server directly, even while the domain's DNS still points elsewhere
-          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" $([ "$CLOUDFLARE" = true ] || [ "$LIVE" = 0 ] && echo -k) $([ "$LIVE" = 0 ] && echo "-u staging:$LOCK_PASSWORD") "$@"; }
+          X=(); [ "$CLOUDFLARE" = true ] && X+=(-k); [ "$LIVE" = 0 ] && X+=(-k -u "staging:$(printf %s "$LOCK_PASSWORD" | tr -d '\r\n')")
+          curl() { command curl --connect-to "$DOMAIN:443:$HOST:443" "${X[@]}" "$@"; }
           sleep 3
           for p in / /up /sitemap.xml /favicon.ico /product/zabely-luxesteel-shoe-organizer-rack; do
             echo "$p -> $(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 20 "$SITE_URL$p")"
