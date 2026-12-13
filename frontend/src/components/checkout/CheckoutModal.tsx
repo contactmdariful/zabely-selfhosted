@@ -393,7 +393,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
 
   const content = (
     <>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className={inline ? "" : "min-h-0 flex-1 overflow-y-auto overscroll-contain"}>
             <div className="p-4 space-y-3">
                   {/* Order Block Error */}
                   {orderBlockError && (
