@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
-import { landingApi } from '@/lib/landingPages';
+import { Loader2, MessageCircle, Phone } from 'lucide-react';
+import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
 import { trackMetaEvent } from '@/lib/metaPixel';
 import { bnTaka } from '@/lib/bnNumber';
@@ -24,6 +24,7 @@ export default function LandingPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const { data, isLoading, isError } = useQuery({ queryKey: ['landing-page', slug], queryFn: () => landingApi.get(slug), staleTime: 60_000, retry: false });
   const page = data?.page;
+  const settings = data?.settings;
   const { data: product } = useProduct(data?.product?.slug || '');
   const [barVisible, setBarVisible] = useState(true);
   const viewed = useRef('');
@@ -33,20 +34,20 @@ export default function LandingPage() {
     const prev = document.title;
     document.title = page.seo_title || page.title;
     setMeta('description', page.seo_description);
-    setMeta('robots', page.noindex || page.status !== 'published' ? 'noindex,nofollow' : null);
+    setMeta('robots', page.noindex || !page.live ? 'noindex,nofollow' : null);
     setMeta('og:title', page.seo_title || page.title, 'property');
     setMeta('og:description', page.seo_description, 'property');
-    setMeta('og:image', page.og_image, 'property');
+    setMeta('og:image', page.og_image || settings?.defaultOg || null, 'property');
     return () => { document.title = prev; setMeta('robots', null); setMeta('description', null); setMeta('og:title', null, 'property'); setMeta('og:description', null, 'property'); setMeta('og:image', null, 'property'); };
-  }, [page]);
+  }, [page, settings?.defaultOg]);
 
   useEffect(() => {
-    if (!page || page.status !== 'published' || viewed.current === page.id) return;
+    if (!page || !page.live || viewed.current === page.id) return;
     viewed.current = page.id;
     landingApi.view(page.slug);
   }, [page]);
   useEffect(() => {
-    if (!product || page?.status !== 'published') return;
+    if (!product || !page?.live) return;
     trackMetaEvent('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
   }, [product?.id, page?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -64,11 +65,12 @@ export default function LandingPage() {
   const content: any = page.content;
   const v2 = isV2(content);
   const theme = v2 ? content.theme : null;
-  const draft = page.status !== 'published';
+  const draft = !page.live;
   const order = (t: any, o?: any) => <InlineOrder product={product} theme={t} opts={o} />;
 
   return (
     <div>
+      {page.custom_css && <style>{page.custom_css}</style>}
       {draft && <div className="sticky top-0 z-50 bg-amber-400 px-3 py-1 text-center text-sm font-bold text-black">Draft — only you can see this</div>}
       {page.mode === 'html' ? (
         <>
@@ -80,13 +82,30 @@ export default function LandingPage() {
       ) : (
         <p className="p-8 text-center">This page uses an old format. Open it in the editor and re-create it from a template.</p>
       )}
-      {product && barVisible && theme && (
+      {product && barVisible && theme && (settings?.stickyBar?.enabled ?? true) && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,.12)] backdrop-blur md:hidden">
           <button type="button" onClick={goOrder} className="flex w-full items-center justify-between rounded-xl px-5 py-3.5 text-base font-extrabold" style={{ background: theme.accent, color: theme.accentText }}>
-            <span>অর্ডার করুন</span><span>{bnTaka(product.price)}</span>
+            <span>{settings?.stickyBar?.label || 'অর্ডার করুন'}</span><span>{bnTaka(product.price)}</span>
           </button>
         </div>
       )}
+      <FloatingContact settings={settings} lift={!!(product && barVisible && theme && (settings?.stickyBar?.enabled ?? true))} />
+    </div>
+  );
+}
+
+const digits = (v: string) => v.replace(/[^\d+]/g, '');
+
+/** WhatsApp and call buttons set once in Landing page settings. On phones they sit above the sticky order bar. */
+function FloatingContact({ settings, lift }: { settings?: LandingSettings; lift: boolean }) {
+  const f = settings?.floating;
+  if (!f || (!f.whatsapp && !f.call) || (!f.mobile && !f.desktop)) return null;
+  const vis = `${f.mobile ? '' : 'max-md:hidden '}${f.desktop ? '' : 'md:hidden '}`;
+  const wa = f.whatsapp ? `https://wa.me/${digits(f.whatsapp).replace(/^\+/, '')}${f.message ? `?text=${encodeURIComponent(f.message)}` : ''}` : '';
+  return (
+    <div className={`${vis}fixed right-3 z-30 flex flex-col gap-2 ${lift ? 'bottom-24 md:bottom-5' : 'bottom-5'}`}>
+      {f.call && <a href={`tel:${digits(f.call)}`} aria-label="Call" className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg"><Phone className="h-5 w-5" /></a>}
+      {wa && <a href={wa} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="flex h-12 w-12 items-center justify-center rounded-full bg-green-500 text-white shadow-lg"><MessageCircle className="h-5 w-5" /></a>}
     </div>
   );
 }

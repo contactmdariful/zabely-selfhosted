@@ -48,7 +48,7 @@ export const effectiveStyle = (s: Style, device: Device): Style => {
 };
 export const patchNode = (c: PageContent, id: string, patch: Record<string, unknown>) => updateNode(c, id, (n) => ({ ...n, ...patch }));
 
-const fresh = <T extends Section | Column | Widget>(n: T): T => {
+export const fresh = <T extends Section | Column | Widget>(n: T): T => {
   const x: any = clone(n); x.id = uid();
   if (x.columns) x.columns.forEach((c: any, i: number) => (x.columns[i] = fresh(c)));
   if (x.widgets) x.widgets.forEach((w: any, i: number) => (x.widgets[i] = fresh(w)));
@@ -117,3 +117,12 @@ export const hist = {
   undo: (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h),
   redo: (h: History): History => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h),
 };
+
+/** A copy of a section with new ids everywhere, ready to insert (saved blocks, pasted sections). */
+export const freshSection = (s: Section): Section => fresh(s);
+export function moveSectionTo(c: PageContent, id: string, to: number): PageContent {
+  const from = c.sections.findIndex((s) => s.id === id); if (from < 0) return c;
+  const a = [...c.sections]; const [s] = a.splice(from, 1);
+  a.splice(Math.max(0, Math.min(a.length, to)), 0, s);
+  return { ...c, sections: a };
+}

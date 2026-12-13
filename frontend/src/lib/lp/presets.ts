@@ -5,12 +5,12 @@ export const cl = (span: number, widgets: Widget[], style: Style = {}, valign?: 
 export const sc = (columns: Column[], style: Style = {}, o: Partial<Pick<Section, 'maxW' | 'gap' | 'reverseM' | 'name'>> = {}): Section =>
   ({ id: uid(), columns, style: { padT: 56, padB: 56, padL: 24, padR: 24, ...style }, maxW: 1100, gap: 32, ...o });
 
-const H = (text: string, style: Style = {}, tag = 'h2') => wd('heading', { text, tag }, { align: 'center', ...style });
-const T = (text: string, style: Style = {}) => wd('text', { text }, { align: 'center', ...style });
-const IMG = (n: number, style: Style = {}, extra: Record<string, any> = {}) => wd('image', { src: `{img${n}}`, alt: '{name}', ...extra }, { radius: 18, ...style });
-const CTA = (text = 'এখনই অর্ডার করুন', extra: Record<string, any> = {}) => wd('button', { text, action: 'order', icon: 'ShoppingBag', ...extra }, { align: 'center' });
-const box = (icon: string, title: string, text: string, extra: Record<string, any> = {}, style: Style = {}) => wd('icon-box', { icon, title, text, ...extra }, { align: extra.layout === 'row' ? 'left' : 'center', ...style });
-const card = (bg = 'surface'): Style => ({ bg, radius: 18, padT: 22, padB: 22, padL: 20, padR: 20, shadow: 1 });
+export const H = (text: string, style: Style = {}, tag = 'h2') => wd('heading', { text, tag }, { align: 'center', ...style });
+export const T = (text: string, style: Style = {}) => wd('text', { text }, { align: 'center', ...style });
+export const IMG = (n: number, style: Style = {}, extra: Record<string, any> = {}) => wd('image', { src: `{img${n}}`, alt: '{name}', ...extra }, { radius: 18, ...style });
+export const CTA = (text = 'এখনই অর্ডার করুন', extra: Record<string, any> = {}) => wd('button', { text, action: 'order', icon: 'ShoppingBag', ...extra }, { align: 'center' });
+export const box = (icon: string, title: string, text: string, extra: Record<string, any> = {}, style: Style = {}) => wd('icon-box', { icon, title, text, ...extra }, { align: extra.layout === 'row' ? 'left' : 'center', ...style });
+export const card = (bg = 'surface'): Style => ({ bg, radius: 18, padT: 22, padB: 22, padL: 20, padR: 20, shadow: 1 });
 
 export const REVIEW_ITEMS = [
   { name: 'রুবিনা আক্তার', place: 'ঢাকা', text: 'অর্ডার করার দুই দিনের মধ্যেই পেয়ে গেছি। প্রোডাক্টের মান ছবির মতোই, খুব ভালো লেগেছে।', stars: 5 },
@@ -51,9 +51,9 @@ export const orderSection = (title = 'অর্ডার করতে নিচ�
   wd('icon-list', { items: TRUST, icon: 'CheckCircle2' }, { marT: 12 }),
 ])], { padT: 64, padB: 72, ...style }, { maxW: 680 });
 
-const footer = () => sc([cl(12, [wd('text', { text: '© {name} · সর্বস্বত্ব সংরক্ষিত' }, { align: 'center', size: 13, color: 'muted' })])], { padT: 20, padB: 90 });
+export const footer = () => sc([cl(12, [wd('text', { text: '© {name} · সর্বস্বত্ব সংরক্ষিত' }, { align: 'center', size: 13, color: 'muted' })])], { padT: 20, padB: 90 });
 
-const heroSplit = (o: { badge?: string; title: string; text: string; img?: number; flip?: boolean; style?: Style; titleStyle?: Style }) => sc([
+export const heroSplit = (o: { badge?: string; title: string; text: string; img?: number; flip?: boolean; style?: Style; titleStyle?: Style }) => sc([
   cl(7, [
     ...(o.badge ? [wd('badge', { text: o.badge, icon: 'Sparkles' })] : []),
     wd('heading', { text: o.title, tag: 'h1' }, { align: 'left', ...o.titleStyle }),

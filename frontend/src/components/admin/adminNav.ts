@@ -62,9 +62,11 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     key: 'landing', title: 'Landing Pages', icon: LayoutTemplate,
     items: [
-      { title: 'All Pages', url: '/admin/landing-pages' },
-      { title: 'New Page', url: '/admin/landing-pages?new=1' },
-      { title: 'Templates', url: '/admin/landing-pages/templates' },
+      { title: 'All Pages', url: '/admin/landing-pages', perm: 'landing.view' },
+      { title: 'New Page', url: '/admin/landing-pages?new=1', perm: 'landing.manage' },
+      { title: 'Templates', url: '/admin/landing-pages/templates', perm: 'landing.view' },
+      { title: 'Performance', url: '/admin/landing-pages/performance', perm: 'landing.view' },
+      { title: 'Settings & AI', url: '/admin/landing-pages/settings', perm: 'landing.view' },
     ],
   },
   {
@@ -160,7 +162,7 @@ export function isNavItemActive(url: string, pathname: string, search: string, s
     // Product editor pages belong to "All Products" (edit) or "Add Product" (new).
     if (path === '/admin/products' && /^\/admin\/products\/[^/]+\/edit$/.test(pathname)) return true;
     // The landing page editor belongs to "All Pages".
-    if (path === '/admin/landing-pages' && /^\/admin\/landing-pages\/(?!templates$)[^/]+$/.test(pathname)) return true;
+    if (path === '/admin/landing-pages' && /^\/admin\/landing-pages\/(?!(?:templates|performance|settings)$)[^/]+$/.test(pathname)) return true;
     return false;
   }
   const current = new URLSearchParams(search);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Eye, EyeOff, Layers, Loader2, Monitor, PanelLeft, Plus, Redo2, Save, Smartphone, Tablet, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, History as HistoryIcon, Layers, Loader2, Monitor, PanelLeft, Plus, Redo2, Save, Smartphone, Tablet, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +22,11 @@ import { MOCK_PRODUCT } from '@/components/landing/editor/TemplatePreview';
 import Inspector from '@/components/landing/editor/Inspector';
 import { ColorField, Row, NumField, ImageField } from '@/components/landing/editor/fields';
 import { Gradient } from '@/components/landing/editor/Inspector';
+import { AiAssistant, AiRewrite, BlocksPanel, HistoryDialog, PublishDialog } from '@/components/landing/editor/EditorExtras';
+import { auditPage } from '@/lib/lp/audit';
+import { useAiStatus } from '@/lib/landingAi';
+import { useAuth } from '@/contexts/AuthContext';
+import { freshSection } from '@/lib/lp/ops';
 import { useAdminProducts } from './LandingPages';
 import { getPublicOrigin } from '@/lib/utils';
 
@@ -49,6 +54,12 @@ export default function LandingPageEditor() {
   const [selected, setSelected] = useState<string | null>(null);
   const [device, setDevice] = useState<keyof typeof DEVICES>('desktop');
   const [leftOpen, setLeftOpen] = useState(false);
+  const [css, setCss] = useState('');
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const { data: ai } = useAiStatus();
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('landing.manage');
   const [dirty, setDirty] = useState(false);
   const loaded = useRef(false);
   const [canvasW, setCanvasW] = useState(1200);
@@ -63,7 +74,7 @@ export default function LandingPageEditor() {
     if (!data?.page || loaded.current) return;
     loaded.current = true;
     const { content, custom_html, ...rest } = data.page;
-    setMeta(rest as any); setHtml(custom_html || '');
+    setMeta(rest as any); setHtml(custom_html || ''); setCss((rest as any).custom_css || '');
     setH(hist.init(isV2(content) ? content : contentFromTemplate(rest.template_key && rest.template_key !== 'blank' ? rest.template_key : 'classic')));
     if (!isV2(content)) setDirty(true);
   }, [data]);
@@ -80,10 +91,10 @@ export default function LandingPageEditor() {
   const save = useMutation({
     mutationFn: async (over?: Partial<LandingPage>) => {
       if (!meta || !content) throw new Error('Not loaded');
-      const res = await landingApi.save({ ...meta, ...over, content, custom_html: html } as any);
+      const res = await landingApi.save({ ...meta, ...over, content, custom_html: html, custom_css: css } as any);
       return res.page;
     },
-    onSuccess: (p) => { setMeta((m) => (m ? { ...m, status: p.status, slug: p.slug, updated_at: p.updated_at } : m)); setDirty(false); toast.success('Saved'); },
+    onSuccess: (p) => { setMeta((m) => (m ? { ...m, status: p.status, slug: p.slug, updated_at: p.updated_at, publish_at: p.publish_at } : m)); setDirty(false); setPublishOpen(false); toast.success(p.status === 'published' ? 'Saved and live' : p.status === 'scheduled' ? 'Scheduled' : 'Saved'); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -95,6 +106,8 @@ export default function LandingPageEditor() {
     const s = findSection(content, selected); if (s) return { kind: 'section' as const, n: s };
     return null;
   }, [content, selected]);
+
+  const selectedSection = useMemo(() => (content && selected ? sectionOf(content, selected) : null), [content, selected]);
 
   const addWidget = (type: WidgetType, colId?: string, index?: number) => {
     const w = newWidget(type);
@@ -164,7 +177,7 @@ export default function LandingPageEditor() {
   // ---------- left panel
   const leftPanel = (
     <Tabs defaultValue="add" className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="m-2 grid grid-cols-3"><TabsTrigger value="add">Add</TabsTrigger><TabsTrigger value="layers">Layers</TabsTrigger><TabsTrigger value="page">Page</TabsTrigger></TabsList>
+      <TabsList className={`m-2 grid ${ai?.enabled ? 'grid-cols-4' : 'grid-cols-3'}`}><TabsTrigger value="add">Add</TabsTrigger><TabsTrigger value="layers">Layers</TabsTrigger><TabsTrigger value="page">Page</TabsTrigger>{ai?.enabled && <TabsTrigger value="ai">AI</TabsTrigger>}</TabsList>
       <TabsContent value="add" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-6">
         {PALETTE.map((g) => (
           <div key={g.group}>
@@ -187,8 +200,10 @@ export default function LandingPageEditor() {
               </button>))}
           </div>
         </div>
+        <BlocksPanel canSave={canManage} selectedSection={selectedSection} onInsert={(sec) => { const f = freshSection(sec); commit((c) => addSection(c, f, selected ? sectionOf(c, selected)?.id : null)); setSelected(f.id); setLeftOpen(false); }} />
         <p className="text-xs text-muted-foreground">Click to add after the selected item, or drag a widget onto the page. Click any text on the page to type directly.</p>
       </TabsContent>
+      {ai?.enabled && <TabsContent value="ai" className="min-h-0 flex-1 overflow-y-auto px-3 pb-6"><AiAssistant content={content} selected={selected} onApply={commit} /></TabsContent>}
       <TabsContent value="layers" className="min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {content.sections.map((s, si) => (
           <div key={s.id} className="mb-1">
@@ -220,6 +235,9 @@ export default function LandingPageEditor() {
         <div className="space-y-2 rounded-lg border p-2"><p className="text-xs font-semibold">Start over with a template</p>
           <Select value="" onValueChange={(k) => { if (confirm('Replace all sections with this template? You can undo with Ctrl+Z.')) { commit(() => contentFromTemplate(k)); setSelected(null); setMeta((m) => (m ? { ...m, template_key: k } : m)); } }}>
             <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Pick a template…" /></SelectTrigger><SelectContent>{TEMPLATES.map((t) => <SelectItem key={t.key} value={t.key}>{t.name}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2 rounded-lg border p-2"><p className="text-xs font-semibold">Custom CSS (advanced)</p>
+          <Textarea value={css} onChange={(e) => { setCss(e.target.value); setDirty(true); }} rows={4} spellCheck={false} className="font-mono text-xs" placeholder=".lp h1 { letter-spacing: -1px }" />
+          <p className="text-xs text-muted-foreground">Applies to this page only. Imports and scripts are removed when saved.</p></div>
         <div className="space-y-2 rounded-lg border p-2"><div className="flex items-center justify-between"><span className="text-xs font-semibold">Paste your own HTML instead</span>
           <Switch checked={htmlMode} onCheckedChange={(v) => { setMeta({ ...meta, mode: v ? 'html' : 'builder' }); setDirty(true); if (v && !html) setHtml('<section style="font-family:sans-serif;padding:48px 20px;text-align:center"><h1>Your headline</h1><p>Paste the page HTML from your AI tool here.</p><a href="#order" data-order style="display:inline-block;background:#16a34a;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none">Order now</a></section>'); }} /></div>
           <p className="text-xs text-muted-foreground">Paste a full page made with any AI tool. It runs in a safe frame; the order form is added under it automatically. Buttons with <code>data-order</code> or a link to <code>#order</code> scroll to the form.</p></div>
@@ -242,8 +260,10 @@ export default function LandingPageEditor() {
         </div>
         <Button size="sm" variant="outline" asChild className="hidden sm:inline-flex"><a href={`${getPublicOrigin()}/lp/${meta.slug}`} target="_blank" rel="noreferrer"><Eye className="mr-1 h-4 w-4" />View</a></Button>
         <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate(undefined)}>{save.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save{dirty ? ' •' : ''}</Button>
-        <Button size="sm" disabled={save.isPending} variant={meta.status === 'published' ? 'secondary' : 'default'} onClick={() => save.mutate({ status: meta.status === 'published' ? 'draft' : 'published' })}>
-          {meta.status === 'published' ? <><EyeOff className="mr-1 h-4 w-4" />Unpublish</> : 'Publish'}</Button>
+        <Button size="icon" variant="ghost" className="h-8 w-8" title="Version history" onClick={() => setHistoryOpen(true)}><HistoryIcon className="h-4 w-4" /></Button>
+        {canManage && (meta.status === 'published' || meta.status === 'scheduled'
+          ? <Button size="sm" disabled={save.isPending} variant="secondary" onClick={() => save.mutate({ status: 'draft', publish_at: null })}><EyeOff className="mr-1 h-4 w-4" />{meta.status === 'scheduled' ? 'Cancel schedule' : 'Unpublish'}</Button>
+          : <Button size="sm" disabled={save.isPending} onClick={() => setPublishOpen(true)}>Publish</Button>)}
       </div>
 
       <div className="flex min-h-0 flex-1">
@@ -277,6 +297,8 @@ export default function LandingPageEditor() {
         {node && !htmlMode && (
           <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[58vh] flex-col rounded-t-2xl border-t bg-background shadow-2xl lg:static lg:h-auto lg:w-80 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
             <div className="flex justify-end lg:hidden"><Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelected(null)}><X className="h-4 w-4" /></Button></div>
+            {ai?.enabled && node.kind === 'widget' && ['heading', 'text', 'button'].includes((node.n as Widget).type) && typeof (node.n as Widget).props.text === 'string' && (
+              <AiRewrite text={(node.n as Widget).props.text} productId={meta.product_id} onText={(v) => commit((c) => setProps(c, node.n.id, 'text', v))} />)}
             <Inspector node={node} theme={theme}
               setProp={(p, v) => commit((c) => setProps(c, node.n.id, p, v))}
               style={effectiveStyle(node.n.style, device)} device={device}
@@ -288,6 +310,11 @@ export default function LandingPageEditor() {
           </aside>
         )}
       </div>
+      <PublishDialog open={publishOpen} onClose={() => setPublishOpen(false)} busy={save.isPending}
+        items={auditPage(content, { product_id: meta.product_id, seo_title: meta.seo_title, seo_description: meta.seo_description, mode: meta.mode })}
+        onPublish={(status, publishAt) => save.mutate({ status, publish_at: publishAt ?? null })} />
+      <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} pageId={meta.id}
+        onRestore={(r) => { commit(() => r.content); setHtml(r.custom_html || ''); setCss(r.custom_css || ''); setSelected(null); }} />
     </div>
   );
 }
