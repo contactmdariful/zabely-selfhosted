@@ -10,8 +10,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Landing pages (/functions/v1/landing-pages).
- *  - public:  get (published page by slug, plus its product), view (count a visit)
- *  - staff:   list, load, save, delete, duplicate (drafts are visible to staff only)
+ *  - public:  get (live page by slug, plus its product and the public settings), view (count a visit)
+ *  - landing.view:   list, load, revisions, revision, blocks_list, stats, settings_get
+ *  - landing.manage: save, delete (to trash), restore, purge, duplicate, block_save, block_delete, settings_save
+ * A page is live when it is published, or scheduled and its time has come. Trashed pages are never live.
  * A page is a list of blocks (content JSON) or pasted HTML. Nothing here touches orders, tracking or the product itself.
  */
 final class LandingPages extends EdgeFunction
@@ -39,13 +41,29 @@ final class LandingPages extends EdgeFunction
             if ($deny = $this->denyUnlessStaff($request)) {
                 return $deny;
             }
+            $manage = ['save', 'delete', 'restore', 'purge', 'duplicate', 'block_save', 'block_delete', 'settings_save'];
+            $need = in_array($action, $manage, true) ? 'landing.manage' : 'landing.view';
+            if (! $request->user()->access()->can($need)) {
+                return $this->json(['error' => 'You do not have permission for this'], 403);
+            }
+            $uid = (string) $request->user()->id;
 
             return match ($action) {
-                'list' => $this->json(['pages' => $this->list()]),
+                'list' => $this->json(['pages' => $this->list(! empty($b['trash']))]),
                 'load' => $this->load((string) ($b['id'] ?? '')),
-                'save' => $this->save($b),
-                'delete' => $this->delete((string) ($b['id'] ?? '')),
+                'save' => $this->save($b, $uid),
+                'delete' => $this->trash((string) ($b['id'] ?? ''), true),
+                'restore' => $this->trash((string) ($b['id'] ?? ''), false),
+                'purge' => $this->purge((string) ($b['id'] ?? '')),
                 'duplicate' => $this->duplicate((string) ($b['id'] ?? '')),
+                'revisions' => $this->revisions((string) ($b['id'] ?? '')),
+                'revision' => $this->revision((string) ($b['revision_id'] ?? '')),
+                'blocks_list' => $this->json(['blocks' => $this->blocks()]),
+                'block_save' => $this->blockSave($b, $uid),
+                'block_delete' => $this->blockDelete((string) ($b['id'] ?? '')),
+                'stats' => $this->stats((int) ($b['days'] ?? 30)),
+                'settings_get' => $this->json(['settings' => $this->settings()]),
+                'settings_save' => $this->settingsSave($b),
                 default => $this->json(['error' => 'Invalid action'], 400),
             };
         } catch (\Throwable $e) {
@@ -65,18 +83,47 @@ final class LandingPages extends EdgeFunction
     private function get(Request $request, string $slug): Response
     {
         $p = DB::table('landing_pages')->where('slug', $slug)->first();
-        if (! $p || ($p->status !== 'published' && ! $this->isStaff($request))) {
+        if (! $p || (! self::isLive($p) && ! $this->isStaff($request))) {
             return $this->json(['error' => 'Not found'], 404);
         }
 
-        return $this->json(['page' => $this->shape($p, true), 'product' => $this->product($p->product_id)]);
+        return $this->json([
+            'page' => $this->shape($p, true),
+            'product' => $this->product($p->product_id),
+            'settings' => $this->publicSettings(),
+        ]);
     }
 
     private function view(string $slug): Response
     {
-        DB::table('landing_pages')->where('slug', $slug)->where('status', 'published')->increment('views');
+        $p = DB::table('landing_pages')->where('slug', $slug)->first();
+        if ($p && self::isLive($p)) {
+            DB::table('landing_pages')->where('id', $p->id)->increment('views');
+            $day = now('Asia/Dhaka')->toDateString();
+            $n = DB::table('landing_page_views')->where('page_id', $p->id)->where('day', $day)->increment('views');
+            if (! $n) {
+                try {
+                    DB::table('landing_page_views')->insert(['page_id' => $p->id, 'day' => $day, 'views' => 1]);
+                } catch (\Throwable) {
+                    DB::table('landing_page_views')->where('page_id', $p->id)->where('day', $day)->increment('views');
+                }
+            }
+        }
 
         return $this->json(['ok' => true]);
+    }
+
+    /** Published, or scheduled and due, and not in the trash. */
+    public static function isLive(object $p): bool
+    {
+        if ($p->deleted_at ?? null) {
+            return false;
+        }
+        if ($p->status === 'published') {
+            return true;
+        }
+
+        return $p->status === 'scheduled' && $p->publish_at && $p->publish_at <= now('UTC')->format('Y-m-d H:i:s');
     }
 
     /** Only what a visitor may see of the product: no cost, no stock counts, no staff fields. */
@@ -110,19 +157,25 @@ final class LandingPages extends EdgeFunction
             'template_key' => $p->template_key, 'mode' => $p->mode, 'status' => $p->status,
             'seo_title' => $p->seo_title, 'seo_description' => $p->seo_description, 'og_image' => $p->og_image,
             'noindex' => (bool) $p->noindex, 'views' => (int) $p->views, 'updated_at' => $p->updated_at,
+            'publish_at' => $p->publish_at ? str_replace(' ', 'T', $p->publish_at).'Z' : null,
+            'deleted_at' => $p->deleted_at ?? null, 'live' => self::isLive($p),
         ];
         if ($full) {
             $c = $p->content;
             $out['content'] = is_string($c) ? (json_decode($c, true) ?: new \stdClass) : ($c ?? new \stdClass);
             $out['custom_html'] = $p->custom_html;
+            $out['custom_css'] = $p->custom_css;
         }
 
         return $out;
     }
 
-    private function list(): array
+    private function list(bool $trash): array
     {
-        return DB::table('landing_pages')->orderByDesc('updated_at')->get()->map(fn ($p) => $this->shape($p, false))->all();
+        $q = DB::table('landing_pages');
+        $trash ? $q->whereNotNull('deleted_at') : $q->whereNull('deleted_at');
+
+        return $q->orderByDesc('updated_at')->get()->map(fn ($p) => $this->shape($p, false))->all();
     }
 
     private function load(string $id): Response
@@ -132,7 +185,7 @@ final class LandingPages extends EdgeFunction
         return $p ? $this->json(['page' => $this->shape($p, true)]) : $this->json(['error' => 'Not found'], 404);
     }
 
-    private function save(array $b): Response
+    private function save(array $b, string $uid = ''): Response
     {
         $title = trim((string) ($b['title'] ?? ''));
         if ($title === '' || mb_strlen($title) > 200) {
@@ -145,7 +198,16 @@ final class LandingPages extends EdgeFunction
             return $this->json(['error' => 'This address is reserved'], 422);
         }
         $mode = ($b['mode'] ?? 'builder') === 'html' ? 'html' : 'builder';
-        $status = ($b['status'] ?? 'draft') === 'published' ? 'published' : 'draft';
+        $status = in_array($b['status'] ?? 'draft', ['published', 'scheduled'], true) ? $b['status'] : 'draft';
+        $publishAt = null;
+        if ($status === 'scheduled') {
+            try {
+                $publishAt = \Carbon\Carbon::parse((string) ($b['publish_at'] ?? ''))->utc()->format('Y-m-d H:i:s');
+            } catch (\Throwable) {
+                return $this->json(['error' => 'Choose a valid date and time to publish'], 422);
+            }
+        }
+        $css = self::cleanCss((string) ($b['custom_css'] ?? ''));
         $content = $b['content'] ?? new \stdClass;
         $contentJson = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $html = (string) ($b['custom_html'] ?? '');
@@ -160,7 +222,8 @@ final class LandingPages extends EdgeFunction
         $row = [
             'slug' => $slug, 'title' => $title, 'product_id' => $productId,
             'template_key' => substr((string) ($b['template_key'] ?? 'classic'), 0, 40),
-            'mode' => $mode, 'status' => $status, 'content' => $contentJson, 'custom_html' => $html !== '' ? $html : null,
+            'mode' => $mode, 'status' => $status, 'publish_at' => $publishAt, 'content' => $contentJson,
+            'custom_html' => $html !== '' ? $html : null, 'custom_css' => $css !== '' ? $css : null,
             'seo_title' => substr((string) ($b['seo_title'] ?? ''), 0, 200) ?: null,
             'seo_description' => substr((string) ($b['seo_description'] ?? ''), 0, 400) ?: null,
             'og_image' => substr((string) ($b['og_image'] ?? ''), 0, 500) ?: null,
@@ -177,15 +240,187 @@ final class LandingPages extends EdgeFunction
             $id = (string) Str::uuid();
             DB::table('landing_pages')->insert($row + ['id' => $id, 'created_at' => $now]);
         }
+        $this->snapshot($id, $row, $uid, $now);
 
         return $this->load($id);
     }
 
-    private function delete(string $id): Response
+    private function trash(string $id, bool $to): Response
     {
-        DB::table('landing_pages')->where('id', $id)->delete();
+        DB::table('landing_pages')->where('id', $id)->update(['deleted_at' => $to ? now('UTC')->format('Y-m-d H:i:s') : null]);
 
         return $this->json(['ok' => true]);
+    }
+
+    /** Permanent delete: only from the trash. */
+    private function purge(string $id): Response
+    {
+        $n = DB::table('landing_pages')->where('id', $id)->whereNotNull('deleted_at')->delete();
+        if ($n) {
+            DB::table('landing_page_revisions')->where('page_id', $id)->delete();
+            DB::table('landing_page_views')->where('page_id', $id)->delete();
+        }
+
+        return $this->json(['ok' => (bool) $n]);
+    }
+
+    /** CSS typed by staff for one page: no imports, no script-like values, cannot close the style tag. */
+    public static function cleanCss(string $css): string
+    {
+        $css = mb_substr($css, 0, 40_000);
+        $css = preg_replace('/<\/?\s*style[^>]*>/i', '', $css) ?? '';
+        $css = preg_replace('/@import[^;]*;?/i', '', $css) ?? '';
+        $css = preg_replace('/(expression\s*\(|javascript\s*:|behavior\s*:|-moz-binding)/i', '', $css) ?? '';
+
+        return trim(str_replace(['<', '>'], '', $css));
+    }
+
+    private function snapshot(string $id, array $row, string $uid, string $now): void
+    {
+        $hash = md5(($row['content'] ?? '').'|'.($row['custom_html'] ?? '').'|'.($row['custom_css'] ?? '').'|'.$row['title']);
+        $last = DB::table('landing_page_revisions')->where('page_id', $id)->orderByDesc('created_at')->first();
+        if ($last && $last->hash === $hash) {
+            return;
+        }
+        DB::table('landing_page_revisions')->insert([
+            'id' => (string) Str::uuid(), 'page_id' => $id, 'title' => $row['title'], 'status' => $row['status'], 'hash' => $hash,
+            'content' => $row['content'], 'custom_html' => $row['custom_html'], 'custom_css' => $row['custom_css'],
+            'created_by' => $uid !== '' ? $uid : null, 'created_at' => $now,
+        ]);
+        $old = DB::table('landing_page_revisions')->where('page_id', $id)->orderByDesc('created_at')->skip(25)->take(100)->pluck('id')->all();
+        if ($old) {
+            DB::table('landing_page_revisions')->whereIn('id', $old)->delete();
+        }
+    }
+
+    private function revisions(string $id): Response
+    {
+        $rows = DB::table('landing_page_revisions as r')->leftJoin('users as u', 'u.id', '=', 'r.created_by')
+            ->where('r.page_id', $id)->orderByDesc('r.created_at')->limit(25)
+            ->get(['r.id', 'r.title', 'r.status', 'r.created_at', 'u.email']);
+
+        return $this->json(['revisions' => $rows->map(fn ($r) => [
+            'id' => $r->id, 'title' => $r->title, 'status' => $r->status,
+            'created_at' => str_replace(' ', 'T', $r->created_at).'Z', 'by' => $r->email,
+        ])->all()]);
+    }
+
+    private function revision(string $id): Response
+    {
+        $r = DB::table('landing_page_revisions')->where('id', $id)->first();
+        if (! $r) {
+            return $this->json(['error' => 'Not found'], 404);
+        }
+        $c = $r->content;
+
+        return $this->json(['revision' => [
+            'id' => $r->id, 'title' => $r->title,
+            'content' => is_string($c) ? (json_decode($c, true) ?: new \stdClass) : new \stdClass,
+            'custom_html' => $r->custom_html, 'custom_css' => $r->custom_css,
+        ]]);
+    }
+
+    private function blocks(): array
+    {
+        return DB::table('landing_blocks')->orderByDesc('created_at')->get()->map(fn ($r) => [
+            'id' => $r->id, 'name' => $r->name, 'section' => json_decode($r->section, true), 'created_at' => $r->created_at,
+        ])->all();
+    }
+
+    private function blockSave(array $b, string $uid): Response
+    {
+        $name = trim((string) ($b['name'] ?? ''));
+        $section = json_encode($b['section'] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($name === '' || mb_strlen($name) > 120 || ! is_array($b['section'] ?? null) || strlen($section) > 200_000) {
+            return $this->json(['error' => 'Give the block a name and choose a section'], 422);
+        }
+        DB::table('landing_blocks')->insert(['id' => (string) Str::uuid(), 'name' => $name, 'section' => $section,
+            'created_by' => $uid ?: null, 'created_at' => now('UTC')->format('Y-m-d H:i:s')]);
+
+        return $this->json(['blocks' => $this->blocks()]);
+    }
+
+    private function blockDelete(string $id): Response
+    {
+        DB::table('landing_blocks')->where('id', $id)->delete();
+
+        return $this->json(['blocks' => $this->blocks()]);
+    }
+
+    /**
+     * Per page: visits and orders in the last N days (0 = all time).
+     * An order belongs to a page when the address it came from (meta_landing_url) is that page's /lp/<slug>.
+     */
+    private function stats(int $days): Response
+    {
+        $days = max(0, min(365, $days));
+        $since = $days > 0 ? now('Asia/Dhaka')->subDays($days - 1)->startOfDay() : null;
+        $out = [];
+        foreach (DB::table('landing_pages')->whereNull('deleted_at')->get() as $p) {
+            $views = $days > 0
+                ? (int) DB::table('landing_page_views')->where('page_id', $p->id)->where('day', '>=', $since->toDateString())->sum('views')
+                : (int) $p->views;
+            $at = '%/lp/'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $p->slug);
+            // the slug must end there: /lp/honey is not /lp/honey-offer
+            $q = DB::table('orders')->where(fn ($w) => $w->where('meta_landing_url', 'like', $at)
+                ->orWhere('meta_landing_url', 'like', $at.'?%')->orWhere('meta_landing_url', 'like', $at.'/%')->orWhere('meta_landing_url', 'like', $at.'#%'));
+            if ($since) {
+                $q->where('created_at', '>=', $since->copy()->utc()->format('Y-m-d H:i:s'));
+            }
+            $all = (clone $q)->whereNotIn('status', ['abandoned'])->count();
+            $cancelled = (clone $q)->where('status', 'cancelled')->count();
+            $delivered = (clone $q)->whereIn('status', ['delivered', 'partial_delivered'])->count();
+            $revenue = (float) (clone $q)->whereNotIn('status', ['abandoned', 'cancelled'])->sum('total');
+            $out[] = [
+                'id' => $p->id, 'title' => $p->title, 'slug' => $p->slug, 'live' => self::isLive($p), 'views' => $views,
+                'orders' => $all, 'cancelled' => $cancelled, 'delivered' => $delivered, 'revenue' => round($revenue, 2),
+                'conversion' => $views > 0 ? round($all / $views * 100, 2) : null,
+            ];
+        }
+
+        return $this->json(['days' => $days, 'pages' => $out]);
+    }
+
+    private const DEFAULT_SETTINGS = [
+        'stickyBar' => ['enabled' => true, 'label' => ''],
+        'floating' => ['whatsapp' => '', 'call' => '', 'message' => '', 'mobile' => true, 'desktop' => true],
+        'keepCart' => false,
+        'defaultOg' => '',
+        'defaultButton' => '',
+    ];
+
+    public function settings(): array
+    {
+        $row = DB::table('landing_settings')->where('key', 'general')->value('value');
+        $saved = is_string($row) ? (json_decode($row, true) ?: []) : [];
+
+        return array_replace_recursive(self::DEFAULT_SETTINGS, $saved);
+    }
+
+    /** What a visitor's page needs: no staff data. */
+    private function publicSettings(): array
+    {
+        return $this->settings();
+    }
+
+    private function settingsSave(array $b): Response
+    {
+        $in = is_array($b['settings'] ?? null) ? $b['settings'] : [];
+        $digits = fn ($v) => substr(preg_replace('/[^0-9+]/', '', (string) $v) ?? '', 0, 20);
+        $clean = [
+            'stickyBar' => ['enabled' => ! empty($in['stickyBar']['enabled']), 'label' => mb_substr(trim((string) ($in['stickyBar']['label'] ?? '')), 0, 40)],
+            'floating' => [
+                'whatsapp' => $digits($in['floating']['whatsapp'] ?? ''), 'call' => $digits($in['floating']['call'] ?? ''),
+                'message' => mb_substr(trim((string) ($in['floating']['message'] ?? '')), 0, 200),
+                'mobile' => ! empty($in['floating']['mobile']), 'desktop' => ! empty($in['floating']['desktop']),
+            ],
+            'keepCart' => ! empty($in['keepCart']),
+            'defaultOg' => mb_substr(trim((string) ($in['defaultOg'] ?? '')), 0, 500),
+            'defaultButton' => mb_substr(trim((string) ($in['defaultButton'] ?? '')), 0, 40),
+        ];
+        DB::table('landing_settings')->updateOrInsert(['key' => 'general'], ['value' => json_encode($clean, JSON_UNESCAPED_UNICODE), 'updated_at' => now('UTC')->format('Y-m-d H:i:s')]);
+
+        return $this->json(['settings' => $this->settings()]);
     }
 
     private function duplicate(string $id): Response
@@ -199,6 +434,8 @@ final class LandingPages extends EdgeFunction
         $new['slug'] = substr($p->slug, 0, 100).'-copy-'.Str::lower(Str::random(4));
         $new['title'] = $p->title.' (copy)';
         $new['status'] = 'draft';
+        $new['publish_at'] = null;
+        $new['deleted_at'] = null;
         $new['views'] = 0;
         $new['created_at'] = $new['updated_at'] = now('UTC')->format('Y-m-d H:i:s');
         DB::table('landing_pages')->insert($new);
