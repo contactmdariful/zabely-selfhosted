@@ -1,17 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Facebook, Instagram, Youtube, Phone, Mail, MapPin, Send, MessageCircle, Music2, Heart } from 'lucide-react';
+import { ChevronRight, CreditCard, Facebook, Instagram, Mail, MapPin, MessageCircle, Music2, Phone, Youtube } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useSiteInfo } from '@/hooks/useSettings';
-import { useFooterSettings, useFooterLinks, useNewsletterSubscribe } from '@/hooks/useFooterSettings';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-// sonner loads only when a message is shown (keeps it off every page's first load).
-const toast = {
-  error: (m: string) => void import('sonner').then(({ toast: t }) => t.error(m)),
-  success: (m: string) => void import('sonner').then(({ toast: t }) => t.success(m)),
-  info: (m: string) => void import('sonner').then(({ toast: t }) => t.info(m)),
-};
+import { useFooterSettings, useFooterLinks } from '@/hooks/useFooterSettings';
+import { DEFAULT_PAYMENT_IMAGE, parseFooterDesign } from '@/lib/footerDesign';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 
 const FALLBACK_LINKS: Record<string, { title: string; url: string }[]> = {
@@ -29,24 +22,52 @@ const FALLBACK_LINKS: Record<string, { title: string; url: string }[]> = {
   ],
 };
 
+const CSS = `
+.zf{position:relative;overflow:hidden}
+.zf-link{display:inline-flex;align-items:center;gap:.65rem;transition:color .2s,transform .2s}
+.zf-link svg{transition:transform .2s}
+.zf-link:hover{transform:translateX(2px)}
+.zf-link:hover svg{transform:translateX(3px)}
+.zf-soc{transition:transform .25s,box-shadow .25s,border-color .25s,background-color .25s}
+.zf-soc:hover{transform:translateY(-3px)}
+.zf-card{transition:transform .2s,border-color .2s,background-color .2s}
+a.zf-card:hover{transform:translateX(3px)}
+@keyframes zf-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes zf-drift{0%,100%{transform:translateX(0)}50%{transform:translateX(-28px)}}
+@keyframes zf-glow{0%,100%{opacity:.55}50%{opacity:.85}}
+[data-zf="pre"] .zf-rise{opacity:0}
+[data-zf="in"] .zf-rise{animation:zf-rise .65s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*90ms)}
+.zf-wave{animation:zf-drift 14s ease-in-out infinite,zf-glow 7s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){[data-zf] .zf-rise{animation:none;opacity:1}.zf-wave{animation:none}.zf-link,.zf-soc,.zf-card{transition:none}}
+`;
+
 const Footer = () => {
   const { t } = useLanguage();
   const { data: siteInfo } = useSiteInfo();
   const { data: footerSettings } = useFooterSettings();
   const { data: footerLinks } = useFooterLinks();
-  const newsletterSubscribe = useNewsletterSubscribe();
-  const [email, setEmail] = useState('');
+  const d = useMemo(() => parseFooterDesign(footerSettings?.design), [footerSettings?.design]);
+  const rootRef = useRef<HTMLElement>(null);
+
+  // Entrance animation: hidden only while we know the observer will reveal it.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (!d.animate || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.dataset.zf = 'off'; return; }
+    el.dataset.zf = 'pre';
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.dataset.zf = 'in'; io.disconnect(); } }, { threshold: 0.08 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [d.animate]);
 
   const siteName = siteInfo?.name_en || 'Zabely.com';
-  const footerLogoUrl = (siteInfo as any)?.footer_logo_url || (siteInfo as any)?.header_logo_url || (siteInfo as any)?.logo_url;
+  const ownFooterLogo = (siteInfo as any)?.footer_logo_url as string | undefined;
+  // A logo uploaded for the footer keeps its colours; the header logo is turned white to suit the dark footer.
+  const footerLogoUrl = ownFooterLogo || (siteInfo as any)?.header_logo_url || (siteInfo as any)?.logo_url;
   const footerLogoHeight = (siteInfo as any)?.footer_logo_height || 32;
-  const aboutText = footerSettings?.about_text_en || "Your trusted online shopping destination.";
+  const aboutText = footerSettings?.about_text_en || 'Your trusted online shopping destination.';
   const copyrightText = footerSettings?.copyright_text_en;
-
-  const paymentMethods = useMemo(() => {
-    const raw = footerSettings?.payment_methods || 'bKash,Nagad,COD';
-    return raw.split(',').map((m: string) => m.trim()).filter(Boolean);
-  }, [footerSettings?.payment_methods]);
+  const paymentImage = footerSettings?.payment_image_url || DEFAULT_PAYMENT_IMAGE;
 
   const groupedLinks = useMemo(() => {
     if (!footerLinks || footerLinks.length === 0) return {};
@@ -65,177 +86,144 @@ const Footer = () => {
         links.map((l, i) => ({ id: `fallback-${i}`, title_en: l.title, url: l.url, group_name_en: group, sort_order: i, is_active: true })),
       ] as const);
 
-  const hasSocialLinks = footerSettings?.facebook_url || footerSettings?.instagram_url || footerSettings?.youtube_url || footerSettings?.tiktok_url || footerSettings?.whatsapp_number;
-
-  const handleNewsletterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !email.includes('@')) { toast.error('Please enter a valid email'); return; }
-    try {
-      await newsletterSubscribe.mutateAsync(email);
-      toast.success('Successfully subscribed!');
-      setEmail('');
-    } catch (err: any) {
-      if (err.message === 'Already subscribed') toast.info('You are already subscribed');
-      else toast.error('Subscription failed');
-    }
-  };
-
   const whatsappLink = footerSettings?.whatsapp_number
     ? `https://wa.me/${footerSettings.whatsapp_number}${footerSettings.whatsapp_message ? `?text=${encodeURIComponent(footerSettings.whatsapp_message)}` : ''}`
     : null;
+  const hasSocialLinks = footerSettings?.facebook_url || footerSettings?.youtube_url || footerSettings?.instagram_url || footerSettings?.tiktok_url || whatsappLink;
+  const phone = footerSettings?.contact_phone || siteInfo?.phone;
+  const email = footerSettings?.contact_email || siteInfo?.email;
+  const address = footerSettings?.contact_address || siteInfo?.address;
+  const hasContact = d.showContact && (phone || email || address);
+  const cols = 1 + linkGroups.length + (hasContact ? 1 : 0);
+
+  const css = { '--zf-accent': d.accent, '--zf-card': d.card, '--zf-text': d.text } as React.CSSProperties;
+  const heading = (text: string, i: number) => (
+    <div className="zf-rise" style={{ '--i': i } as React.CSSProperties}>
+      <h4 className="text-[13px] font-bold uppercase tracking-wider" style={{ color: d.text }}>{text}</h4>
+      <div className="mt-2 h-[2px] w-9 rounded-full" style={{ background: d.accent }} />
+    </div>
+  );
 
   return (
-    <footer className="pb-20 lg:pb-0">
-      <div className="container flex gap-4 py-3"><Link to="/privacy/advertising" className="text-sm underline self-center">Advertising privacy & preferences · বাংলা</Link></div>
-      {/* Newsletter Strip — min-heights reserve space so async subscribe form / settings hydration cannot shift layout (CLS) */}
-      <div className="navy-gradient relative overflow-hidden min-h-[280px] sm:min-h-[200px]">
-        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14 relative z-10">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-8 max-w-4xl mx-auto">
-            <div className="text-center sm:text-left">
-              <h3 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
-                <span className="h-11 w-11 rounded-xl bg-primary/20 flex items-center justify-center">
-                  <Mail className="h-5 w-5 text-primary" />
-                </span>
-                Get the latest deals
-              </h3>
-              <p className="text-sm text-white/50 mt-2 ml-0 sm:ml-14">Subscribe for exclusive offers & updates</p>
-            </div>
-            <form className="flex w-full sm:w-auto gap-0" onSubmit={handleNewsletterSubmit}>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                className="h-13 w-full sm:w-72 rounded-l-full rounded-r-none border border-white/10 bg-white/[0.07] backdrop-blur-sm text-white placeholder:text-white/35 focus:ring-primary focus:border-primary/50"
-              />
-              <Button
-                type="submit"
-                className="shrink-0 h-13 px-8 rounded-l-none rounded-r-full font-bold brand-gradient border-0 text-white hover:opacity-90 transition-opacity"
-                disabled={newsletterSubscribe.isPending}
-              >
-                <Send className="h-4 w-4 mr-1.5" />
-                Subscribe
-              </Button>
-            </form>
-          </div>
-        </div>
-      </div>
+    <footer ref={rootRef} className="zf pb-20 lg:pb-0" style={{ ...css, background: `linear-gradient(180deg, ${d.bg}, ${d.bgTo})`, color: d.text }}>
+      <style>{CSS}</style>
 
-      {/* Main Footer — min-heights reserve space for the 4-column link/contact grid so async footer_links / settings queries don't push the copyright bar down (CLS) */}
-      <div className="relative" style={{ background: 'hsl(230 40% 10%)' }}>
-        <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] to-transparent pointer-events-none" />
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18 relative z-10 min-h-[820px] sm:min-h-[520px] lg:min-h-[360px]">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-14">
-            {/* Brand */}
-            <div className="space-y-6">
+      {d.showWave && (
+        <svg aria-hidden className="zf-wave pointer-events-none absolute -bottom-2 left-0 h-32 w-[130%] sm:h-44" viewBox="0 0 1600 220" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="zf-g" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stopColor={d.accent} stopOpacity="0" />
+              <stop offset=".55" stopColor={d.accent} stopOpacity=".22" />
+              <stop offset="1" stopColor={d.accent} stopOpacity=".8" />
+            </linearGradient>
+            <filter id="zf-b"><feGaussianBlur stdDeviation="14" /></filter>
+          </defs>
+          <path d="M0 190 C 300 160 520 215 820 190 C 1120 165 1300 80 1600 70 L1600 220 L0 220 Z" fill="url(#zf-g)" filter="url(#zf-b)" />
+          <path d="M0 200 C 300 170 520 218 820 198 C 1120 178 1300 100 1600 92" fill="none" stroke={d.accent} strokeOpacity=".45" strokeWidth="2" />
+        </svg>
+      )}
+
+      <div className="container relative z-10 mx-auto px-4 pt-9 sm:px-6 lg:px-8 lg:pt-11">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-7 lg:gap-0 lg:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))]" style={{ '--cols': cols } as React.CSSProperties}>
+          {/* Brand */}
+          <div className="col-span-2 space-y-4 lg:col-span-1 lg:pr-8">
+            <div className="zf-rise" style={{ '--i': 0 } as React.CSSProperties}>
               {footerLogoUrl ? (
                 <Link to="/" className="inline-block">
-                  <img src={getOptimizedImageUrl(footerLogoUrl, 240, 80)} alt={siteName} width={240} height={67} loading="lazy" decoding="async" style={{ height: `${footerLogoHeight}px` }} className="w-auto object-contain brightness-0 invert" />
+                  <img src={getOptimizedImageUrl(footerLogoUrl, 240, 80)} alt={siteName} width={240} height={67} loading="lazy" decoding="async" style={{ height: `${footerLogoHeight}px` }} className={`w-auto object-contain ${ownFooterLogo ? '' : 'brightness-0 invert'}`} />
                 </Link>
               ) : (
-                <Link to="/" className="inline-block">
-                  <span className="text-2xl font-bold tracking-tight text-white">{siteName}</span>
-                </Link>
-              )}
-              <p className="text-sm leading-relaxed text-white/45 max-w-xs">{aboutText}</p>
-
-              {hasSocialLinks && (
-                <div className="flex items-center gap-3 pt-2">
-                  <SocialIcon href={footerSettings?.facebook_url} label="Facebook"><Facebook className="h-[18px] w-[18px]" /></SocialIcon>
-                  <SocialIcon href={footerSettings?.instagram_url} label="Instagram"><Instagram className="h-[18px] w-[18px]" /></SocialIcon>
-                  <SocialIcon href={footerSettings?.youtube_url} label="YouTube"><Youtube className="h-[18px] w-[18px]" /></SocialIcon>
-                  <SocialIcon href={footerSettings?.tiktok_url} label="TikTok"><Music2 className="h-[18px] w-[18px]" /></SocialIcon>
-                  <SocialIcon href={whatsappLink} label="WhatsApp"><MessageCircle className="h-[18px] w-[18px]" /></SocialIcon>
-                </div>
+                <Link to="/" className="inline-block text-2xl font-extrabold tracking-tight">{siteName}</Link>
               )}
             </div>
+            <p className="zf-rise max-w-xs text-sm leading-snug opacity-80" style={{ '--i': 1 } as React.CSSProperties}>{aboutText}</p>
+            {d.showSocial && hasSocialLinks && (
+              <div className="zf-rise flex flex-wrap items-center gap-2.5" style={{ '--i': 2 } as React.CSSProperties}>
+                <SocialIcon href={footerSettings?.facebook_url} label="Facebook"><Facebook className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.youtube_url} label="YouTube"><Youtube className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.instagram_url} label="Instagram"><Instagram className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={footerSettings?.tiktok_url} label="TikTok"><Music2 className="h-4 w-4" /></SocialIcon>
+                <SocialIcon href={whatsappLink} label="WhatsApp"><MessageCircle className="h-4 w-4" /></SocialIcon>
+              </div>
+            )}
+          </div>
 
-            {/* Dynamic / Fallback link groups */}
-            {linkGroups.map(([groupName, links]) => (
-              <div key={groupName as string} className="space-y-5">
-                <div>
-                  <h4 className="text-sm font-bold uppercase tracking-widest text-white/90">{groupName as string}</h4>
-                  <div className="w-8 h-0.5 bg-primary rounded-full mt-2" />
-                </div>
-                <ul className="space-y-3">
-                  {(links as any[]).map((link: any) => (
-                    <li key={link.id}>
-                      {link.url.startsWith('/') ? (
-                        <Link to={link.url} className="text-sm text-white/45 hover:text-primary hover:pl-1 transition-all duration-200 inline-block">
-                          {link.title_en}
-                        </Link>
-                      ) : (
-                        <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-sm text-white/45 hover:text-primary hover:pl-1 transition-all duration-200 inline-block">
-                          {link.title_en}
-                        </a>
-                      )}
+          {/* Link groups (Policies, Quick Links … come from Footer Links in the admin) */}
+          {linkGroups.map(([groupName, links], gi) => (
+            <div key={groupName as string} className="space-y-4 lg:border-l lg:border-white/10 lg:px-8">
+              {heading(groupName as string, gi + 1)}
+              <ul className="space-y-2.5">
+                {(links as any[]).map((link: any, li: number) => {
+                  const inner = (<><ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={3} style={{ color: d.accent }} /><span>{link.title_en}</span></>);
+                  const cls = 'zf-link text-sm opacity-85 hover:opacity-100';
+                  return (
+                    <li key={link.id} className="zf-rise" style={{ '--i': gi + 2 + li * 0.4 } as React.CSSProperties}>
+                      {link.url.startsWith('/')
+                        ? <Link to={link.url} className={cls}>{inner}</Link>
+                        : <a href={link.url} target="_blank" rel="noopener noreferrer" className={cls}>{inner}</a>}
                     </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
 
-            {/* Contact */}
-            <div className="space-y-5">
-              <div>
-                <h4 className="text-sm font-bold uppercase tracking-widest text-white/90">{t('footer.contact')}</h4>
-                <div className="w-8 h-0.5 bg-primary rounded-full mt-2" />
-              </div>
-              <ul className="space-y-3">
-                {(footerSettings?.contact_phone || siteInfo?.phone) && (
-                  <li>
-                    <a href={`tel:${footerSettings?.contact_phone || siteInfo?.phone}`}
-                      className="flex items-center gap-3 text-sm text-white/45 hover:text-primary transition-all rounded-lg bg-white/[0.04] hover:bg-white/[0.07] p-3">
-                      <span className="h-8 w-8 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
-                        <Phone className="h-4 w-4 text-primary" />
-                      </span>
-                      <span>{footerSettings?.contact_phone || siteInfo?.phone}</span>
+          {/* Contact */}
+          {hasContact && (
+            <div className="col-span-2 space-y-4 lg:col-span-1 lg:border-l lg:border-white/10 lg:pl-8">
+              {heading(t('footer.contact'), linkGroups.length + 1)}
+              <ul className="space-y-2.5">
+                {phone && (
+                  <li className="zf-rise" style={{ '--i': 3 } as React.CSSProperties}>
+                    <a href={`tel:${phone}`} className="zf-card flex items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm" style={{ background: d.card }}>
+                      <Phone className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span>{phone}</span>
                     </a>
                   </li>
                 )}
-                {(footerSettings?.contact_email || siteInfo?.email) && (
-                  <li>
-                    <a href={`mailto:${footerSettings?.contact_email || siteInfo?.email}`}
-                      className="flex items-center gap-3 text-sm text-white/45 hover:text-primary transition-all rounded-lg bg-white/[0.04] hover:bg-white/[0.07] p-3 min-w-0">
-                      <span className="h-8 w-8 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
-                        <Mail className="h-4 w-4 text-primary" />
-                      </span>
-                      <span className="break-all min-w-0">{footerSettings?.contact_email || siteInfo?.email}</span>
+                {email && (
+                  <li className="zf-rise" style={{ '--i': 4 } as React.CSSProperties}>
+                    <a href={`mailto:${email}`} className="zf-card flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm" style={{ background: d.card }}>
+                      <Mail className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span className="min-w-0 break-all">{email}</span>
                     </a>
                   </li>
                 )}
-                {(footerSettings?.contact_address || siteInfo?.address) && (
-                  <li>
-                    <div className="flex items-start gap-3 text-sm text-white/45 rounded-lg bg-white/[0.04] p-3">
-                      <span className="h-8 w-8 rounded-lg bg-primary/15 flex items-center justify-center shrink-0 mt-0.5">
-                        <MapPin className="h-4 w-4 text-primary" />
-                      </span>
-                      <span className="leading-relaxed">{footerSettings?.contact_address || siteInfo?.address}</span>
+                {address && (
+                  <li className="zf-rise" style={{ '--i': 5 } as React.CSSProperties}>
+                    <div className="zf-card flex items-center gap-3 rounded-xl border border-white/10 px-4 py-2.5 text-sm leading-snug" style={{ background: d.card }}>
+                      <MapPin className="h-5 w-5 shrink-0" style={{ color: d.accent }} /><span>{address}</span>
                     </div>
                   </li>
                 )}
               </ul>
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Bottom bar */}
-        <div className="border-t border-white/[0.08]">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <p className="text-sm text-white/30 flex items-center gap-1.5">
-                {copyrightText || `© ${new Date().getFullYear()} ${siteName}. ${t('footer.rights')}.`}
-              </p>
-              <div className="flex items-center gap-2 flex-wrap">
-                {paymentMethods.map((m: string) => (
-                  <span key={m} className="px-3.5 py-1.5 rounded-full border border-white/10 bg-gradient-to-r from-white/[0.06] to-white/[0.02] text-xs font-semibold text-white/50 tracking-wide">
-                    {m}
-                  </span>
-                ))}
+        {/* We Accept */}
+        {d.showPayment && (
+          <div className="zf-rise mt-8 flex flex-col gap-3 rounded-2xl px-4 py-3 shadow-[0_10px_40px_-12px_rgba(0,0,0,.6)] sm:flex-row sm:items-center sm:gap-5 sm:px-6" style={{ background: d.payBg, color: d.payText, '--i': 6 } as React.CSSProperties}>
+            <div className="flex shrink-0 items-center gap-4 sm:border-r sm:pr-5" style={{ borderColor: `${d.payText}26` }}>
+              {d.payIcon && <CreditCard className="h-8 w-8" strokeWidth={1.8} style={{ color: d.accent }} />}
+              <div className="leading-tight">
+                <p className="text-base font-bold">{d.payTitle}</p>
+                <p className="text-xs opacity-60">{d.paySub}</p>
               </div>
             </div>
+            <div className="min-w-0 flex-1 overflow-x-auto sm:flex sm:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <img src={paymentImage} alt="Accepted payment methods: Visa, Mastercard, American Express, UnionPay, bKash, Nagad, Rocket, Upay, Cash on Delivery"
+                loading="lazy" decoding="async"
+                className="block h-[var(--hm)] w-auto max-w-none object-contain sm:h-[var(--h)] sm:max-w-full"
+                style={{ '--h': `${d.payImgH}px`, '--hm': `${d.payImgHM}px` } as React.CSSProperties} />
+            </div>
           </div>
+        )}
+
+        {/* Bottom bar */}
+        <div className="relative z-10 mt-6 border-t border-white/15 py-4 text-center">
+          <p className="text-xs opacity-80 sm:text-sm">
+            {copyrightText || `© ${new Date().getFullYear()} ${siteName}. ${t('footer.rights')}.`}
+            {d.cookieLabel && <> <span className="mx-1 hidden opacity-50 sm:inline">·</span><Link to="/privacy/advertising" className="mt-1 block underline-offset-4 opacity-80 hover:underline hover:opacity-100 sm:mt-0 sm:inline">{d.cookieLabel}</Link></>}
+          </p>
         </div>
       </div>
     </footer>
@@ -245,9 +233,8 @@ const Footer = () => {
 const SocialIcon = ({ href, label, children }: { href: string | null | undefined; label: string; children: React.ReactNode }) => {
   if (!href) return null;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer"
-      className="h-10 w-10 rounded-full border border-white/10 bg-white/[0.05] flex items-center justify-center text-white/50 hover:text-primary hover:border-primary/40 hover:bg-primary/10 hover:shadow-[0_0_16px_-4px_hsl(var(--primary)/0.4)] hover:scale-110 transition-all duration-300"
-      aria-label={label}>
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label}
+      className="zf-soc flex h-10 w-10 items-center justify-center rounded-lg border border-white/30 bg-white/[0.03] hover:border-[var(--zf-accent)] hover:bg-[var(--zf-accent)]/10 hover:shadow-[0_0_22px_-4px_var(--zf-accent)]">
       {children}
     </a>
   );

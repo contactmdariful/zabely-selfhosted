@@ -16,6 +16,9 @@ export interface FooterSettings {
   about_text_en: string | null;
   payment_methods: string | null;
   whatsapp_message: string | null;
+  payment_image_url: string | null;
+  /** JSON text; read it with parseFooterDesign. */
+  design: string | null;
 }
 
 export interface FooterLink {
@@ -33,7 +36,7 @@ export const useFooterSettings = () => {
     queryFn: () => viaBoot('footer_settings', async () => {
       const { data, error } = await supabase
         .from('footer_settings')
-        .select('id, contact_phone, contact_email, contact_address, facebook_url, instagram_url, youtube_url, tiktok_url, whatsapp_number, copyright_text_en, about_text_en, payment_methods, whatsapp_message')
+        .select('id, contact_phone, contact_email, contact_address, facebook_url, instagram_url, youtube_url, tiktok_url, whatsapp_number, copyright_text_en, about_text_en, payment_methods, whatsapp_message, payment_image_url, design')
         .maybeSingle();
       
       if (error) throw error;
@@ -165,54 +168,6 @@ export const useReorderFooterLinks = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['footer-links'] });
-    },
-  });
-};
-
-export const useNewsletterSubscribers = () => {
-  return useQuery({
-    queryKey: ['newsletter-subscribers'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('newsletter_subscribers')
-        .select('*')
-        .order('subscribed_at', { ascending: false });
-      
-      if (error) throw error;
-      return data;
-    },
-  });
-};
-
-export const useDeleteNewsletterSubscriber = () => {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('newsletter_subscribers')
-        .delete()
-        .eq('id', id);
-      
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['newsletter-subscribers'] });
-    },
-  });
-};
-
-export const useNewsletterSubscribe = () => {
-  return useMutation({
-    mutationFn: async (email: string) => {
-      const { error } = await supabase
-        .from('newsletter_subscribers' as any)
-        .insert([{ email }]);
-      
-      if (error) {
-        if (error.code === '23505') throw new Error('Already subscribed');
-        throw error;
-      }
     },
   });
 };

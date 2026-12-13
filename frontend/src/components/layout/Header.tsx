@@ -14,6 +14,8 @@ import CartPopover from './CartPopover';
 import { cn } from '@/lib/utils';
 import logoFallback from '@/assets/logo.png';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
+import SearchSuggestions, { useSuggestions } from '@/components/layout/SearchSuggestions';
+import type { Suggestion } from '@/lib/searchSuggest';
 
 const Header = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -32,15 +34,38 @@ const Header = () => {
   const location = useLocation();
   useEffect(() => { setSearchOpen(false); }, [location.pathname]);
 
+  // Suggestions: which of the three search boxes has focus, and the highlighted row (-1 = none).
+  const [focused, setFocused] = useState<'' | 'desktop' | 'mobile' | 'drawer'>('');
+  const [activeIdx, setActiveIdx] = useState(-1);
+  const sugg = useSuggestions(searchQuery);
+  useEffect(() => { setActiveIdx(-1); }, [searchQuery]);
+
+  const finishSearch = () => { setSearchQuery(''); setSearchOpen(false); setMobileMenuOpen(false); setFocused(''); };
+  const goAll = () => {
+    if (!searchQuery.trim()) return;
+    navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
+    finishSearch();
+  };
+  const pick = (s: Suggestion) => { navigate(`/product/${s.slug}`); finishSearch(); };
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/shop?search=${encodeURIComponent(searchQuery)}`);
-      setSearchQuery('');
-      setSearchOpen(false);
-      setMobileMenuOpen(false);
-    }
+    if (focused && activeIdx >= 0 && activeIdx < sugg.items.length) { pick(sugg.items[activeIdx]); return; }
+    goAll();
   };
+  const onSearchKey = (e: React.KeyboardEvent) => {
+    const rows = sugg.items.length + 1;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => (i + 1) % rows); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => (i <= 0 ? rows - 1 : i - 1)); }
+    else if (e.key === 'Escape') { setFocused(''); if (searchOpen) setSearchOpen(false); }
+  };
+  const box = (which: 'desktop' | 'mobile' | 'drawer', className?: string) => focused === which && sugg.enough && (
+    <SearchSuggestions items={sugg.items} pending={sugg.pending} text={searchQuery} active={activeIdx} onActive={setActiveIdx} onPick={pick} onAll={goAll} className={className} />
+  );
+  const inputProps = (which: 'desktop' | 'mobile' | 'drawer') => ({
+    value: searchQuery, autoComplete: 'off', onKeyDown: onSearchKey,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value),
+    onFocus: () => setFocused(which), onBlur: () => setFocused((f) => (f === which ? '' : f)),
+  });
 
   const siteName = siteInfo?.name_en || 'Zabely.com';
   const logoUrl = siteInfo?.header_logo_url || siteInfo?.logo_url || logoFallback;
@@ -238,19 +263,19 @@ const Header = () => {
             <span aria-hidden className="hidden lg:block h-[2.6em] w-px shrink-0 bg-border/80" />
 
             {/* Desktop search — always visible, shrinks and grows with the space left */}
-            <form onSubmit={handleSearch} role="search" className="hidden lg:flex items-center flex-1 basis-[9em] min-w-[8em] max-w-[27em] h-[2.9em] rounded-full border border-border/70 bg-background shadow-sm pl-[0.9em] pr-[0.2em] focus-within:ring-2 focus-within:ring-primary/40">
+            <form onSubmit={handleSearch} role="search" className="relative hidden lg:flex items-center flex-1 basis-[9em] min-w-[8em] max-w-[27em] h-[2.9em] rounded-full border border-border/70 bg-background shadow-sm pl-[0.9em] pr-[0.2em] focus-within:ring-2 focus-within:ring-primary/40">
               <Search className="h-[1.3em] w-[1.3em] shrink-0 text-foreground/70" />
               <input
                 type="search"
                 aria-label="Search products"
                 placeholder="Search products..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                {...inputProps('desktop')}
                 className="min-w-0 flex-1 bg-transparent px-[0.7em] text-[1em] text-foreground placeholder:text-muted-foreground outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               <button type="submit" aria-label="Search" className="flex h-[2.45em] shrink-0 items-center justify-center rounded-full bg-primary px-[1.1em] text-primary-foreground shadow transition-colors hover:bg-primary/90">
                 <Search className="h-[1.3em] w-[1.3em]" />
               </button>
+              {box('desktop', 'min-w-[22rem]')}
             </form>
 
             {/* Actions — right side */}
@@ -299,12 +324,11 @@ const Header = () => {
                 enterKeyHint="search"
                 placeholder="Search products, brands…"
                 aria-label="Search products"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setSearchOpen(false)}
+                {...inputProps('mobile')}
                 className="h-11 rounded-full border-border/70 bg-muted/60 pl-10 pr-4 text-base focus-visible:ring-1 focus-visible:ring-primary"
                 autoFocus
               />
+              {box('mobile', 'top-[calc(100%-0.25rem)]')}
             </form>
           )}
         </div>
@@ -333,10 +357,10 @@ const Header = () => {
                 <Input
                   type="search"
                   placeholder="Search products..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  {...inputProps('drawer')}
                   className="pl-10 h-10 rounded-xl"
                 />
+                {box('drawer')}
               </form>
             </div>
 
