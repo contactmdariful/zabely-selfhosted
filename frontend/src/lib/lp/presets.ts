@@ -97,6 +97,77 @@ const LIGHT: LandingTheme = { bg: '#ffffff', surface: '#f6f7f9', text: '#111827'
 
 export interface Template { key: string; name: string; description: string; theme: LandingTheme; build: () => Section[] }
 
+const ASSET = '/lp-assets/';
+/** An image slot: the hint tells the editor which size to upload. */
+const slot = (src: string, alt: string, hint: string, ratio: string, style: Style = {}, extra: Record<string, any> = {}) => wd('image', { src, alt, hint, ratio, ...extra }, { radius: 20, ...style });
+const orangeText: Style = { textGrad: true, gradA: '#ff8a1f', gradB: '#e8450a', gradAngle: 90 };
+const shead = (text: string, style: Style = {}) => wd('heading', { text, tag: 'h2' }, { align: 'center', size: 30, weight: 800, m: { size: 24 }, ...style });
+const underline = () => wd('divider', {}, { maxW: 120, accent: '#f26b0f', marB: 8 });
+
+function showcaseSections(): Section[] {
+  return [
+    sc([
+      cl(7, [
+        slot(`${ASSET}luxesteel-logo.webp`, '{name} লোগো', 'Brand logo · about 600×90 px (wide, transparent or cream background)', 'auto', { maxW: 230, radius: 0, align: 'left' }, { eager: true }),
+        wd('heading', { text: 'জুতার অগোছালো স্তূপ নয়,', tag: 'h1' }, { align: 'left', size: 40, weight: 800, lineHeight: 1.2, marT: 10, m: { size: 28 } }),
+        wd('heading', { text: 'ঘরে ফিরুক পরিপাটি সৌন্দর্য!', tag: 'h2' }, { align: 'left', size: 44, weight: 800, lineHeight: 1.2, ...orangeText, m: { size: 30 } }),
+        wd('text', { text: 'আপনার পরিবারের জুতা রাখার জন্য মজবুত ও স্টাইলিশ স্টেইনলেস স্টিলের **৪ লেয়ার** শু র‍্যাক।' }, { align: 'left', size: 19, m: { size: 16 } }),
+        wd('price', {}, { align: 'left', bg: 'surface', radius: 18, padT: 12, padB: 12, padL: 16, padR: 16, shadow: 1, size: 40, m: { size: 32 } }),
+        wd('badge', { text: 'ডেলিভারি ফ্রি', icon: 'Truck' }, { align: 'left' }),
+        wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ShoppingBag' }, { align: 'left', marT: 4 }),
+      ], {}, 'center'),
+      cl(5, [slot(`${ASSET}luxesteel-hero.webp`, '{name}', 'Hero photo · square 1:1 · 1200×1200 px', '1/1', { shadow: 2, radius: 26 }, { eager: true })], {}, 'center'),
+    ], { padT: 36, padB: 44, gradA: '#fff3e6', gradB: '#ffe2c9', gradAngle: 135 }, { name: 'Hero (logo 600×90, photo 1200×1200)', gap: 28 }),
+
+    sc([
+      cl(6, [
+        slot(`${ASSET}luxesteel-problem.webp`, 'জুতার অগোছালো স্তূপ', 'Problem photo · 1:1 or 4:3 · 1000×1000 px', '4/3', { radius: 18 }),
+        wd('heading', { text: 'পরিচিত সমস্যা?', tag: 'h3' }, { align: 'left', size: 26, color: 'deep' }),
+        wd('text', { text: 'দরজার পাশে জুতার অগোছালো স্তূপে ঘরের সৌন্দর্য নষ্ট হয়।' }, { align: 'left', color: 'muted' }),
+      ], { bg: 'surface', radius: 22, padT: 14, padB: 18, padL: 14, padR: 14, shadow: 1 }),
+      cl(6, [
+        slot(`${ASSET}luxesteel-hero.webp`, '{name} দিয়ে গোছানো জুতা', 'Solution photo · 1:1 or 4:3 · 1000×1000 px', '4/3', { radius: 18 }),
+        wd('heading', { text: 'সমাধান', tag: 'h3' }, { align: 'left', size: 26, color: 'accent' }),
+        wd('text', { text: 'জুতা গুছিয়ে রাখুন পরিপাটি ও সুন্দরভাবে।' }, { align: 'left', color: 'muted' }),
+      ], { bg: 'surface', radius: 22, padT: 14, padB: 18, padL: 14, padR: 14, shadow: 1 }),
+    ], { padT: 28, padB: 28 }, { name: 'Problem → solution (2 photos, 1000×1000 px)', gap: 24 }),
+
+    sc([cl(12, [
+      shead('প্রোডাক্টের মান ও গুণগত দিক'), underline(),
+    ])], { padT: 28, padB: 0 }, { name: 'Quality title', maxW: 900 }),
+    sc([
+      ...[
+        ['q1', 'SS 201 Stainless Steel', 'স্টেইনলেস স্টিলের তৈরি ফ্রেম ও লেয়ার।', 'Close-up of the steel corner'],
+        ['q2', '০.৮ মিমি Pipe Thickness', 'নির্দিষ্ট পাইপের পুরুত্ব।', 'Close-up of the pipe'],
+        ['q3', '৪টি ব্যবহারযোগ্য লেয়ার', 'পরিবারের জুতা গুছিয়ে রাখার সুবিধা।', 'Close-up of the layers'],
+      ].map(([k, title, text, alt]) => cl(4, [
+        slot(`${ASSET}luxesteel-${k}.webp`, alt, `${alt} · wide 5:2 · 1000×400 px`, '5/2', { radius: 14 }),
+        wd('heading', { text: title, tag: 'h3' }, { align: 'center', size: 18, weight: 800 }),
+        wd('text', { text: text }, { align: 'center', size: 15, color: 'muted' }),
+      ])),
+    ], { padT: 16, padB: 36 }, { name: 'Quality close-ups (3 photos, 1000×400 px)', gap: 22 }),
+
+    sc([cl(12, [
+      shead('আমাদের গ্রাহকদের অভিজ্ঞতা'), underline(),
+      wd('reviews', { layout: 'grid', gap: 16, items: [
+        { name: 'মেইজাবিন আক্তার', place: 'ঢাকা', text: 'র‍্যাকটি খুব মজবুত এবং দেখতেও খুব সুন্দর। ঘরের জুতাগুলো এখন পরিপাটি থাকে।', stars: 5, photo: `${ASSET}luxesteel-r1.webp`, image: '' },
+        { name: 'রাকিব হাসান', place: 'চট্টগ্রাম', text: 'স্টেইনলেস স্টিলের হওয়ায় খুব ভালো, পরিষ্কার রাখা অনেক সহজ।', stars: 5, photo: `${ASSET}luxesteel-r2.webp`, image: '' },
+        { name: 'সানিয়া ইসলাম', place: 'সিলেট', text: '৪ লেয়ার হওয়ায় পরিবারের সবার জুতা গুছিয়ে রাখতে পারি। বেশ উপযোগী।', stars: 5, photo: `${ASSET}luxesteel-r3.webp`, image: '' },
+      ] }, { cols: 3, ratio: '16/10', m: { cols: 1, ratio: '16/10' } }),
+      wd('text', { text: 'নমুনা রিভিউ: এডিটরে গিয়ে আপনার আসল কাস্টমারের রিভিউ ও ছবি বসান (ছবি ১০০০×৮০০ px)।' }, { align: 'center', size: 12, color: 'muted' }),
+    ])], { padT: 28, padB: 36, bg: 'surface' }, { name: 'Customer reviews (3 photos, 1000×800 px)' }),
+
+    sc([cl(12, [
+      wd('badge', { text: 'অফার চলছে', icon: 'Flame' }, { align: 'center' }),
+      wd('heading', { text: 'অফার শেষ হওয়ার আগেই অর্ডার করুন', tag: 'h2' }, { align: 'center', size: 32, color: 'white', m: { size: 24 } }),
+      wd('price', {}, { align: 'center', color: 'white', size: 44, accent: 'white', accentText: '#c2410c', m: { size: 34 } }),
+      wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ShoppingBag' }, { align: 'center', accent: 'white', accentText: '#c2410c' }),
+    ], { gradA: '#ff8a1f', gradB: '#ea580c', gradAngle: 100, radius: 28, padT: 40, padB: 40, padL: 20, padR: 20 })], { padT: 20, padB: 28, padL: 16, padR: 16 }, { name: 'Offer banner', maxW: 900 }),
+
+    orderSection('অর্ডার করতে নিচের তথ্য দিন'), footer(),
+  ];
+}
+
 export const TEMPLATES: Template[] = [
   { key: 'classic', name: 'Clean Classic', description: 'Bright, trustworthy layout for any product. Split hero, benefits, gallery, reviews.',
     theme: LIGHT,
@@ -165,6 +236,9 @@ export const TEMPLATES: Template[] = [
       sc([cl(12, [H('মূল ফিচারসমূহ')]), ...[['Zap', 'দ্রুত পারফরম্যান্স'], ['Battery', 'দীর্ঘস্থায়ী'], ['Shield', 'মজবুত গঠন'], ['Wrench', 'সহজ ব্যবহার'], ['Award', 'নিশ্চিত মান'], ['Package', 'সম্পূর্ণ প্যাকেজ']].map(([i, ti]) => cl(4, [box(i, ti, 'এখানে এই ফিচারের সংক্ষিপ্ত বিবরণ লিখুন।', { layout: 'row' })], card()))], {}, { gap: 16 }),
       sc([cl(6, [IMG(1, {}, { ratio: '1/1' })]), cl(6, [H('বক্সে যা থাকছে', { align: 'left' }), wd('icon-list', { items: [{ text: '১টি {name}' }, { text: 'ইউজার গাইড' }, { text: 'ওয়ারেন্টি কার্ড' }], icon: 'Check' }), CTA()], {}, 'center')]),
       reviews('surface'), faq(), orderSection(), footer()] },
+  { key: 'showcase', name: 'Showcase Orange', description: 'Warm cream and orange product page: hero with price strip, problem → solution, quality close-ups, customer photos. Every image has a labelled slot with its best size.',
+    theme: t({ bg: '#fff6ee', surface: '#ffffff', text: '#1c1a3a', muted: '#5b5873', accent: '#f26b0f', accentText: '#ffffff', deep: '#c2410c', font: 'hind', radius: 22 }, LIGHT),
+    build: showcaseSections },
 ];
 
 export const BLANK_TEMPLATE: Template = { key: 'blank', name: 'Blank', description: 'Start from an empty page with just the order form.', theme: LIGHT, build: () => [orderSection(), footer()] };
