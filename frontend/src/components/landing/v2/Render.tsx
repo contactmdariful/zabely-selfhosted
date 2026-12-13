@@ -144,8 +144,9 @@ const CSS = `
 .lp-col{min-width:0;display:flex;flex-direction:column}
 .lp-fs{font-size:var(--fs)}
 @container (max-width:719px){
- .lp-col{grid-column:1/-1!important}
- .lp-rev{display:flex;flex-direction:column-reverse}
+ .lp-row{display:flex;flex-direction:column}
+ .lp-col{grid-column:1/-1!important;width:100%}
+ .lp-rev{flex-direction:column-reverse}
 }
 .lp-edit [data-lp]{cursor:pointer}
 .lp-edit [data-lp]:hover{outline:1px dashed #60a5fa;outline-offset:-1px}
@@ -446,7 +447,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     }
     case 'table':
       return (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs, 16px)' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', overflowWrap: 'anywhere', fontSize: 'var(--fs, 16px)' }}>
           <tbody>{(p.rows || []).map((r: any, i: number) => (
             <tr key={i} style={{ background: i % 2 === 0 ? 'color-mix(in srgb, var(--lp-accent) 7%, transparent)' : 'transparent' }}>
               <td style={{ padding: '12px 14px', fontWeight: 700, width: '40%', borderBottom: '1px solid color-mix(in srgb, var(--lp-muted) 25%, transparent)' }}><Txt w={w} path={`rows.${i}.a`} v={r.a || ''} ctx={ctx} /></td>
@@ -533,7 +534,7 @@ function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
       style={{ position: 'relative', ...css }}>
       {e && e.selected === s.id && <Toolbar id={s.id} label={s.name || 'section'} edit={e} />}
-      <div className={`lp-row ${s.reverseM ? 'lp-rev' : ''}`} style={{ maxWidth: s.maxW || undefined, columnGap: s.gap, rowGap: Math.min(s.gap, 24) }}>
+      <div className={`lp-row ${s.reverseM ? 'lp-rev' : ''}`} style={{ maxWidth: s.maxW || undefined, columnGap: `min(${s.gap}px, 6cqw)`, rowGap: Math.min(s.gap, 24) }}>
         {s.columns.map((c) => <ColumnView key={c.id} col={c} ctx={ctx} />)}
       </div>
     </section>
