@@ -76,7 +76,7 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
   if (s.radius !== undefined) { css.borderRadius = px(s.radius); css.overflow = s.radius > 0 ? 'hidden' : undefined; }
   if (s.borderW) { css.border = `${s.borderW}px solid ${tokenColor(s.borderColor || 'muted', t)}`; }
   if (s.shadow) css.boxShadow = SHADOWS[s.shadow];
-  if (s.maxW) { css.maxWidth = px(s.maxW); css.width = '100%'; css.marginLeft = 'auto'; css.marginRight = 'auto'; }
+  if (s.maxW) { css.maxWidth = px(s.maxW); css.width = '100%'; css.marginLeft = s.align === 'left' ? 0 : 'auto'; css.marginRight = s.align === 'right' ? 0 : 'auto'; }
   if (s.minH) css.minHeight = px(s.minH);
   return css;
 }

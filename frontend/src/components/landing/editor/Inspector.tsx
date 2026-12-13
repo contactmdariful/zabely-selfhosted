@@ -52,7 +52,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
   switch (w.type) {
     case 'heading': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row><Row label="Level"><SEL value={p.tag || 'h2'} onChange={(v) => setProp('tag', v)} options={[['h1', 'H1 (page title)'], ['h2', 'H2 (section)'], ['h3', 'H3 (small)']]} /></Row></>;
     case 'text': return <Row label="Text (use **stars** for bold)"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>;
-    case 'image': return <><Row label="Image"><ImageField value={p.src || ''} onChange={(v) => setProp('src', v)} /></Row><Row label="Alt text"><Text v={p.alt} on={(v) => setProp('alt', v)} /></Row></>;
+    case 'image': return <><Row label="Image"><ImageField value={p.src || ''} onChange={(v) => setProp('src', v)} /></Row>{p.hint && <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{p.hint}</p>}<Row label="Alt text"><Text v={p.alt} on={(v) => setProp('alt', v)} /></Row></>;
     case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row></>;
     case 'button': return <>
       <Row label="Label"><Text v={p.text} on={(v) => setProp('text', v)} /></Row>
