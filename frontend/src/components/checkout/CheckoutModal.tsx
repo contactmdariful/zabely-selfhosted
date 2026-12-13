@@ -121,8 +121,14 @@ const clearCheckoutDraft = (): void => {
   try { localStorage.removeItem(CHECKOUT_DRAFT_KEY); } catch {}
 };
 
-const CheckoutModal = () => {
-  const { isCheckoutOpen, setCheckoutOpen, items, clearCart, getCartTotal } = useCart();
+/**
+ * The order form. By default it is the pop-up opened by the cart. With `inline` it is drawn in place (landing pages);
+ * `inlineActive` then plays the role of "the form is open": it turns on once the visitor starts using the form, so the
+ * InitiateCheckout event, draft saving and the coupon check start at that moment and not when the page loads.
+ */
+const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { inline?: boolean; inlineActive?: boolean; submitLabel?: string } = {}) => {
+  const { isCheckoutOpen: modalOpen, setCheckoutOpen, items, clearCart, getCartTotal } = useCart();
+  const isCheckoutOpen = inline ? inlineActive : modalOpen;
   const { isAdmin, user, isCustomer } = useAuth();
   const { data: shippingRates } = useShippingRates();
   const navigate = useNavigate();
@@ -385,20 +391,8 @@ const CheckoutModal = () => {
 
   const submitting = isSubmitting || form.formState.isSubmitting;
 
-  return (
+  const content = (
     <>
-      <Dialog
-        open={isCheckoutOpen}
-        onOpenChange={(open) => {
-          // Closing mid-submit made customers think the order was lost.
-          if (!open && submitting) return;
-          if (!open) draftCapture.flush();
-          setCheckoutOpen(open);
-        }}
-      >
-        <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-2xl max-h-[calc(100dvh-24px)] gap-0 p-0 flex flex-col overflow-hidden">
-          <DialogTitle className="sr-only">Checkout</DialogTitle>
-
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="p-4 space-y-3">
                   {/* Order Block Error */}
@@ -544,12 +538,32 @@ const CheckoutModal = () => {
                         {submitting ? (
                           <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> অর্ডার জমা হচ্ছে...</>
                         ) : (
-                          `অর্ডার কনফার্ম করুন — ${bnTaka(total)}`
+                          `${inline && submitLabel ? submitLabel : 'অর্ডার কনফার্ম করুন'} — ${bnTaka(total)}`
                         )}
                       </Button>
           </div>
+    </>
+  );
+
+  return (
+    <>
+      {inline ? <div data-inline-checkout className="font-bangla">{content}</div> : (
+      <Dialog
+        open={isCheckoutOpen}
+        onOpenChange={(open) => {
+          // Closing mid-submit made customers think the order was lost.
+          if (!open && submitting) return;
+          if (!open) draftCapture.flush();
+          setCheckoutOpen(open);
+        }}
+      >
+        <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-2xl max-h-[calc(100dvh-24px)] gap-0 p-0 flex flex-col overflow-hidden">
+          <DialogTitle className="sr-only">Checkout</DialogTitle>
+
+          {content}
         </DialogContent>
       </Dialog>
+      )}
 
       <OrderLimitModal
         open={showOrderLimitModal}

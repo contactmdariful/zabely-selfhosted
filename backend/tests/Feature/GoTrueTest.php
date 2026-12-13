@@ -171,10 +171,10 @@ class GoTrueTest extends TestCase
         DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'role' => 'staff']);
         $this->getJson('/test-only/staff', $this->as($token))->assertOk();
         $this->getJson('/test-only/perm', $this->as($token))->assertStatus(403);    // revoked
-        $this->assertSame(['orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
+        $this->assertSame(['landing.view', 'orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
 
         DB::table('user_roles')->insert(['id' => (string) Str::uuid(), 'user_id' => $u->id, 'role' => 'super_admin']);
         $this->getJson('/test-only/perm', $this->as($token))->assertOk();
-        $this->assertSame(['orders.edit', 'orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
+        $this->assertSame(['landing.manage', 'landing.view', 'orders.edit', 'orders.view', 'reports.view'], User::find($u->id)->access()->permissions);
     }
 }

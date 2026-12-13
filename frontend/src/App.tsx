@@ -123,6 +123,12 @@ const AdminInventory = lazyRetry(() => import("./pages/admin/Inventory"));
 const AdminMenus = lazyRetry(() => import("./pages/admin/Menus"));
 const AdminReviews = lazyRetry(() => import("./pages/admin/Reviews"));
 const AdminCoupons = lazyRetry(() => import("./pages/admin/Coupons"));
+const AdminLandingPages = lazyRetry(() => import("./pages/admin/LandingPages"));
+const AdminLandingTemplates = lazyRetry(() => import("./pages/admin/LandingTemplates"));
+const AdminLandingPerformance = lazyRetry(() => import("./pages/admin/LandingPerformance"));
+const AdminLandingSettings = lazyRetry(() => import("./pages/admin/LandingSettings"));
+const AdminLandingEditor = lazyRetry(() => import("./pages/admin/LandingPageEditor"));
+const LandingPage = lazyRetry(() => import("./pages/LandingPage"));
 const AdminMetaEvents = lazyRetry(() => import("./pages/admin/MetaEvents"));
 const AdminContentManager = lazyRetry(() => import("./pages/admin/ContentManager"));
 const AdminStaticPages = lazyRetry(() => import("./pages/admin/StaticPages"));
@@ -275,6 +281,7 @@ const App = () => (
                    <Route path="/category/:slug" element={<Shop />} />
                    <Route path="/brand/:slug" element={<Shop />} />
                    <Route path="/product/:slug" element={<ProductDetail />} />
+                   <Route path="/lp/:slug" element={<LandingPage />} />
                     <Route path="/cart" element={<Cart />} />
                     <Route path="/checkout" element={<Navigate to="/cart" replace />} />
                     <Route path="/track-order" element={<TrackOrder />} />
@@ -423,6 +430,46 @@ const App = () => (
                       element={
                         <ProtectedRoute>
                           <AdminMetaEvents />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/landing-pages"
+                      element={
+                        <ProtectedRoute>
+                          <AdminLandingPages />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/landing-pages/templates"
+                      element={
+                        <ProtectedRoute>
+                          <AdminLandingTemplates />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/landing-pages/performance"
+                      element={
+                        <ProtectedRoute>
+                          <AdminLandingPerformance />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/landing-pages/settings"
+                      element={
+                        <ProtectedRoute>
+                          <AdminLandingSettings />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/landing-pages/:id"
+                      element={
+                        <ProtectedRoute>
+                          <AdminLandingEditor />
                         </ProtectedRoute>
                       }
                     />
