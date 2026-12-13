@@ -129,7 +129,7 @@ class RpcAndTriggersTest extends TestCase
     public function test_admin_auth_context_only_for_yourself(): void
     {
         $h = $this->staff();
-        $this->rpc('get_admin_auth_context', ['_user_id' => $this->staffId], $h)->assertExactJson(['roles' => ['staff'], 'permissions' => []]);
+        $this->rpc('get_admin_auth_context', ['_user_id' => $this->staffId], $h)->assertExactJson(['roles' => ['staff'], 'permissions' => ['landing.view']]);
         $this->rpc('get_admin_auth_context', ['_user_id' => (string) Str::uuid()], $h)->assertExactJson(['roles' => [], 'permissions' => []]);
     }
 

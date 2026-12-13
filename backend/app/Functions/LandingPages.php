@@ -278,8 +278,9 @@ final class LandingPages extends EdgeFunction
     private function snapshot(string $id, array $row, string $uid, string $now): void
     {
         $hash = md5(($row['content'] ?? '').'|'.($row['custom_html'] ?? '').'|'.($row['custom_css'] ?? '').'|'.$row['title']);
-        $last = DB::table('landing_page_revisions')->where('page_id', $id)->orderByDesc('created_at')->first();
-        if ($last && $last->hash === $hash) {
+        // unchanged since the newest save (several saves can share one second, so compare with all of them)
+        $newest = DB::table('landing_page_revisions')->where('page_id', $id)->max('created_at');
+        if ($newest && DB::table('landing_page_revisions')->where('page_id', $id)->where('created_at', $newest)->where('hash', $hash)->exists()) {
             return;
         }
         DB::table('landing_page_revisions')->insert([

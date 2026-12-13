@@ -128,8 +128,8 @@ class LandingPagesTest extends TestCase
         $save('two', []); // same content: no new entry
         $rows = $this->lp(['action' => 'revisions', 'id' => $id], $h)->assertOk()->json('revisions');
         $this->assertCount(2, $rows);
-        $old = collect($rows)->last();
-        $this->assertSame('one', $this->lp(['action' => 'revision', 'revision_id' => $old['id']], $h)->json('revision.content.n'));
+        $seen = collect($rows)->map(fn ($r) => $this->lp(['action' => 'revision', 'revision_id' => $r['id']], $h)->json('revision.content.n'))->sort()->values()->all();
+        $this->assertSame(['one', 'two'], $seen);
     }
 
     public function test_saved_blocks_custom_css_and_settings(): void
@@ -163,7 +163,9 @@ class LandingPagesTest extends TestCase
         $this->lp(['action' => 'save', 'title' => 'B', 'slug' => 'honey-offer', 'status' => 'published'], $h);
         $this->lp(['action' => 'view', 'slug' => 'honey']);
         $this->lp(['action' => 'view', 'slug' => 'honey']);
-        $mk = fn (string $url, string $status, float $total) => DB::table('orders')->insert(['id' => (string) Str::uuid(), 'order_number' => (string) random_int(10000, 99999),
+        $cust = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $cust, 'name' => 'R', 'phone' => '01712345678']);
+        $mk = fn (string $url, string $status, float $total) => DB::table('orders')->insert(['id' => (string) Str::uuid(), 'customer_id' => $cust, 'order_number' => (string) random_int(10000, 99999),
             'status' => $status, 'customer_name' => 'R', 'customer_phone' => '8801712345678', 'customer_address' => 'Dhaka', 'subtotal' => $total, 'shipping_cost' => 0, 'total' => $total, 'meta_landing_url' => $url]);
         $mk('https://zabely.com/lp/honey?utm_source=fb', 'pending', 500);
         $mk('https://zabely.com/lp/honey', 'delivered', 700);
