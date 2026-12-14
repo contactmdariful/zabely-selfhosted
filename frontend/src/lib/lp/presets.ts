@@ -120,7 +120,7 @@ function luxesteelSections(): Section[] {
         wd('pricetiles', { variant: 'panel', regLabel: 'নিয়মিত মূল্য', offerLabel: 'অফার মূল্য' }, { align: 'left', maxW: 490, m: { hide: true }, ...up(0.29) }),
         wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ArrowRight', iconRight: true, pill: true, note: 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দিন' }, { align: 'left', size: 19, m: { hide: true }, ...up(0.37) }),
       ], { gap: 14 }, 'center'),
-      cl(5, [wd('image', { src: `${ASSET}luxesteel-product.webp`, alt: 'Zabely LuxeSteel চার লেয়ারের স্টেইনলেস স্টিল জুতার র‍্যাক', frame: true, fit: 'cover', orbit: true, caption: '৫০ কেজি ওজন টেস্টেড', eager: true, hint: 'Product photo · about 900×900 px · a clean photo on a light background works best' }, { anim: 'up', animDelay: 0.15 })], {}, 'center'),
+      cl(5, [wd('image', { src: `${ASSET}luxesteel-product.webp`, alt: 'Zabely LuxeSteel চার লেয়ারের স্টেইনলেস স্টিল জুতার র‍্যাক', frame: true, fit: 'contain', orbit: true, caption: '৫০ কেজি ওজন টেস্টেড', eager: true, hint: 'Product photo · about 900×900 px · a clean photo on a light background works best' }, { anim: 'up', animDelay: 0.15 })], {}, 'center'),
     ], { bg: IVORY, bgImage: `${ASSET}luxesteel-problem.webp`, bgBlur: 13, gradA: 'rgba(251,248,243,.94)', gradB: 'rgba(251,248,243,.77)', gradAngle: 90, padT: 36, padB: 48, padL: 24, padR: 24, m: { padT: 24, padB: 30, padL: 17, padR: 17 } }, { name: 'Hero (backdrop: wide photo of an entryway with scattered shoes)', maxW: 1180, gap: 34 }),
 
     // Problem → solution: photos shown in full, labels underneath
