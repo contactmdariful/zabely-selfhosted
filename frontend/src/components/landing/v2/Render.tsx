@@ -27,6 +27,7 @@ const FONTS: Record<string, string> = {
   hind: "'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif",
   serif: "'Noto Serif Bengali','Playfair Display',Georgia,serif",
   sans: "Inter,system-ui,-apple-system,'Noto Sans Bengali',sans-serif",
+  display: "'Baloo Da 2','Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif",
 };
 
 export function tokenColor(v: string | undefined, t: LandingTheme): string | undefined {
@@ -135,7 +136,7 @@ const CSS = `
 .lp-h-lift:hover{transform:translateY(-8px);box-shadow:0 18px 40px rgba(0,0,0,.2)}.lp-h-scale:hover{transform:scale(1.05)}
 .lp-h-glow:hover{box-shadow:0 0 0 3px var(--lp-accent),0 10px 30px color-mix(in srgb,var(--lp-accent) 45%,transparent)}.lp-h-tilt:hover{transform:rotate(-2deg) scale(1.03)}
 @media (prefers-reduced-motion:reduce){[data-anim]{opacity:1!important;animation:none!important}.lp-l-pulse,.lp-l-float,.lp-l-shake,.lp-l-glow,.lp-l-swing,.lp-l-spin{animation:none}}
-.lp-snap{padding:4px 2px 20px;margin:-4px -2px -12px;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp-snap::-webkit-scrollbar{display:none}
+.lp-snap{padding:8px 4px 34px;margin:-8px -4px -26px;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp-snap::-webkit-scrollbar{display:none}
 .lp-snap>*{scroll-snap-align:start;flex:0 0 calc((100% - var(--gap,12px)*(var(--cols,3) - 1))/var(--cols,3))}
 .lp-root{container-type:inline-size;position:relative;margin:0 auto;-webkit-text-size-adjust:100%}
 .lp-root *{box-sizing:border-box}
@@ -143,33 +144,35 @@ const CSS = `
 .lp-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin:0 auto;width:100%}
 .lp-col{min-width:0;display:flex;flex-direction:column}
 .lp-fs{font-size:var(--fs)}
+.lp-fl{font-size:var(--fs,var(--fl-d))}
 @container (max-width:719px){
+ .lp-fl{font-size:var(--fs,var(--fl-m,var(--fl-d)))}
  .lp-row{display:flex;flex-direction:column}
  .lp-col{grid-column:1/-1!important;width:100%}
  .lp-rev{flex-direction:column-reverse}
 }
-.lp-pt{display:flex;align-items:stretch;gap:8px;font-family:Inter,system-ui,-apple-system,'Hind Siliguri',sans-serif}
+.lp-pt{display:flex;align-items:stretch;gap:8px;font-family:'Baloo Da 2','Hind Siliguri',system-ui,sans-serif}
 .lp-pt[data-v=strip]{background:#fff;color:#1c1a3a;border-radius:22px;padding:8px;box-shadow:0 8px 24px rgba(120,60,0,.14);width:100%}
-.lp-pt-c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.15;font-family:'Hind Siliguri',Inter,system-ui,sans-serif}
+.lp-pt-c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.15;font-family:'Baloo Da 2','Hind Siliguri',system-ui,sans-serif}
 .lp-pt-o{flex:1.45 1 0;color:var(--lp-accentText);background:linear-gradient(135deg,color-mix(in srgb,var(--lp-accent) 78%,#ffb066),var(--lp-accent));border-radius:18px;transform:skewX(-9deg);box-shadow:0 6px 16px color-mix(in srgb,var(--lp-accent) 40%,transparent)}
 .lp-pt-o>*{transform:skewX(9deg)}
 .lp-pt[data-v=banner] .lp-pt-c:not(.lp-pt-o){background:#fff;color:#1c1a3a;border-radius:18px}
-.lp-pt-l{font-size:13px;opacity:.85}.lp-pt-n{font-weight:800;font-size:24px;font-family:Inter,system-ui,sans-serif}
-.lp-pt-n.o{font-size:34px}.lp-pt-n.f{color:var(--lp-accent)}
+.lp-pt-l{font-size:14px;font-weight:700;opacity:.9}.lp-pt-n{font-weight:800;font-size:26px;line-height:1.1;font-family:'Baloo Da 2','Hind Siliguri',system-ui,sans-serif}
+.lp-pt-n.o{font-size:38px}.lp-pt-n.f{color:var(--lp-accent)}
 .lp-pt-n.r{text-decoration:line-through;text-decoration-color:#dc2626;text-decoration-thickness:2px}
 .lp-pt[data-v=banner] .lp-pt-n{font-size:27px}.lp-pt[data-v=banner] .lp-pt-n.o{font-size:46px}
 .lp-pt[data-v=banner] .lp-pt-c{min-height:92px}
 .lp-offer{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:28px;color:#fff;border-radius:30px;padding:26px 30px;background:linear-gradient(120deg,var(--ob1,#0b2a57),var(--ob2,#143a70))}
 .lp-offer:after{content:'';position:absolute;right:0;bottom:0;width:130px;height:30px;background:var(--lp-accent);border-top-left-radius:130px 30px}
 .lp-offer-t{padding-right:28px;border-right:1px solid rgba(255,255,255,.28)}
-.lp-offer-h{font-size:40px;font-weight:800;line-height:1.15;margin:0}
+.lp-offer-h{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-size:44px;font-weight:800;line-height:1.1;margin:0}
 .lp-offer-h b{color:#ff8a1f}
 .lp-offer-s{margin:6px 0 0;font-size:18px;line-height:1.5;opacity:.95}
 .lp-cards{display:grid;gap:var(--cg,18px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));position:relative}
 .lp-card{display:flex;flex-direction:row;align-items:center;gap:14px;background:var(--lp-surface);color:var(--lp-text);border-radius:22px;padding:12px;box-shadow:0 8px 24px rgba(120,60,0,.09);min-width:0}
 .lp-ci{flex:none;width:var(--iw,40%);aspect-ratio:var(--ratio,4/3);object-fit:cover;border-radius:16px}
 .lp-cb{min-width:0;flex:1}
-.lp-ct-t{font-weight:800;line-height:1.2;font-size:var(--ts,22px)}.lp-ct-s{font-weight:800;font-style:italic;font-size:calc(var(--ts,22px) * .85);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lp-ct-t{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-weight:800;line-height:1.15;font-size:var(--ts,22px)}.lp-ct-s{font-weight:800;font-style:italic;font-size:calc(var(--ts,22px) * .85);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lp-ct-b{background:linear-gradient(135deg,#ff8a1f,var(--lp-accent));color:var(--lp-accentText);border-radius:8px;padding:1px 10px;font-style:normal}
 .lp-ct-x{margin-top:6px;line-height:1.5;color:var(--lp-muted);font-size:var(--xs,15px)}
 .lp-cards[data-d=stack] .lp-card{flex-direction:column;text-align:center}.lp-cards[data-d=stack] .lp-ci{width:100%}
@@ -178,6 +181,7 @@ const CSS = `
 .lp-rc{display:flex;gap:14px;align-items:center;background:var(--lp-surface);border-radius:22px;padding:14px;box-shadow:0 8px 24px rgba(120,60,0,.09);height:100%}
 .lp-rc img{width:76px;height:76px;border-radius:99px;object-fit:cover;flex:none}
 @container (min-width:720px) and (max-width:1023px){
+ .lp-fl{font-size:var(--fs,var(--fl-t,var(--fl-d)))}
  .lp-cards[data-t=stack] .lp-card{flex-direction:column;text-align:center}.lp-cards[data-t=stack] .lp-ci{width:100%}
  .lp-cards[data-t=row] .lp-card{flex-direction:row;text-align:left}.lp-cards[data-t=row] .lp-ci{width:var(--iw,40%)}
  .lp-offer{padding:22px}.lp-offer-h{font-size:32px}
@@ -189,7 +193,7 @@ const CSS = `
  .lp-ct-t{font-size:var(--tsm,var(--ts,18px))}.lp-ct-s{font-size:calc(var(--tsm,var(--ts,18px)) * .8);gap:6px}.lp-ct-b{padding:0 8px}.lp-ct-x{font-size:var(--xsm,var(--xs,14px))}
  .lp-conn{position:static;transform:none;background:none;box-shadow:none;color:var(--lp-accent);width:auto;height:34px;justify-self:center;grid-column:1/-1}
  .lp-conn .rt{display:none}.lp-conn .dn{display:block}
- .lp-pt-l{font-size:12px}.lp-pt-n{font-size:19px}.lp-pt-n.o{font-size:27px}
+ .lp-pt-l{font-size:13px}.lp-pt-n{font-size:21px}.lp-pt-n.o{font-size:29px}
  .lp-pt[data-v=banner] .lp-pt-n{font-size:18px}.lp-pt[data-v=banner] .lp-pt-n.o{font-size:28px}.lp-pt[data-v=banner] .lp-pt-c{min-height:70px;padding:4px}
  .lp-pt{gap:6px}.lp-pt[data-v=strip]{padding:6px}
  .lp-offer{grid-template-columns:1fr;gap:14px;padding:20px 14px 28px;text-align:center;border-radius:26px}
@@ -216,6 +220,17 @@ const sub = (s: any, product: any) => {
   const str = typeof s === 'string' ? s : '';
   if (!product) return str;
   return str.replace(/\{name\}/g, product.name_en || '').replace(/\{price\}/g, bnTaka(product.price)).replace(/\{compare\}/g, product.compare_price ? bnTaka(product.compare_price) : '');
+};
+
+/** Fluid text size: [min px, % of page width, max px] per device, used as the default until a size is set in the Style tab. */
+const fluidVars = (f: any): Record<string, string> | undefined => {
+  if (!f) return undefined;
+  const c = (a?: number[]) => (a ? `clamp(${a[0]}px,${a[1]}cqw,${a[2]}px)` : undefined);
+  const o: Record<string, string> = {};
+  if (f.d) o['--fl-d'] = c(f.d)!;
+  if (f.t) o['--fl-t'] = c(f.t)!;
+  if (f.m) o['--fl-m'] = c(f.m)!;
+  return o;
 };
 
 function Rich({ text }: { text: string }) {
@@ -439,10 +454,12 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'heading': {
       const Tag = (p.tag || 'h2') as 'h1' | 'h2' | 'h3';
       const dflt = Tag === 'h1' ? 'clamp(30px,8cqw,56px)' : Tag === 'h2' ? 'clamp(24px,5.4cqw,40px)' : 'clamp(19px,3.6cqw,26px)';
-      return <Tag style={{ margin: 0, fontSize: `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
+      const fl = fluidVars(p.fluid);
+      return <Tag className={fl ? 'lp-fl' : undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
     }
     case 'text':
-      return <Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ margin: 0, fontSize: 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />;
+      { const fl = fluidVars(p.fluid);
+      return <Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} className={fl ? 'lp-fl' : undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />; }
     case 'image':
       const src = resolveImg(p.src, product);
       return src
@@ -571,7 +588,8 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'cards': return <Cards w={w} ctx={ctx} />;
     case 'countdown': return <Countdown w={w} ctx={ctx} />;
     case 'spacer': return <div style={{ height: p.h ?? 32 }} aria-hidden />;
-    case 'divider': return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: p.color ? 1 : .4, margin: 0 }} />;
+    case 'divider': if (p.swoosh) return <svg width="140" height="12" viewBox="0 0 140 12" aria-hidden style={{ display: 'block', margin: '0 auto' }}><path d="M3 8 Q70 -1 137 6" stroke={t.accent} strokeWidth="4.5" fill="none" strokeLinecap="round" /></svg>;
+      return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: p.color ? 1 : .4, margin: 0 }} />;
     case 'compare': return <Compare w={w} product={product} />;
     case 'html': return e ? <div style={{ padding: 20, background: '#0001', borderRadius: 12, textAlign: 'center' }}>Custom HTML block (shown on the live page)</div> : <CustomHtmlFrame html={p.code || ''} />;
     case 'checkout':

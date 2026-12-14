@@ -101,10 +101,10 @@ const ASSET = '/lp-assets/';
 /** An image slot: the hint tells the editor which size to upload. */
 const slot = (src: string, alt: string, hint: string, ratio: string, style: Style = {}, extra: Record<string, any> = {}) => wd('image', { src, alt, hint, ratio, ...extra }, { radius: 20, ...style });
 const orangeText: Style = { textGrad: true, gradA: '#ff8a1f', gradB: '#e8450a', gradAngle: 90 };
-const shead = (text: string, style: Style = {}) => wd('heading', { text, tag: 'h2' }, { align: 'center', size: 36, weight: 800, m: { size: 25 }, ...style });
-const underline = () => wd('divider', { color: 'accent', thickness: 4 }, { maxW: 130, marB: 6 });
+const shead = (text: string, style: Style = {}) => wd('heading', { text, tag: 'h2', fluid: { d: [26, 3.1, 44], t: [24, 4.6, 38], m: [21, 6.4, 34] } }, { align: 'center', weight: 800, font: 'display', lineHeight: 1.15, ...style });
+const underline = () => wd('divider', { swoosh: true }, { marT: -4, marB: 6 });
 
-const enPrice = (sec: Section): Section => { sec.columns.forEach((c) => c.widgets.forEach((w) => { if (w.type === 'price') w.props.en = true; })); return sec; };
+const enPrice = (sec: Section): Section => { sec.columns.forEach((c) => c.widgets.forEach((w) => { if (w.type === 'price') w.props.en = true; if (w.type === 'heading') { w.style.font = 'display'; w.props.fluid = { d: [24, 2.7, 38], m: [21, 6.4, 30] }; } })); return sec; };
 
 /** Zabely LuxeSteel page: matches the supplied UI design (desktop + mobile). The order form is the shop's own. */
 function showcaseSections(): Section[] {
@@ -113,12 +113,12 @@ function showcaseSections(): Section[] {
     // Hero: text left, photo right (full bleed); on phones text first, photo below
     sc([
       cl(6, [
-        wd('heading', { text: 'জুতার অগোছালো স্তূপ নয়,', tag: 'h1' }, { align: 'left', size: 46, weight: 800, lineHeight: 1.2, m: { size: 30, align: 'center' } }),
-        wd('heading', { text: 'ঘরে ফিরুক পরিপাটি সৌন্দর্য!', tag: 'h2' }, { align: 'left', size: 46, weight: 800, lineHeight: 1.2, ...orangeText, m: { size: 30, align: 'center' } }),
-        wd('text', { text: 'আপনার পরিবারের জুতা রাখার জন্য মজবুত ও স্টাইলিশ ৪ লেয়ারের স্টেইনলেস স্টিলের শু র‍্যাক।' }, { align: 'left', size: 20, m: { size: 16, align: 'center' } }),
-        wd('pricetiles', { variant: 'strip', showDelivery: true }, { align: 'left', maxW: 520, marT: 6, m: { align: 'center', maxW: 600 } }),
-        wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ArrowRight', iconRight: true, pill: true }, { align: 'left', marT: 6, m: { align: 'center' } }),
-      ], { padL: 64, padR: 24, padT: 44, padB: 44, t: { span: 12, padL: 40, padR: 40, padT: 36, padB: 28 }, m: { padL: 18, padR: 18, padT: 26, padB: 20 } }, 'center'),
+        wd('heading', { text: 'জুতার অগোছালো স্তূপ নয়,', tag: 'h1', fluid: { d: [24, 3.3, 50], t: [24, 5.2, 46], m: [20, 6.2, 36] } }, { align: 'left', weight: 800, font: 'display', lineHeight: 1.12, color: 'text', t: { align: 'center' }, m: { align: 'center' } }),
+        wd('heading', { text: 'ঘরে ফিরুক পরিপাটি সৌন্দর্য!', tag: 'h2', fluid: { d: [26, 3.6, 54], t: [26, 5.7, 50], m: [22, 6.9, 40] } }, { align: 'left', weight: 800, font: 'display', lineHeight: 1.12, marB: 4, ...orangeText, t: { align: 'center' }, m: { align: 'center' } }),
+        wd('text', { text: 'আপনার পরিবারের জুতা রাখার জন্য মজবুত ও স্টাইলিশ ৪ লেয়ারের স্টেইনলেস স্টিলের শু র‍্যাক।', fluid: { d: [16, 1.55, 21], t: [16, 2.5, 21], m: [15, 4.1, 19] } }, { align: 'left', lineHeight: 1.6, t: { align: 'center' }, m: { align: 'center' } }),
+        wd('pricetiles', { variant: 'strip', showDelivery: true }, { align: 'left', maxW: 540, marT: 8, t: { align: 'center', maxW: 600 }, m: { align: 'center', maxW: 600 } }),
+        wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ArrowRight', iconRight: true, pill: true }, { align: 'left', marT: 10, size: 21, font: 'display', t: { align: 'center' }, m: { align: 'center', size: 20 } }),
+      ], { padL: 56, padR: 20, padT: 48, padB: 48, t: { span: 12, padL: 40, padR: 40, padT: 36, padB: 28 }, m: { padL: 18, padR: 18, padT: 26, padB: 20 } }, 'center'),
       cl(6, [slot(`${ASSET}luxesteel-hero.webp`, '{name}', 'Hero photo · 7:6 landscape · 1400×1200 px (the left edge should fade into a light wall)', '7/6', { radius: 0, shadow: 0 }, { eager: true })], { t: { span: 12 } }),
     ], { padT: 0, padB: 0, padL: 0, padR: 0, gradA: '#fffaf6', gradB: '#f3e7de', gradAngle: 100 }, { name: 'Hero (photo 1400×1200)', maxW: 0, gap: 0 }),
 
@@ -137,7 +137,7 @@ function showcaseSections(): Section[] {
     sc([cl(12, [
       shead('প্রোডাক্টের মান ও গুণগত দিক'), underline(),
       wd('cards', {
-        dir: 'row', tabDir: 'stack', mobDir: 'stack', mobText: false, imgW: 42, titleSize: 19, mobTitleSize: 13, textSize: 14, gap: 18,
+        dir: 'row', tabDir: 'stack', mobDir: 'stack', mobText: false, imgW: 42, titleSize: 20, mobTitleSize: 14, textSize: 14, gap: 18,
         items: [
           { image: `${ASSET}luxesteel-q1.webp`, alt: 'SS 201 Stainless Steel', title: 'SS 201 Stainless Steel', text: 'স্টেইনলেস স্টিলের তৈরি ফ্রেম ও লেয়ার।' },
           { image: `${ASSET}luxesteel-q2.webp`, alt: '০.৮ মিমি Pipe Thickness', title: '০.৮ মিমি Pipe Thickness', text: 'নির্দিষ্ট পাইপের পুরুত্ব।' },
