@@ -5,7 +5,7 @@ import { Loader2, MessageCircle, Phone } from 'lucide-react';
 import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
 import { trackMetaEvent } from '@/lib/metaPixel';
-import { bnTaka } from '@/lib/bnNumber';
+import { bnTaka, enTaka } from '@/lib/bnNumber';
 import { isV2 } from '@/lib/lp/model';
 import Render, { goOrder } from '@/components/landing/v2/Render';
 import InlineOrder from '@/components/landing/v2/InlineOrder';
@@ -66,6 +66,8 @@ export default function LandingPage() {
   const v2 = isV2(content);
   const theme = v2 ? content.theme : null;
   const draft = !page.live;
+  const en = JSON.stringify(content || {}).includes('"variant":"panel"') || JSON.stringify(content || {}).includes('"en":true');
+  const money = (n: number) => (en ? enTaka(n) : bnTaka(n));
   const order = (t: any, o?: any) => <InlineOrder product={product} theme={t} opts={o} />;
 
   return (
@@ -84,9 +86,15 @@ export default function LandingPage() {
       )}
       {product && barVisible && theme && (settings?.stickyBar?.enabled ?? true) && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,.12)] backdrop-blur md:hidden">
-          <button type="button" onClick={goOrder} className="flex w-full items-center justify-between rounded-xl px-5 py-3.5 text-base font-extrabold" style={{ background: theme.accent, color: theme.accentText }}>
-            <span>{settings?.stickyBar?.label || 'অর্ডার করুন'}</span><span>{bnTaka(product.price)}</span>
-          </button>
+          <div className="mx-auto flex max-w-md items-center gap-3">
+            <div className="min-w-0 leading-tight">
+              {product.compare_price > product.price && <div className="text-xs text-gray-500">নিয়মিত <s className="decoration-red-400">{money(product.compare_price)}</s></div>}
+              <div className="text-xl font-extrabold" style={{ color: theme.accent }}>{money(product.price)}</div>
+            </div>
+            <button type="button" onClick={goOrder} className="ml-auto flex flex-1 items-center justify-center rounded-full px-5 py-3.5 text-base font-extrabold" style={{ background: theme.accent, color: theme.accentText }}>
+              {settings?.stickyBar?.label || 'অর্ডার করুন'}
+            </button>
+          </div>
         </div>
       )}
       <FloatingContact settings={settings} lift={!!(product && barVisible && theme && (settings?.stickyBar?.enabled ?? true))} />
