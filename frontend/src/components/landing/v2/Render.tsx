@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ChevronsDown, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { LP_ICONS } from '@/lib/lp/icons';
 import type { LandingTheme, PageContent, Section, Column, Widget, Style } from '@/lib/lp/model';
-import { bnTaka } from '@/lib/bnNumber';
+import { bnTaka, enTaka } from '@/lib/bnNumber';
 import CustomHtmlFrame from '../CustomHtmlFrame';
 import { goOrder } from '@/lib/lp/goOrder';
 
@@ -135,7 +135,7 @@ const CSS = `
 .lp-h-lift:hover{transform:translateY(-8px);box-shadow:0 18px 40px rgba(0,0,0,.2)}.lp-h-scale:hover{transform:scale(1.05)}
 .lp-h-glow:hover{box-shadow:0 0 0 3px var(--lp-accent),0 10px 30px color-mix(in srgb,var(--lp-accent) 45%,transparent)}.lp-h-tilt:hover{transform:rotate(-2deg) scale(1.03)}
 @media (prefers-reduced-motion:reduce){[data-anim]{opacity:1!important;animation:none!important}.lp-l-pulse,.lp-l-float,.lp-l-shake,.lp-l-glow,.lp-l-swing,.lp-l-spin{animation:none}}
-.lp-snap{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp-snap::-webkit-scrollbar{display:none}
+.lp-snap{padding:4px 2px 20px;margin:-4px -2px -12px;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}.lp-snap::-webkit-scrollbar{display:none}
 .lp-snap>*{scroll-snap-align:start;flex:0 0 calc((100% - var(--gap,12px)*(var(--cols,3) - 1))/var(--cols,3))}
 .lp-root{container-type:inline-size;position:relative;margin:0 auto;-webkit-text-size-adjust:100%}
 .lp-root *{box-sizing:border-box}
@@ -147,6 +147,54 @@ const CSS = `
  .lp-row{display:flex;flex-direction:column}
  .lp-col{grid-column:1/-1!important;width:100%}
  .lp-rev{flex-direction:column-reverse}
+}
+.lp-pt{display:flex;align-items:stretch;gap:8px;font-family:Inter,system-ui,-apple-system,'Hind Siliguri',sans-serif}
+.lp-pt[data-v=strip]{background:#fff;color:#1c1a3a;border-radius:22px;padding:8px;box-shadow:0 8px 24px rgba(120,60,0,.14);width:100%}
+.lp-pt-c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 8px;line-height:1.15;font-family:'Hind Siliguri',Inter,system-ui,sans-serif}
+.lp-pt-o{flex:1.45 1 0;color:var(--lp-accentText);background:linear-gradient(135deg,color-mix(in srgb,var(--lp-accent) 78%,#ffb066),var(--lp-accent));border-radius:18px;transform:skewX(-9deg);box-shadow:0 6px 16px color-mix(in srgb,var(--lp-accent) 40%,transparent)}
+.lp-pt-o>*{transform:skewX(9deg)}
+.lp-pt[data-v=banner] .lp-pt-c:not(.lp-pt-o){background:#fff;color:#1c1a3a;border-radius:18px}
+.lp-pt-l{font-size:13px;opacity:.85}.lp-pt-n{font-weight:800;font-size:24px;font-family:Inter,system-ui,sans-serif}
+.lp-pt-n.o{font-size:34px}.lp-pt-n.f{color:var(--lp-accent)}
+.lp-pt-n.r{text-decoration:line-through;text-decoration-color:#dc2626;text-decoration-thickness:2px}
+.lp-pt[data-v=banner] .lp-pt-n{font-size:27px}.lp-pt[data-v=banner] .lp-pt-n.o{font-size:46px}
+.lp-pt[data-v=banner] .lp-pt-c{min-height:92px}
+.lp-offer{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:28px;color:#fff;border-radius:30px;padding:26px 30px;background:linear-gradient(120deg,var(--ob1,#0b2a57),var(--ob2,#143a70))}
+.lp-offer:after{content:'';position:absolute;right:0;bottom:0;width:130px;height:30px;background:var(--lp-accent);border-top-left-radius:130px 30px}
+.lp-offer-t{padding-right:28px;border-right:1px solid rgba(255,255,255,.28)}
+.lp-offer-h{font-size:40px;font-weight:800;line-height:1.15;margin:0}
+.lp-offer-h b{color:#ff8a1f}
+.lp-offer-s{margin:6px 0 0;font-size:18px;line-height:1.5;opacity:.95}
+.lp-cards{display:grid;gap:var(--cg,18px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));position:relative}
+.lp-card{display:flex;flex-direction:row;align-items:center;gap:14px;background:var(--lp-surface);color:var(--lp-text);border-radius:22px;padding:12px;box-shadow:0 8px 24px rgba(120,60,0,.09);min-width:0}
+.lp-ci{flex:none;width:var(--iw,40%);aspect-ratio:var(--ratio,4/3);object-fit:cover;border-radius:16px}
+.lp-cb{min-width:0;flex:1}
+.lp-ct-t{font-weight:800;line-height:1.2;font-size:var(--ts,22px)}.lp-ct-s{font-weight:800;font-style:italic;font-size:calc(var(--ts,22px) * .85);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lp-ct-b{background:linear-gradient(135deg,#ff8a1f,var(--lp-accent));color:var(--lp-accentText);border-radius:8px;padding:1px 10px;font-style:normal}
+.lp-ct-x{margin-top:6px;line-height:1.5;color:var(--lp-muted);font-size:var(--xs,15px)}
+.lp-cards[data-d=stack] .lp-card{flex-direction:column;text-align:center}.lp-cards[data-d=stack] .lp-ci{width:100%}
+.lp-conn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:99px;background:var(--lp-accent);color:var(--lp-accentText);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.2);z-index:2}
+.lp-conn .dn{display:none}
+.lp-rc{display:flex;gap:14px;align-items:center;background:var(--lp-surface);border-radius:22px;padding:14px;box-shadow:0 8px 24px rgba(120,60,0,.09);height:100%}
+.lp-rc img{width:76px;height:76px;border-radius:99px;object-fit:cover;flex:none}
+@container (min-width:720px) and (max-width:1023px){
+ .lp-cards[data-t=stack] .lp-card{flex-direction:column;text-align:center}.lp-cards[data-t=stack] .lp-ci{width:100%}
+ .lp-cards[data-t=row] .lp-card{flex-direction:row;text-align:left}.lp-cards[data-t=row] .lp-ci{width:var(--iw,40%)}
+ .lp-offer{padding:22px}.lp-offer-h{font-size:32px}
+}
+@container (max-width:719px){
+ .lp-cards[data-m=stack] .lp-card{flex-direction:column;text-align:center;padding:8px;gap:8px}.lp-cards[data-m=stack] .lp-ci{width:100%}
+ .lp-cards[data-m=row] .lp-card{flex-direction:row;text-align:left}.lp-cards[data-m=row] .lp-ci{width:var(--iw,40%)}
+ .lp-cards[data-mt="0"] .lp-ct-x{display:none}
+ .lp-ct-t{font-size:var(--tsm,var(--ts,18px))}.lp-ct-s{font-size:calc(var(--tsm,var(--ts,18px)) * .8);gap:6px}.lp-ct-b{padding:0 8px}.lp-ct-x{font-size:var(--xsm,var(--xs,14px))}
+ .lp-conn{position:static;transform:none;background:none;box-shadow:none;color:var(--lp-accent);width:auto;height:34px;justify-self:center;grid-column:1/-1}
+ .lp-conn .rt{display:none}.lp-conn .dn{display:block}
+ .lp-pt-l{font-size:12px}.lp-pt-n{font-size:19px}.lp-pt-n.o{font-size:27px}
+ .lp-pt[data-v=banner] .lp-pt-n{font-size:18px}.lp-pt[data-v=banner] .lp-pt-n.o{font-size:28px}.lp-pt[data-v=banner] .lp-pt-c{min-height:70px;padding:4px}
+ .lp-pt{gap:6px}.lp-pt[data-v=strip]{padding:6px}
+ .lp-offer{grid-template-columns:1fr;gap:14px;padding:20px 14px 28px;text-align:center;border-radius:26px}
+ .lp-offer-t{padding:0;border:0}.lp-offer-h{font-size:30px}.lp-offer-s{font-size:15px}
+ .lp-rc{padding:12px;gap:12px}.lp-rc img{width:72px;height:72px}
 }
 .lp-edit [data-lp]{cursor:pointer}
 .lp-edit [data-lp]:hover{outline:1px dashed #60a5fa;outline-offset:-1px}
@@ -214,14 +262,14 @@ export { goOrder };
 function Btn({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, t = ctx.theme;
   const kind = p.variant || 'solid';
-  const bg = kind === 'solid' ? t.accent : 'transparent';
+  const bg = kind === 'solid' ? (p.pill ? `linear-gradient(135deg,color-mix(in srgb,${t.accent} 78%,#ffb066),${t.accent})` : t.accent) : 'transparent';
   const fg = kind === 'solid' ? t.accentText : t.accent;
   const st: CSSProperties = {
-    background: bg, color: fg, border: kind === 'solid' ? 'none' : `2px solid ${t.accent}`, borderRadius: t.radius, padding: '16px 28px',
+    background: bg, color: fg, border: kind === 'solid' ? 'none' : `2px solid ${t.accent}`, borderRadius: p.pill ? 999 : t.radius, padding: p.pill ? '15px 36px' : '16px 28px',
     fontWeight: 800, fontSize: 'var(--fs, 18px)', display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
     boxShadow: kind === 'solid' ? '0 8px 20px rgba(0,0,0,.18)' : 'none', fontFamily: 'inherit',
   };
-  const inner = <>{p.icon && <Icon name={p.icon} size={22} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></>;
+  const inner = <>{p.icon && !p.iconRight && <Icon name={p.icon} size={22} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} />{p.icon && p.iconRight && <Icon name={p.icon} size={22} />}</>;
   if (ctx.edit) return <div style={st} role="button">{inner}</div>;
   const action = p.action || 'order';
   if (action === 'order') return <button type="button" style={st} onClick={goOrder}>{inner}</button>;
@@ -303,8 +351,21 @@ function Carousel({ children, autoplay, interval = 4, arrows = true, dots = true
   );
 }
 
-function ReviewCard({ it, w, i, ctx }: { it: any; w: Widget; i: number; ctx: Ctx }) {
+function ReviewCard({ it, w, i, ctx, compact }: { it: any; w: Widget; i: number; ctx: Ctx; compact?: boolean }) {
   const t = ctx.theme;
+  if (compact) {
+    const av = resolveImg(it.image || it.photo, ctx.product);
+    return (
+      <figure className="lp-rc" style={{ margin: 0, color: t.text }}>
+        {av && <img src={av} alt="" loading="lazy" />}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 2, marginBottom: 4 }}>{Array.from({ length: Math.round(it.stars || 5) }).map((_, k) => <LP_ICONS.Star key={k} width={15} height={15} fill="#f59e0b" color="#f59e0b" />)}</div>
+          <Txt as="blockquote" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ margin: 0, lineHeight: 1.5, fontSize: 'var(--fs, 15px)' }} />
+          <figcaption style={{ marginTop: 6, fontWeight: 700, fontSize: 14, color: t.accent }}>— <Txt w={w} path={`items.${i}.name`} v={it.name || ''} ctx={ctx} />{(it.place || ctx.edit) && <>, <Txt w={w} path={`items.${i}.place`} v={it.place || ''} ctx={ctx} /></>}</figcaption>
+        </div>
+      </figure>
+    );
+  }
   return (
     <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, overflow: 'hidden', boxShadow: SHADOWS[1], height: '100%', display: 'flex', flexDirection: 'column' }}>
       {it.photo && <img src={resolveImg(it.photo, ctx.product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: 'var(--ratio, 4/3)', objectFit: 'cover' }} />}
@@ -318,6 +379,57 @@ function ReviewCard({ it, w, i, ctx }: { it: any; w: Widget; i: number; ctx: Ctx
       </div>
     </figure>
   );
+}
+
+function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props, product = ctx.product;
+  const offer = product ? enTaka(product.price) : '৳2,999';
+  const reg = product ? (product.compare_price && product.compare_price > product.price ? enTaka(product.compare_price) : '') : '৳4,500';
+  const tiles = (
+    <div className="lp-pt" data-v={p.variant === 'banner' ? 'banner' : 'strip'}>
+      {reg && <div className="lp-pt-c"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য:'} ctx={ctx} className="lp-pt-l" /><span className="lp-pt-n r">{reg}</span></div>}
+      <div className="lp-pt-c lp-pt-o"><Txt w={w} path="offerLabel" v={p.offerLabel ?? 'অফার মূল্য:'} ctx={ctx} className="lp-pt-l" /><span className="lp-pt-n o">{offer}</span></div>
+      {p.showDelivery !== false && <div className="lp-pt-c"><Txt w={w} path="delLabel" v={p.delLabel ?? 'ডেলিভারি'} ctx={ctx} className="lp-pt-l" /><Txt w={w} path="delValue" v={p.delValue ?? 'FREE'} ctx={ctx} className="lp-pt-n f" /></div>}
+    </div>
+  );
+  if (p.variant !== 'banner') return tiles;
+  return (
+    <div className="lp-offer" style={{ ['--ob1' as any]: p.bgA || undefined, ['--ob2' as any]: p.bgB || undefined }}>
+      <div className="lp-offer-t">
+        <h2 className="lp-offer-h"><Txt w={w} path="title1" v={p.title1 ?? 'বিশেষ'} ctx={ctx} /> <b><Txt w={w} path="title2" v={p.title2 ?? 'অফার'} ctx={ctx} /></b></h2>
+        <Txt as="p" w={w} path="sub" v={p.sub ?? ''} ctx={ctx} className="lp-offer-s" />
+      </div>
+      {tiles}
+    </div>
+  );
+}
+
+function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props, items: any[] = p.items || [];
+  const dir = p.dir === 'stack' ? 'stack' : 'row';
+  const vars: Record<string, string> = {};
+  if (p.imgW) vars['--iw'] = `${p.imgW}%`;
+  if (p.gap !== undefined) vars['--cg'] = `${p.gap}px`;
+  if (p.titleSize) vars['--ts'] = `${p.titleSize}px`;
+  if (p.mobTitleSize) vars['--tsm'] = `${p.mobTitleSize}px`;
+  if (p.textSize) vars['--xs'] = `${p.textSize}px`;
+  if (p.mobTextSize) vars['--xsm'] = `${p.mobTextSize}px`;
+  if (!items.length) return <div style={{ padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12 }}>Add cards</div>;
+  const out: ReactNode[] = [];
+  items.forEach((it, i) => {
+    if (i === 1 && p.connector) out.push(<span key="conn" className="lp-conn" aria-hidden><ArrowRight className="rt" width={24} height={24} /><ChevronsDown className="dn" width={34} height={34} strokeWidth={2.6} /></span>);
+    out.push(
+      <div key={i} className="lp-card">
+        {it.image && <img className="lp-ci" src={resolveImg(it.image, ctx.product)} alt={it.alt || it.title || ''} loading="lazy" />}
+        <div className="lp-cb">
+          <Txt as="div" w={w} path={`items.${i}.title`} v={it.title || ''} ctx={ctx} className="lp-ct-t" />
+          {(it.sub || it.badge || ctx.edit) && <div className="lp-ct-s">{(it.sub || ctx.edit) && <Txt w={w} path={`items.${i}.sub`} v={it.sub || ''} ctx={ctx} />}{it.badge && <span className="lp-ct-b"><Txt w={w} path={`items.${i}.badge`} v={it.badge} ctx={ctx} /></span>}</div>}
+          {(it.text || ctx.edit) && <Txt as="div" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} className="lp-ct-x" />}
+        </div>
+      </div>,
+    );
+  });
+  return <div className="lp-cards" data-d={dir} data-t={p.tabDir || dir} data-m={p.mobDir || dir} data-mt={p.mobText === false ? '0' : '1'} style={vars as CSSProperties}>{out}</div>;
 }
 
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
@@ -402,9 +514,9 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       const off = product.compare_price && product.compare_price > product.price ? Math.round((1 - product.price / product.compare_price) * 100) : 0;
       return (
         <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 12, justifyContent: 'var(--jc, center)' }}>
-          <span style={{ fontSize: 'var(--fs, clamp(34px,8cqw,56px))', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{bnTaka(product.price)}</span>
-          {off > 0 && <span style={{ fontSize: 22, textDecoration: 'line-through', opacity: .55 }}>{bnTaka(product.compare_price)}</span>}
-          {off > 0 && <span style={{ background: t.accent, color: t.accentText, borderRadius: 99, padding: '4px 12px', fontWeight: 700, fontSize: 14 }}>{off.toLocaleString('bn-BD')}% ছাড়</span>}
+          <span style={{ fontSize: 'var(--fs, clamp(34px,8cqw,56px))', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{(p.en ? enTaka : bnTaka)(product.price)}</span>
+          {off > 0 && <span style={{ fontSize: 22, textDecoration: 'line-through', opacity: .55 }}>{(p.en ? enTaka : bnTaka)(product.compare_price)}</span>}
+          {off > 0 && <span style={{ background: t.accent, color: t.accentText, borderRadius: 99, padding: '4px 12px', fontWeight: 700, fontSize: 14 }}>{p.en ? `${off}% OFF` : `${off.toLocaleString('bn-BD')}% ছাড়`}</span>}
         </div>
       );
     }
@@ -422,8 +534,8 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     }
     case 'reviews': {
       const items: any[] = p.items || [];
-      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <ReviewCard key={i} it={it} w={w} i={i} ctx={ctx} />)}</div>;
-      return <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16} edit={!!e}>{items.map((it, i) => <div key={i} style={{ height: 'auto' }}><ReviewCard it={it} w={w} i={i} ctx={ctx} /></div>)}</Carousel>;
+      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <ReviewCard key={i} it={it} w={w} i={i} ctx={ctx} compact={p.card === 'compact'} />)}</div>;
+      return <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16} edit={!!e}>{items.map((it, i) => <div key={i} style={{ height: 'auto' }}><ReviewCard it={it} w={w} i={i} ctx={ctx} compact={p.card === 'compact'} /></div>)}</Carousel>;
     }
     case 'marquee': {
       const items: any[] = p.items?.length ? p.items : [{ text: 'Your text' }];
@@ -455,9 +567,11 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
             </tr>))}</tbody>
         </table>
       );
+    case 'pricetiles': return <PriceTiles w={w} ctx={ctx} />;
+    case 'cards': return <Cards w={w} ctx={ctx} />;
     case 'countdown': return <Countdown w={w} ctx={ctx} />;
     case 'spacer': return <div style={{ height: p.h ?? 32 }} aria-hidden />;
-    case 'divider': return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: .4, margin: 0 }} />;
+    case 'divider': return <hr style={{ border: 0, borderTop: `${p.thickness || 2}px ${p.line || 'solid'} ${tokenColor(p.color || 'muted', t)}`, opacity: p.color ? 1 : .4, margin: 0 }} />;
     case 'compare': return <Compare w={w} product={product} />;
     case 'html': return e ? <div style={{ padding: 20, background: '#0001', borderRadius: 12, textAlign: 'center' }}>Custom HTML block (shown on the live page)</div> : <CustomHtmlFrame html={p.code || ''} />;
     case 'checkout':

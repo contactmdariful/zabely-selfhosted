@@ -31,3 +31,8 @@ export function bnTaka(n: number): string {
 export function toEnglishDigits(value: string): string {
   return value.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
 }
+
+/** Price with English digits, e.g. ৳4,500 (used by the landing page price tiles). */
+export function enTaka(n: number): string {
+  return '৳' + Math.round(Number(n) || 0).toLocaleString('en-US');
+}
