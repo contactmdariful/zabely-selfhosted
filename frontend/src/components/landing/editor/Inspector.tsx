@@ -60,7 +60,9 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <Row label="When tapped"><SEL value={p.action || 'order'} onChange={(v) => setProp('action', v)} options={[['order', 'Scroll to the order form'], ['link', 'Open a link'], ['call', 'Call a phone number'], ['whatsapp', 'Open WhatsApp']]} /></Row>
       {(p.action === 'link' || p.action === 'call' || p.action === 'whatsapp') && <Row label={p.action === 'link' ? 'URL' : 'Phone number'}><Text v={p.href} on={(v) => setProp('href', v)} /></Row>}
       <Row label="Look"><Seg value={p.variant || 'solid'} onChange={(v) => setProp('variant', v || 'solid')} options={[{ v: 'solid', label: 'Solid' }, { v: 'outline', label: 'Outline' }]} /></Row>
-      <div className="flex items-center justify-between"><span className="text-xs">Full width</span><Switch checked={!!p.full} onCheckedChange={(v) => setProp('full', v)} /></div></>;
+      <div className="flex items-center justify-between"><span className="text-xs">Full width</span><Switch checked={!!p.full} onCheckedChange={(v) => setProp('full', v)} /></div>
+      <div className="flex items-center justify-between"><span className="text-xs">Rounded pill shape</span><Switch checked={!!p.pill} onCheckedChange={(v) => setProp('pill', v)} /></div>
+      <div className="flex items-center justify-between"><span className="text-xs">Icon after the label</span><Switch checked={!!p.iconRight} onCheckedChange={(v) => setProp('iconRight', v)} /></div></>;
     case 'badge': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} /></Row><Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row>
       <Row label="Background"><ColorField value={p.bgColor} onChange={(v) => setProp('bgColor', v)} theme={theme} /></Row><Row label="Text colour"><ColorField value={p.color} onChange={(v) => setProp('color', v)} theme={theme} /></Row></>;
     case 'icon-box': return <><Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row><Row label="Title"><Text v={p.title} on={(v) => setProp('title', v)} /></Row><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>
@@ -83,6 +85,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <p className="text-xs text-muted-foreground">How many slides show at once is set in the Style tab, separately for desktop, tablet and mobile.</p></>;
     case 'reviews': return <>
       <Row label="Layout"><Seg value={p.layout || 'slider'} onChange={(v) => setProp('layout', v || 'slider')} options={[{ v: 'slider', label: 'Slider' }, { v: 'grid', label: 'Grid' }]} /></Row>
+      <Row label="Card style"><Seg value={p.card || 'classic'} onChange={(v) => setProp('card', v || 'classic')} options={[{ v: 'classic', label: 'Photo on top' }, { v: 'compact', label: 'Round photo beside' }]} /></Row>
       <Row label="Reviews"><List label="Review" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ name: 'Customer', place: 'Dhaka', text: 'What the customer said.', stars: 5 }}
         render={(it, set) => <><Text v={it.name} on={(v) => set({ name: v })} ph="Name" /><Text v={it.place} on={(v) => set({ place: v })} ph="Place" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Review" />
           <Seg value={it.stars || 5} onChange={(v) => set({ stars: v || 5 })} options={[1, 2, 3, 4, 5].map((n) => ({ v: n, label: `${n}★` }))} />
@@ -105,6 +108,27 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <Row label="Before label"><Text v={p.labelBefore} on={(v) => setProp('labelBefore', v)} /></Row><Row label="After label"><Text v={p.labelAfter} on={(v) => setProp('labelAfter', v)} /></Row></>;
     case 'html': return <Row label="HTML (runs in a safe frame)"><Textarea value={p.code ?? ''} onChange={(e) => setProp('code', e.target.value)} rows={12} className="font-mono text-xs" /></Row>;
     case 'price': return <p className="text-xs text-muted-foreground">Shows the attached product's price and discount automatically. Style it in the Style tab.</p>;
+    case 'pricetiles': return <>
+      <p className="text-xs text-muted-foreground">Prices come from the attached product (English digits). Regular price shows only when the product has a higher compare price.</p>
+      <Row label="Look"><Seg value={p.variant || 'strip'} onChange={(v) => setProp('variant', v || 'strip')} options={[{ v: 'strip', label: 'White strip' }, { v: 'banner', label: 'Offer banner' }]} /></Row>
+      <Row label="Regular price label"><Text v={p.regLabel ?? 'নিয়মিত মূল্য:'} on={(v) => setProp('regLabel', v)} /></Row>
+      <Row label="Offer price label"><Text v={p.offerLabel ?? 'অফার মূল্য:'} on={(v) => setProp('offerLabel', v)} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Show delivery tile</span><Switch checked={p.showDelivery !== false} onCheckedChange={(v) => setProp('showDelivery', v)} /></div>
+      {p.showDelivery !== false && <><Row label="Delivery label"><Text v={p.delLabel ?? 'ডেলিভারি'} on={(v) => setProp('delLabel', v)} /></Row><Row label="Delivery value"><Text v={p.delValue ?? 'FREE'} on={(v) => setProp('delValue', v)} /></Row></>}
+      {p.variant === 'banner' && <><Row label="Banner title (white)"><Text v={p.title1 ?? 'বিশেষ'} on={(v) => setProp('title1', v)} /></Row><Row label="Banner title (accent)"><Text v={p.title2 ?? 'অফার'} on={(v) => setProp('title2', v)} /></Row>
+        <Row label="Banner text"><Text v={p.sub ?? ''} on={(v) => setProp('sub', v)} long /></Row>
+        <Row label="Banner colour (left)"><ColorField value={p.bgA} onChange={(v) => setProp('bgA', v ? tokenHex(v, theme) : undefined)} theme={theme} /></Row><Row label="Banner colour (right)"><ColorField value={p.bgB} onChange={(v) => setProp('bgB', v ? tokenHex(v, theme) : undefined)} theme={theme} /></Row></>}</>;
+    case 'cards': return <>
+      <Row label="Cards"><List label="Card" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ image: '', title: 'Title', text: 'Description' }}
+        render={(it, set) => <><Row label="Photo"><ImageField value={it.image || ''} onChange={(v) => set({ image: v })} /></Row><Text v={it.title} on={(v) => set({ title: v })} ph="Title" /><Text v={it.sub} on={(v) => set({ sub: v })} ph="Second line (optional)" /><Text v={it.badge} on={(v) => set({ badge: v })} ph="Badge after the second line (optional)" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Text" /></>} /></Row>
+      <Row label="Desktop layout"><Seg value={p.dir || 'row'} onChange={(v) => setProp('dir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
+      <Row label="Tablet layout"><Seg value={p.tabDir || p.dir || 'row'} onChange={(v) => setProp('tabDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
+      <Row label="Phone layout"><Seg value={p.mobDir || p.dir || 'row'} onChange={(v) => setProp('mobDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Show description on phones</span><Switch checked={p.mobText !== false} onCheckedChange={(v) => setProp('mobText', v)} /></div>
+      <div className="flex items-center justify-between"><span className="text-xs">Arrow between the first two cards</span><Switch checked={!!p.connector} onCheckedChange={(v) => setProp('connector', v)} /></div>
+      <Row label="Photo width when beside (%)"><NumField value={p.imgW} onChange={(v) => setProp('imgW', v)} min={20} max={70} placeholder="40" /></Row>
+      <Row label="Title size (desktop / phone px)"><div className="flex gap-2"><NumField value={p.titleSize} onChange={(v) => setProp('titleSize', v)} min={12} max={48} placeholder="22" /><NumField value={p.mobTitleSize} onChange={(v) => setProp('mobTitleSize', v)} min={10} max={36} placeholder="18" /></div></Row>
+      <p className="text-xs text-muted-foreground">Cards per row and photo shape: Style tab, per device.</p></>;
     case 'checkout': return <>
       <p className="text-xs text-muted-foreground">The real order form (same fields, delivery rules and coupon as the shop). Fields are fixed; text and colours are yours.</p>
       <Row label="Title above the form (optional)"><Text v={p.title} on={(v) => setProp('title', v)} /></Row>
@@ -120,7 +144,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
   }
 }
 
-const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'countdown', 'marquee', 'stockbar', 'table']);
+const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'pricetiles', 'cards', 'countdown', 'marquee', 'stockbar', 'table']);
 
 function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; layout?: 'section' | 'column' | 'widget' }) {
   const [link, setLink] = useState(true);
@@ -241,8 +265,8 @@ export default function Inspector({ node, style: st, device, hasOverride, onRese
         </TabsContent>
         <TabsContent value="style" className="space-y-3 px-3 pb-6">
           {(node.kind === 'section' || (node.kind === 'widget' && TEXTY.has(node.n.type))) && <TextStyle s={st} theme={theme} setStyle={setStyle} widget={node.kind === 'widget'} />}
-          {node.kind === 'widget' && ['image', 'video', 'gallery', 'slider', 'reviews', 'compare'].includes(node.n.type) && <Row label={`Image shape on ${device}`}><SEL value={st.ratio || ''} onChange={(v) => setStyle({ ratio: v || undefined })} options={RATIOS} /></Row>}
-          {node.kind === 'widget' && ['gallery', 'slider', 'reviews'].includes(node.n.type) && <Row label={`Items per row on ${device}`}><Seg value={st.cols ?? (device === 'mobile' ? 1 : 3)} onChange={(v) => setStyle({ cols: v as number })} options={[1, 2, 3, 4, 5].map((n) => ({ v: n, label: String(n) }))} /></Row>}
+          {node.kind === 'widget' && ['image', 'video', 'gallery', 'slider', 'reviews', 'cards', 'compare'].includes(node.n.type) && <Row label={`Image shape on ${device}`}><SEL value={st.ratio || ''} onChange={(v) => setStyle({ ratio: v || undefined })} options={RATIOS} /></Row>}
+          {node.kind === 'widget' && ['gallery', 'slider', 'reviews', 'cards'].includes(node.n.type) && <Row label={`Items per row on ${device}`}><Seg value={st.cols ?? (device === 'mobile' ? 1 : 3)} onChange={(v) => setStyle({ cols: v as number })} options={[1, 2, 3, 4, 5].map((n) => ({ v: n, label: String(n) }))} /></Row>}
           {node.kind === 'widget' && node.n.type === 'icon-box' && <Row label={`Icon position on ${device}`}><Seg value={st.layout ?? node.n.props.layout} onChange={(v) => setStyle({ layout: v as any })} options={[{ v: 'stack', label: 'On top' }, { v: 'row', label: 'Beside' }]} /></Row>}
           <ColourOverrides s={st} theme={theme} setStyle={setStyle} kind={node.kind} />
           <div className="border-t pt-3"><BoxStyle s={st} theme={theme} setStyle={setStyle} layout={node.kind} /></div>

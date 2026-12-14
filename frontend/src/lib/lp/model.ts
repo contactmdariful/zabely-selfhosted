@@ -2,7 +2,7 @@
 export type WidgetType =
   | 'heading' | 'text' | 'image' | 'video' | 'button' | 'icon-box' | 'icon-list' | 'gallery' | 'review' | 'faq'
   | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html'
-  | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table';
+  | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table' | 'pricetiles' | 'cards';
 
 /** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
 export interface Style {
@@ -52,7 +52,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   heading: 'Heading', text: 'Text', image: 'Image', video: 'Video', button: 'Button', 'icon-box': 'Icon box', 'icon-list': 'Icon list',
   gallery: 'Gallery', review: 'Review', faq: 'FAQ', price: 'Price', countdown: 'Countdown', badge: 'Badge', spacer: 'Spacer',
   divider: 'Divider', compare: 'Before / After', checkout: 'Order form', html: 'Custom HTML',
-  slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table',
+  slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table', pricetiles: 'Price tiles', cards: 'Photo cards',
 };
 
 export const isV2 = (c: any): c is PageContent => !!c && c.v === 2 && Array.isArray(c.sections);
