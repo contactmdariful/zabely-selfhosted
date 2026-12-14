@@ -104,53 +104,80 @@ const IVORY = '#fbf8f3';
 /** Zabely LuxeSteel: the supplied HTML design (navy + orange). The order form is the shop's own. */
 function luxesteelSections(): Section[] {
   const up = (n: number): Style => ({ anim: 'up', animDelay: n });
+  const PAD = { padT: 48, padB: 48, padL: 24, padR: 24, m: { padT: 34, padB: 34, padL: 17, padR: 17 } };
   const kicker = (text: string) => wd('text', { text }, { align: 'center', size: 15, weight: 700, color: '#df6414' });
-  const h2 = (text: string) => wd('heading', { text, tag: 'h2', fluid: { d: [31, 3.4, 43], m: [28, 7.6, 30] } }, { align: 'center', weight: 700, lineHeight: 1.2, color: 'deep' });
-  const lead = (text: string) => wd('text', { text }, { align: 'center', size: 18, lineHeight: 1.65, color: 'muted', m: { size: 16 } });
-  const header = (k: string, t: string, l: string) => cl(12, [kicker(k), h2(t), lead(l)], { maxW: 680, marB: 14, anim: 'up' });
+  const h2 = (text: string) => wd('heading', { text, tag: 'h2', fluid: { d: [29, 3.2, 41], m: [25, 6.6, 30] } }, { align: 'center', weight: 700, lineHeight: 1.2, color: 'deep' });
+  const lead = (text: string) => wd('text', { text }, { align: 'center', size: 18, lineHeight: 1.55, color: 'muted', maxW: 640, m: { size: 16 } });
+  const header = (k: string, t: string, l: string) => cl(12, [kicker(k), h2(t), ...(l ? [lead(l)] : [])], { maxW: 680, marB: 8, gap: 8, anim: 'up' });
   return [
-    // Hero: blurred photo backdrop, copy left, framed product photo right
+    // Hero: promise first (strong, never breaks, no rust), photo on the right; phones show the photo right under the copy
     sc([
       cl(7, [
-        wd('text', { text: 'ZABELY LUXESTEEL', eyebrow: true }, { align: 'left', size: 15, weight: 700, letterSpacing: 0.6, m: { align: 'center', size: 13 }, ...up(0.05) }),
-        wd('heading', { text: 'জুতার অগোছালো স্তূপ নয়,', tag: 'h1', fluid: { d: [38, 3.55, 49], t: [34, 4.1, 42], m: [28, 8.3, 46] } }, { align: 'left', weight: 700, lineHeight: 1.12, letterSpacing: -2.2, color: 'deep', t: { letterSpacing: -1.8 }, m: { align: 'center', letterSpacing: -1.6, lineHeight: 1.16 }, ...up(0.13) }),
-        wd('heading', { text: 'ঘরে ফিরুক পরিপাটি সৌন্দর্য!', tag: 'h2', fluid: { d: [30, 2.77, 38], t: [26, 3.2, 33], m: [24, 6.6, 32] } }, { align: 'left', weight: 700, lineHeight: 1.22, letterSpacing: -1.7, color: 'accent', marT: -8, t: { letterSpacing: -1.4 }, m: { align: 'center', letterSpacing: -1.2, marT: -4 }, ...up(0.17) }),
-        wd('text', { text: 'আপনার পরিবারের জুতা গুছিয়ে রাখার জন্য মজবুত ও স্টাইলিশ Stainless Steel Shoe Rack। একবার কিনুন, দীর্ঘদিন ব্যবহার করুন।' }, { align: 'left', size: 19, lineHeight: 1.72, color: 'muted', maxW: 490, marB: 10, t: { size: 17 }, m: { align: 'center', size: 16, lineHeight: 1.62, maxW: 430, marB: 6 }, ...up(0.21) }),
-        wd('pricetiles', { variant: 'panel', regLabel: 'নিয়মিত মূল্য', offerLabel: 'অফার মূল্য' }, { align: 'left', maxW: 490, marB: 8, m: { hide: true }, ...up(0.29) }),
-        wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ArrowRight', iconRight: true, pill: true, note: 'সুন্দর ও পরিপাটি ঘরের সহজ সমাধান' }, { align: 'left', size: 19, m: { hide: true }, ...up(0.37) }),
-      ], {}, 'center'),
-      cl(5, [wd('image', { src: `${ASSET}luxesteel-product.webp`, alt: 'Zabely LuxeSteel four-layer stainless steel shoe rack', frame: true, fit: 'cover', orbit: true, caption: 'পরিপাটি জুতা, গোছানো ঘর', eager: true, hint: 'Product photo · about 900×900 px · a clean photo on a light background works best (switch Fit to "contain" for a cut-out photo)' }, { anim: 'up', animDelay: 0.15 })], {}, 'center'),
-    ], { bg: IVORY, bgImage: `${ASSET}luxesteel-problem.webp`, bgBlur: 13, gradA: 'rgba(251,248,243,.94)', gradB: 'rgba(251,248,243,.77)', gradAngle: 90, padT: 54, padB: 72, padL: 24, padR: 24, m: { padT: 34, padB: 48, padL: 17, padR: 17 } }, { name: 'Hero (backdrop: wide photo of an entryway with scattered shoes)', maxW: 1180, gap: 38 }),
+        wd('text', { text: '১০০% স্টেইনলেস স্টিল জুতার র‍্যাক', eyebrow: true }, { align: 'left', size: 15, weight: 700, letterSpacing: 0.4, m: { align: 'center', size: 13 }, ...up(0.05) }),
+        wd('heading', { text: 'ঝং ধরবে না, ভাঙবে না —', tag: 'h1', fluid: { d: [36, 3.4, 48], t: [32, 4, 40], m: [28, 8, 44] } }, { align: 'left', weight: 700, lineHeight: 1.12, letterSpacing: -1.5, color: 'deep', m: { align: 'center', letterSpacing: -1 }, ...up(0.13) }),
+        wd('heading', { text: 'একবার কিনুন, বছরের পর বছর!', tag: 'h2', fluid: { d: [30, 2.9, 40], t: [26, 3.2, 33], m: [24, 6.6, 32] } }, { align: 'left', weight: 700, lineHeight: 1.2, letterSpacing: -1, color: 'accent', marT: -8, m: { align: 'center', marT: -6 }, ...up(0.17) }),
+        wd('text', { text: 'প্লাস্টিক ভাঙে, রঙ করা মেটালে ঝং ধরে। Zabely LuxeSteel ১০০% স্টেইনলেস স্টিলের ৪ লেয়ার র‍্যাক — প্রায় ৫০ কেজি ওজনেও যেমন ছিল তেমনই।' }, { align: 'left', size: 18, lineHeight: 1.55, color: 'muted', maxW: 500, t: { size: 17 }, m: { align: 'center', size: 16, lineHeight: 1.5, maxW: 430 }, ...up(0.21) }),
+        wd('pricetiles', { variant: 'panel', regLabel: 'নিয়মিত মূল্য', offerLabel: 'অফার মূল্য' }, { align: 'left', maxW: 490, m: { hide: true }, ...up(0.29) }),
+        wd('button', { text: 'এখনই অর্ডার করুন', action: 'order', icon: 'ArrowRight', iconRight: true, pill: true, note: 'ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দিন' }, { align: 'left', size: 19, m: { hide: true }, ...up(0.37) }),
+      ], { gap: 14 }, 'center'),
+      cl(5, [wd('image', { src: `${ASSET}luxesteel-product.webp`, alt: 'Zabely LuxeSteel চার লেয়ারের স্টেইনলেস স্টিল জুতার র‍্যাক', frame: true, fit: 'cover', orbit: true, caption: '৫০ কেজি ওজন টেস্টেড', eager: true, hint: 'Product photo · about 900×900 px · a clean photo on a light background works best' }, { anim: 'up', animDelay: 0.15 })], {}, 'center'),
+    ], { bg: IVORY, bgImage: `${ASSET}luxesteel-problem.webp`, bgBlur: 13, gradA: 'rgba(251,248,243,.94)', gradB: 'rgba(251,248,243,.77)', gradAngle: 90, padT: 36, padB: 48, padL: 24, padR: 24, m: { padT: 24, padB: 30, padL: 17, padR: 17 } }, { name: 'Hero (backdrop: wide photo of an entryway with scattered shoes)', maxW: 1180, gap: 34 }),
 
-    // Problem → solution: two photo cards with a label over the photo
+    // Problem → solution: photos shown in full, labels underneath
     sc([
-      header('সমস্যা থেকে সমাধান', 'দরজার পাশে জুতার অগোছালো অবস্থা?', 'প্রতিদিনের জুতাগুলো রাখুন এক জায়গায়, ঘর থাকুক পরিপাটি।'),
+      header('সমস্যা থেকে সমাধান', 'জুতার র‍্যাক কিনুন একবারই', 'প্লাস্টিক ভাঙে, রঙ করা মেটালে ঝং ধরে — LuxeSteel-এ সেই চিন্তা নেই।'),
       cl(12, [wd('cards', {
-        variant: 'overlay', minH: 300, mobMinH: 235, titleSize: 23, mobTitleSize: 20, gap: 24,
+        variant: 'overlay', below: true, gap: 20,
         items: [
-          { image: `${ASSET}luxesteel-problem.webp`, alt: 'দরজার সামনে অগোছালো জুতা', title: 'দরজার সামনে জুতার অগোছালো স্তূপ', tint: 'rgba(13,27,45,.72)' },
-          { image: `${ASSET}luxesteel-solution.webp`, alt: 'গোছানো জুতার র‍্যাক', title: 'Zabely LuxeSteel — জুতা রাখুন গুছিয়ে', tint: 'rgba(16,38,74,.62)' },
+          { image: `${ASSET}luxesteel-problem.webp`, alt: 'দরজার সামনে অগোছালো জুতা', kicker: 'সমস্যা', title: 'দরজার সামনে জুতার অগোছালো স্তূপ' },
+          { image: `${ASSET}luxesteel-solution.webp`, alt: 'গোছানো স্টেইনলেস স্টিল জুতার র‍্যাক', kicker: 'সমাধান', title: 'Zabely LuxeSteel — জুতা রাখুন গুছিয়ে' },
         ],
       }, { cols: 2, m: { cols: 1 } })], { anim: 'up' }),
-    ], { bg: IVORY, padT: 76, padB: 76, padL: 24, padR: 24, m: { padT: 54, padB: 54, padL: 17, padR: 17 } }, { name: 'Problem → solution (photos 900×650 px)', maxW: 1180, gap: 24 }),
+    ], { bg: IVORY, ...PAD }, { name: 'Problem → solution (photos 900×675 px)', maxW: 1180, gap: 20 }),
 
-    // Quality
+    // Why it is strong
     sc([
-      header('পণ্যের মান ও গুণগত দিক', 'প্রতিদিনের ব্যবহারে ভরসার গঠন', 'পণ্যের নির্দিষ্ট উপাদান ও নির্মাণের তথ্য এক নজরে।'),
+      header('কেন LuxeSteel', 'মজবুতিই আমাদের আসল বিশেষত্ব', 'বাজারে অনেক র‍্যাক পাওয়া যায়। আমাদেরটা আলাদা কেন, এক নজরে।'),
       cl(12, [wd('cards', {
-        variant: 'info', titleSize: 21, mobTitleSize: 18, textSize: 16, mobTextSize: 14, gap: 16,
+        variant: 'info', titleSize: 21, mobTitleSize: 17, textSize: 16, mobTextSize: 14, gap: 16, minH: 150,
         items: [
-          { kicker: '01 / MATERIAL', title: 'SS 201 Stainless Steel', text: 'স্টেইনলেস স্টিলের তৈরি ফ্রেম ও লেয়ার।' },
-          { kicker: '02 / PIPE', title: '০.৮ মিমি পাইপ', text: 'নির্দিষ্ট পাইপের পুরুত্বের তথ্য।' },
-          { kicker: '03 / DESIGN', title: '৪টি ব্যবহারযোগ্য লেয়ার', text: 'পরিবারের জুতা গুছিয়ে রাখার সুবিধা।' },
-          { kicker: '04 / TEST', title: 'প্রতিটি লেয়ারের Load Test', text: 'প্রতিটি লেয়ার আলাদাভাবে Load Test করা হয়েছে।' },
+          { kicker: '01 / MATERIAL', title: '১০০% স্টেইনলেস স্টিল', text: 'ঝং ধরার ভয় নেই, রঙ করারও প্রয়োজন নেই।' },
+          { kicker: '02 / LOAD TEST', title: '৫০ কেজি ওজনে টেস্টেড', text: 'ওজন দিয়ে দেখা হয়েছে — যেমন ছিল তেমনই আছে, ভাঙেনি।' },
+          { kicker: '03 / PIPE', title: '০.৮ মিমি পাইপ (SS 201)', text: 'মজবুত ফ্রেম, প্রতিটি লেয়ার আলাদাভাবে Load Test করা।' },
+          { kicker: '04 / DESIGN', title: '৪টি ব্যবহারযোগ্য লেয়ার', text: 'পরিবারের সব জুতা গুছিয়ে রাখুন এক জায়গায়।' },
         ],
       }, { cols: 4, t: { cols: 2 }, m: { cols: 2 } })], { anim: 'up' }),
-    ], { bg: '#ffffff', padT: 76, padB: 76, padL: 24, padR: 24, m: { padT: 54, padB: 54, padL: 17, padR: 17 } }, { name: 'Quality facts', maxW: 1180, gap: 24 }),
+    ], { bg: '#ffffff', ...PAD }, { name: 'Why LuxeSteel', maxW: 1180, gap: 20 }),
+
+    // Comparison with plastic and painted-metal racks
+    sc([
+      header('তুলনা', 'বাজারের অন্য র‍্যাকের সাথে তুলনা', 'প্লাস্টিক ও রঙ করা মেটালের র‍্যাকের সাথে সরাসরি পার্থক্য।'),
+      cl(12, [wd('matrix', {
+        heads: ['Zabely LuxeSteel', 'প্লাস্টিক র‍্যাক', 'রঙ করা মেটাল র‍্যাক'],
+        rows: [
+          { l: '১০০% স্টেইনলেস স্টিল', a: '+', b: '−', c: '−' },
+          { l: 'ঝং / মরিচা প্রতিরোধী', a: '+', b: '+', c: '−' },
+          { l: 'সহজে ভাঙে না', a: '+', b: '−', c: '+' },
+          { l: 'রঙ / পেইন্টের ঝামেলা নেই', a: '+', b: '+', c: '−' },
+          { l: 'বছরের পর বছর টেকে', a: '+', b: '−', c: '−' },
+        ],
+      }, { maxW: 860, align: 'center' })], { anim: 'up' }),
+    ], { bg: IVORY, ...PAD }, { name: 'Comparison', maxW: 1180, gap: 20 }),
+
+    // Questions buyers ask before ordering
+    sc([
+      header('প্রশ্ন ও উত্তর', 'অর্ডারের আগে যা জানতে চান', ''),
+      cl(12, [wd('faq', { items: [
+        { q: 'সত্যিই কি ১০০% স্টেইনলেস স্টিল?', a: 'হ্যাঁ। ফ্রেম ও লেয়ার স্টেইনলেস স্টিলের (SS 201), ০.৮ মিমি পাইপে তৈরি। রঙ করা নয়, তাই রঙ উঠে ঝং ধরার সমস্যা নেই।' },
+        { q: 'কতটা ওজন নিতে পারে?', a: 'আমরা প্রায় ৫০ কেজি ওজন দিয়ে টেস্ট করেছি। পরেও র‍্যাকটি আগের মতোই ছিল, কোনো সমস্যা হয়নি।' },
+        { q: 'ডেলিভারি ও পেমেন্ট কীভাবে?', a: 'সারা বাংলাদেশে হোম ডেলিভারি। ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দিন।' },
+        { q: 'পছন্দ না হলে কী হবে?', a: 'আমাদের রিটার্ন পলিসি অনুযায়ী ফেরত নেওয়া হবে।' },
+      ] }, { maxW: 820, align: 'center' })], { anim: 'up' }),
+    ], { bg: '#ffffff', ...PAD }, { name: 'Questions', maxW: 1180, gap: 20 }),
 
     // Offer banner
-    sc([cl(12, [wd('pricetiles', { variant: 'offer', title: 'ঘর রাখুন আরও পরিপাটি', sub: 'Zabely LuxeSteel 4-Layer Stainless Steel Shoe Rack', regLabel: 'নিয়মিত মূল্য', btnText: 'এখনই অর্ডার করুন' }, { anim: 'up' })])],
-      { bg: '#ffffff', padT: 30, padB: 88, padL: 24, padR: 24, m: { padT: 12, padB: 58, padL: 17, padR: 17 } }, { name: 'Offer banner', maxW: 1180 }),
+    sc([cl(12, [wd('pricetiles', { variant: 'offer', title: 'একবার কিনুন, দীর্ঘদিন ব্যবহার করুন', sub: 'Zabely LuxeSteel 4-Layer Stainless Steel Shoe Rack', regLabel: 'নিয়মিত মূল্য', btnText: 'এখনই অর্ডার করুন' }, { anim: 'up' })])],
+      { bg: '#ffffff', padT: 6, padB: 52, padL: 24, padR: 24, m: { padT: 4, padB: 36, padL: 17, padR: 17 } }, { name: 'Offer banner', maxW: 1180 }),
 
     // The order form is the shop's own system
     enPrice(orderSection('অর্ডার করতে নিচের তথ্য দিন', { bg: IVORY })), footer(),
@@ -225,7 +252,7 @@ export const TEMPLATES: Template[] = [
       sc([cl(12, [H('মূল ফিচারসমূহ')]), ...[['Zap', 'দ্রুত পারফরম্যান্স'], ['Battery', 'দীর্ঘস্থায়ী'], ['Shield', 'মজবুত গঠন'], ['Wrench', 'সহজ ব্যবহার'], ['Award', 'নিশ্চিত মান'], ['Package', 'সম্পূর্ণ প্যাকেজ']].map(([i, ti]) => cl(4, [box(i, ti, 'এখানে এই ফিচারের সংক্ষিপ্ত বিবরণ লিখুন।', { layout: 'row' })], card()))], {}, { gap: 16 }),
       sc([cl(6, [IMG(1, {}, { ratio: '1/1' })]), cl(6, [H('বক্সে যা থাকছে', { align: 'left' }), wd('icon-list', { items: [{ text: '১টি {name}' }, { text: 'ইউজার গাইড' }, { text: 'ওয়ারেন্টি কার্ড' }], icon: 'Check' }), CTA()], {}, 'center')]),
       reviews('surface'), faq(), orderSection(), footer()] },
-  { key: 'luxesteel', name: 'Zabely LuxeSteel', description: 'Navy and orange product page: blurred hero with price panel and framed photo, problem → solution photo cards, four quality facts, offer banner, then your order form. Every colour comes from the theme.',
+  { key: 'luxesteel', name: 'Zabely LuxeSteel', description: 'Final ad landing page for the 100% stainless-steel rack: promise-first hero, problem → solution photos, four strength facts, comparison with plastic and painted-metal racks, questions, offer banner, then your order form. Every colour comes from the theme.',
     theme: t({ bg: '#ffffff', surface: '#ffffff', text: '#1c2b40', muted: '#687487', accent: '#F47721', accentText: '#ffffff', deep: '#10264A', font: 'hind', radius: 22 }, LIGHT),
     build: luxesteelSections },
 ];
@@ -262,6 +289,7 @@ export function newWidget(type: WidgetType): Widget {
     case 'marquee': return wd('marquee', { items: [{ text: 'ফ্রি ডেলিভারি' }, { text: 'ক্যাশ অন ডেলিভারি' }, { text: '৭ দিনের রিটার্ন' }], speed: 24 }, { size: 18, bg: 'accent', color: 'accentText', padT: 12, padB: 12 });
     case 'stockbar': return wd('stockbar', { text: 'তাড়াতাড়ি করুন! মাত্র ১২টি বাকি আছে', percent: 22 });
     case 'table': return wd('table', { rows: [{ a: 'উপাদান', b: 'প্রিমিয়াম' }, { a: 'ওজন', b: '৫০০ গ্রাম' }, { a: 'ওয়ারেন্টি', b: '৬ মাস' }] });
+    case 'matrix': return wd('matrix', { heads: ['আমাদের র‍্যাক', 'প্লাস্টিক', 'রঙ করা মেটাল'], rows: [{ l: 'মজবুত', a: '+', b: '−', c: '+' }, { l: 'মরিচা প্রতিরোধী', a: '+', b: '+', c: '−' }] }, { maxW: 860, align: 'center' });
     case 'pricetiles': return wd('pricetiles', { variant: 'strip', showDelivery: true }, { align: 'center', maxW: 520 });
     case 'cards': return wd('cards', { dir: 'row', mobDir: 'row', items: [{ image: '{img0}', title: 'Card title', text: 'Short description.' }, { image: '{img1}', title: 'Card title', text: 'Short description.' }] }, { cols: 2, m: { cols: 1 } });
     case 'html': return wd('html', { code: '<p style="text-align:center">Custom HTML</p>' });

@@ -114,6 +114,10 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <Row label="Before label"><Text v={p.labelBefore} on={(v) => setProp('labelBefore', v)} /></Row><Row label="After label"><Text v={p.labelAfter} on={(v) => setProp('labelAfter', v)} /></Row></>;
     case 'html': return <Row label="HTML (runs in a safe frame)"><Textarea value={p.code ?? ''} onChange={(e) => setProp('code', e.target.value)} rows={12} className="font-mono text-xs" /></Row>;
     case 'price': return <p className="text-xs text-muted-foreground">Shows the attached product's price and discount automatically. Style it in the Style tab.</p>;
+    case 'matrix': return <>
+      <Row label="Column titles (yours first)"><div className="space-y-1.5">{[0, 1, 2].map((i) => <Text key={i} v={(p.heads || [])[i] ?? ''} on={(v) => { const h = [...(p.heads || ['', '', ''])]; h[i] = v; setProp('heads', h); }} ph={`Column ${i + 1}`} />)}</div></Row>
+      <Row label="Rows (type + for a tick, − for a cross, or any text)"><List label="Row" items={p.rows || []} onChange={(a) => setProp('rows', a)} blank={{ l: 'Feature', a: '+', b: '−', c: '−' }} render={(it, set) => <><Text v={it.l} on={(v) => set({ l: v })} ph="Feature" /><div className="grid grid-cols-3 gap-1"><Text v={it.a} on={(v) => set({ a: v })} ph="Yours" /><Text v={it.b} on={(v) => set({ b: v })} ph="2nd" /><Text v={it.c} on={(v) => set({ c: v })} ph="3rd" /></div></>} /></Row>
+    </>;
     case 'pricetiles': return <>
       <p className="text-xs text-muted-foreground">Prices come from the attached product (English digits). Regular price shows only when the product has a higher compare price.</p>
       <Row label="Look"><SEL value={p.variant || 'strip'} onChange={(v) => setProp('variant', v)} options={[['panel', 'Price panel (regular | offer)'], ['offer', 'Navy offer banner with button'], ['strip', '3-tile strip'], ['banner', '3-tile banner']]} /></Row>
@@ -130,7 +134,8 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <Row label="Cards"><List label="Card" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ image: '', title: 'Title', text: 'Description' }}
         render={(it, set) => <><Row label="Photo"><ImageField value={it.image || ''} onChange={(v) => set({ image: v })} /></Row><Text v={it.title} on={(v) => set({ title: v })} ph="Title" /><Text v={it.sub} on={(v) => set({ sub: v })} ph="Second line (optional)" /><Text v={it.badge} on={(v) => set({ badge: v })} ph="Badge after the second line (optional)" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Text" /></>} /></Row>
       <Row label="Card look"><SEL value={p.variant || 'photo'} onChange={(v) => setProp('variant', v)} options={[['photo', 'Photo + text card'], ['overlay', 'Big photo with label on it'], ['info', 'Text-only fact card']]} /></Row>
-      {p.variant === 'overlay' && <Row label="Card height (desktop / phone px)"><div className="flex gap-2"><NumField value={p.minH} onChange={(v) => setProp('minH', v)} min={140} max={700} placeholder="300" /><NumField value={p.mobMinH} onChange={(v) => setProp('mobMinH', v)} min={120} max={600} placeholder="235" /></div></Row>}
+      {p.variant === 'overlay' && <div className="flex items-center justify-between"><span className="text-xs">Label under the photo (photo shown in full)</span><Switch checked={!!p.below} onCheckedChange={(v) => setProp('below', v)} /></div>}
+      {p.variant === 'overlay' && !p.below && <Row label="Card height (desktop / phone px)"><div className="flex gap-2"><NumField value={p.minH} onChange={(v) => setProp('minH', v)} min={140} max={700} placeholder="300" /><NumField value={p.mobMinH} onChange={(v) => setProp('mobMinH', v)} min={120} max={600} placeholder="235" /></div></Row>}
       <Row label="Desktop layout"><Seg value={p.dir || 'row'} onChange={(v) => setProp('dir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
       <Row label="Tablet layout"><Seg value={p.tabDir || p.dir || 'row'} onChange={(v) => setProp('tabDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
       <Row label="Phone layout"><Seg value={p.mobDir || p.dir || 'row'} onChange={(v) => setProp('mobDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
@@ -154,7 +159,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
   }
 }
 
-const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'pricetiles', 'cards', 'countdown', 'marquee', 'stockbar', 'table']);
+const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'pricetiles', 'cards', 'matrix', 'countdown', 'marquee', 'stockbar', 'table']);
 
 function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; layout?: 'section' | 'column' | 'widget' }) {
   const [link, setLink] = useState(true);
@@ -169,7 +174,8 @@ function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingThem
         <Row label="Padding left"><NumField value={s.padL} onChange={(v) => pad('padL', v)} max={300} /></Row><Row label="Padding right"><NumField value={s.padR} onChange={(v) => pad('padR', v)} max={300} /></Row>
       </div>
       <div className="flex items-center justify-between"><span className="text-xs">Keep top/bottom and left/right equal</span><Switch checked={link} onCheckedChange={setLink} /></div>
-      {layout === 'widget' && <div className="grid grid-cols-2 gap-2"><Row label="Space above"><NumField value={s.marT} onChange={(v) => setStyle({ marT: v })} max={300} /></Row><Row label="Space below"><NumField value={s.marB} onChange={(v) => setStyle({ marB: v })} max={300} /></Row></div>}
+      {layout === 'column' && <Row label="Space between items (px)"><NumField value={s.gap} onChange={(v) => setStyle({ gap: v })} max={120} placeholder="14" /></Row>}
+      {layout === 'widget' && <div className="grid grid-cols-2 gap-2"><Row label="Space above"><NumField value={s.marT} onChange={(v) => setStyle({ marT: v })} min={-60} max={300} /></Row><Row label="Space below"><NumField value={s.marB} onChange={(v) => setStyle({ marB: v })} min={-60} max={300} /></Row></div>}
       <div className="grid grid-cols-2 gap-2">
         <Row label="Corner radius"><NumField value={s.radius} onChange={(v) => setStyle({ radius: v })} max={80} /></Row>
         <Row label="Border width"><NumField value={s.borderW} onChange={(v) => setStyle({ borderW: v })} max={20} /></Row>
