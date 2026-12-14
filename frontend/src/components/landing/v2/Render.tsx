@@ -171,7 +171,7 @@ const CSS = `
 .lp-offer-s{margin:6px 0 0;font-size:18px;line-height:1.5;opacity:.95}
 .lp-cards{display:grid;gap:var(--cg,18px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));position:relative}
 .lp-card{display:flex;flex-direction:row;align-items:center;gap:14px;background:var(--lp-surface);color:var(--lp-text);border-radius:22px;padding:12px;box-shadow:0 8px 24px rgba(120,60,0,.09);min-width:0}
-.lp-ci{flex:none;width:var(--iw,40%);aspect-ratio:var(--ratio,4/3);object-fit:cover;border-radius:16px}
+.lp-ci{flex:none;width:var(--iw,40%);height:auto;aspect-ratio:var(--ratio,auto);object-fit:cover;border-radius:16px}
 .lp-cb{min-width:0;flex:1}
 .lp-ct-t{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;font-weight:800;line-height:1.15;font-size:var(--ts,22px)}.lp-ct-s{font-weight:800;font-style:italic;font-size:calc(var(--ts,22px) * .85);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lp-ct-b{background:linear-gradient(135deg,#ff8a1f,var(--lp-accent));color:var(--lp-accentText);border-radius:8px;padding:1px 10px;font-style:normal}
@@ -222,9 +222,9 @@ const CSS = `
 .lp-ob-b{color:color-mix(in srgb,var(--lp-accent) 70%,#fff);font:800 clamp(38px,4.4cqw,55px) Arial,sans-serif;white-space:nowrap}
 .lp-pill{display:inline-flex;justify-content:center;align-items:center;gap:13px;min-height:58px;padding:0 30px;border-radius:999px;color:var(--lp-accentText);background:var(--lp-accent);font:700 19px inherit;font-family:inherit;border:0;cursor:pointer;box-shadow:0 12px 26px color-mix(in srgb,var(--lp-accent) 28%,transparent);text-decoration:none}
 .lp-fr{position:relative}
-.lp-fr-in{position:relative;overflow:hidden;border-radius:var(--fr,34px);min-height:var(--fh,485px);background:rgba(243,238,230,.78);box-shadow:0 24px 70px color-mix(in srgb,var(--lp-deep) 10%,transparent);border:1px solid rgba(255,255,255,.62);isolation:isolate}
+.lp-fr-in{position:relative;overflow:hidden;border-radius:var(--fr,34px);background:rgba(243,238,230,.78);box-shadow:0 24px 70px color-mix(in srgb,var(--lp-deep) 10%,transparent);border:1px solid rgba(255,255,255,.62);isolation:isolate}
 .lp-fr-in:before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.45),transparent 48%);z-index:1;pointer-events:none}
-.lp-fr-in img{position:relative;z-index:2;display:block;width:100%;height:var(--fh,485px);padding:20px 22px 8px;box-sizing:border-box;object-position:center bottom;filter:drop-shadow(0 22px 20px rgba(35,40,45,.13))}
+.lp-fr-in img{position:relative;z-index:2;display:block;width:100%;height:auto;max-height:var(--fh,600px);padding:20px 22px 8px;box-sizing:border-box;object-position:center bottom;filter:drop-shadow(0 22px 20px rgba(35,40,45,.13))}
 .lp-fr-cap{position:absolute;left:24px;bottom:22px;z-index:3;background:rgba(255,255,255,.93);color:var(--lp-deep);border:1px solid #fff;border-radius:13px;padding:10px 17px;font-size:15px;font-weight:600;box-shadow:0 8px 24px color-mix(in srgb,var(--lp-deep) 9%,transparent)}
 .lp-fr-orb{position:absolute;width:130px;height:130px;border:1px solid color-mix(in srgb,var(--lp-accent) 22%,transparent);border-radius:50%;right:-28px;top:-25px;pointer-events:none}
 .lp-card.ov{position:relative;display:block;padding:0;border-radius:24px;overflow:hidden;min-height:var(--mh,300px);background:#e9e1d7;box-shadow:none}
@@ -241,7 +241,7 @@ const CSS = `
 @container (max-width:719px){
  .lp-pp{max-width:430px;margin:0 auto;padding:15px 14px;border-radius:18px;min-height:104px;grid-template-columns:.85fr 1.15fr}.lp-pp-r{padding-right:10px}.lp-pp-o{padding-left:14px}.lp-pp-l{font-size:13px}.lp-pp-rv{font-size:clamp(21px,6cqw,25px)}.lp-pp-ov{font-size:clamp(31px,8.5cqw,39px)}
  .lp-ob{display:block;padding:27px 20px 25px;border-radius:22px;text-align:center}.lp-ob h2{font-size:26px}.lp-ob-s{font-size:15px}.lp-ob-p{justify-content:center;gap:18px;margin:22px 0 20px}.lp-ob-r{font-size:13px;text-align:left}.lp-ob-r s{font-size:18px}.lp-ob-b{font-size:clamp(35px,10cqw,45px)}.lp-ob .lp-pill{width:100%;min-height:56px;font-size:18px}
- .lp-fr-in{--fr:24px;--fh:330px;min-height:330px}.lp-fr-in img{padding:12px 12px 4px}.lp-fr-cap{left:13px;bottom:13px;font-size:13px;padding:8px 12px}.lp-fr-orb{width:90px;height:90px;right:-12px;top:-15px}
+ .lp-fr-in{--fr:24px}.lp-fr-in img{padding:12px 12px 4px}.lp-fr-cap{left:13px;bottom:13px;font-size:13px;padding:8px 12px}.lp-fr-orb{width:90px;height:90px;right:-12px;top:-15px}
  .lp-card.ov{min-height:var(--mhm,235px)}.lp-card.ov .lp-cb{left:18px;right:18px;bottom:17px}.lp-card.ov .lp-ct-t{font-size:var(--tsm,20px)}
  .lp-card.inf{min-height:155px;padding:18px 15px;border-radius:16px}.lp-card.inf .lp-ct-t{font-size:var(--tsm,18px);margin-top:10px}.lp-card.inf .lp-ct-x{font-size:var(--xsm,14px);line-height:1.48}
 }
@@ -256,7 +256,7 @@ const CSS = `
 .lp-mx-y,.lp-mx-n{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-weight:800;font-size:15px}
 .lp-mx-y{background:#16a34a;color:#fff}.lp-mx-n{background:#fee2e2;color:#dc2626}
 .lp-card.ov.bl{display:flex;flex-direction:column;min-height:0;background:var(--lp-surface);border:1px solid #e9e3da}
-.lp-card.ov.bl .lp-ci{position:static;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
+.lp-card.ov.bl .lp-ci{position:static;width:100%;height:auto;aspect-ratio:auto;object-fit:cover;border-radius:0}
 .lp-card.ov.bl:after{display:none}
 .lp-card.ov.bl .lp-cb{position:static;color:var(--lp-deep);padding:16px 20px 18px}
 .lp-card.ov.bl .lp-ck{font-size:13px}
@@ -448,7 +448,7 @@ function ReviewCard({ it, w, i, ctx, compact }: { it: any; w: Widget; i: number;
   }
   return (
     <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, overflow: 'hidden', boxShadow: SHADOWS[1], height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {it.photo && <img src={resolveImg(it.photo, ctx.product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: 'var(--ratio, 4/3)', objectFit: 'cover' }} />}
+      {it.photo && <img src={resolveImg(it.photo, ctx.product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: 'var(--ratio, auto)', objectFit: 'cover' }} />}
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', flex: 1 }}>
         <div style={{ display: 'flex', gap: 3, marginBottom: 8 }}>{Array.from({ length: Math.round(it.stars || 5) }).map((_, k) => <LP_ICONS.Star key={k} width={17} height={17} fill="#f59e0b" color="#f59e0b" />)}</div>
         <Txt as="blockquote" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ margin: 0, lineHeight: 1.65, fontSize: 'var(--fs, clamp(15px,2.4cqw,17px))', flex: 1 }} />
@@ -558,7 +558,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
         <div className="lp-fr" style={{ width: '100%', ...(p.frameRadius ? { ['--fr' as any]: `${p.frameRadius}px` } : {}), ...(p.frameH ? { ['--fh' as any]: `${p.frameH}px` } : {}) }}>
           {p.orbit !== false && <div className="lp-fr-orb" />}
           <div className="lp-fr-in">
-            {src ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ objectFit: p.fit || 'contain' }} /> : <div style={{ height: 'var(--fh,485px)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14 }}>Choose an image</div>}
+            {src ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ objectFit: p.fit || 'contain' }} /> : <div style={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14 }}>Choose an image</div>}
             {(p.caption || ctx.edit) && <div className="lp-fr-cap"><Txt w={w} path="caption" v={p.caption || ''} ctx={ctx} /></div>}
           </div>
         </div>
@@ -601,7 +601,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'gallery':
       return (
         <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(var(--cols, ${p.cols || 3}),minmax(0,1fr))` }}>
-          {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || '1/1'})`, objectFit: 'cover', borderRadius: 12 }} />)}
+          {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: 'cover', borderRadius: 12 }} />)}
           {(p.images || []).length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
         </div>
       );
@@ -644,7 +644,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       return (
         <Carousel autoplay={p.autoplay} interval={p.interval} arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 12} edit={!!e}>
           {items.map((it, i) => {
-            const img = <img src={resolveImg(it.image, product)} alt={it.caption || ''} loading="lazy" draggable={false} style={{ width: '100%', aspectRatio: 'var(--ratio, 1/1)', objectFit: 'cover', borderRadius: p.radius ?? 14, display: 'block' }} />;
+            const img = <img src={resolveImg(it.image, product)} alt={it.caption || ''} loading="lazy" draggable={false} style={{ width: '100%', aspectRatio: 'var(--ratio, auto)', objectFit: 'cover', borderRadius: p.radius ?? 14, display: 'block' }} />;
             return <div key={i}>{it.link && !e ? <a href={it.link} target="_blank" rel="noopener noreferrer">{img}</a> : img}{(it.caption || e) && <Txt as="div" w={w} path={`items.${i}.caption`} v={it.caption || ''} ctx={ctx} style={{ textAlign: 'center', marginTop: 8, fontSize: 14, opacity: .85 }} />}</div>;
           })}
         </Carousel>

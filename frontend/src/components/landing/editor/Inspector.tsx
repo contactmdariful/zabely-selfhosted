@@ -57,7 +57,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <div className="flex items-center justify-between"><span className="text-xs">Soft frame with caption</span><Switch checked={!!p.frame} onCheckedChange={(v) => setProp('frame', v)} /></div>
       {p.frame && <><Row label="Caption"><Text v={p.caption} on={(v) => setProp('caption', v)} /></Row>
         <div className="flex items-center justify-between"><span className="text-xs">Decorative ring</span><Switch checked={p.orbit !== false} onCheckedChange={(v) => setProp('orbit', v)} /></div>
-        <Row label="Frame height (px)"><NumField value={p.frameH} onChange={(v) => setProp('frameH', v)} min={200} max={900} placeholder="485" /></Row></>}</>;
+        <Row label="Largest photo height (px)"><NumField value={p.frameH} onChange={(v) => setProp('frameH', v)} min={200} max={900} placeholder="485" /></Row></>}</>;
     case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row></>;
     case 'button': return <>
       <Row label="Label"><Text v={p.text} on={(v) => setProp('text', v)} /></Row>
