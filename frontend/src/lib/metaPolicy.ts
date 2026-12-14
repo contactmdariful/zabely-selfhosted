@@ -1,4 +1,4 @@
-export const BROWSER_EVENTS = ['PageView', 'ViewContent', 'Search', 'AddToCart', 'InitiateCheckout', 'CheckoutFormComplete'] as const;
+export const BROWSER_EVENTS = ['PageView', 'ViewContent', 'Search', 'AddToCart', 'InitiateCheckout', 'CheckoutFormComplete', 'LandingPageView'] as const;
 export const MAX_ATTEMPTS = 3;
 export const RETRY_HORIZON_MS = 24 * 60 * 60_000;
 export const NOTICE_VERSION = 'zabely-meta-privacy-2026-11-v1';
