@@ -146,6 +146,13 @@ export async function trackMetaEvent(name:string,data:Record<string,unknown>={},
  return true;
  }catch{console.warn('Meta event unavailable');return false;}
 }
+/** For page-view events that must not be lost: if the first attempt could not send (settings or consent not ready yet), try once more shortly after, with the same event ID so Meta never counts it twice. */
+export async function trackMetaEventOnce(name:string,data:Record<string,unknown>={},options:TrackEventOptions={}):Promise<boolean>{
+ const eventId=options.eventId||crypto.randomUUID(),url=window.location.pathname;
+ if(await trackMetaEvent(name,data,{...options,eventId}))return true;
+ await new Promise(r=>setTimeout(r,2500));
+ return window.location.pathname===url?trackMetaEvent(name,data,{...options,eventId}):false;
+}
 const orders=new Set<string>();
 /** OrderPlaced after the order is saved: browser + server copy share event_id order_<id>; value is the server total. */
 export async function trackSavedOrder(order:{orderId:string;orderNumber?:string;total:number;contentIds?:string[];numItems?:number;sourceUrl?:string;customer?:CheckoutCustomer;serverOwned?:boolean}){

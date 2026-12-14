@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2, MessageCircle, Phone } from 'lucide-react';
 import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
-import { trackMetaEvent } from '@/lib/metaPixel';
+import { trackMetaEventOnce, claimEarlyProductView } from '@/lib/metaPixel';
 import { bnTaka, enTaka } from '@/lib/bnNumber';
 import { isV2 } from '@/lib/lp/model';
 import Render, { goOrder } from '@/components/landing/v2/Render';
@@ -46,9 +46,13 @@ export default function LandingPage() {
     viewed.current = page.id;
     landingApi.view(page.slug);
   }, [page]);
+  // Once per visit, after the PageView: LandingPageView (this page), then ViewContent (its product). A direct
+  // visit already sent PageView and ViewContent from the HTML (server-provided product), so only the latter is skipped.
   useEffect(() => {
-    if (!product || !page?.live) return;
-    trackMetaEvent('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
+    if (!page?.live) return;
+    void trackMetaEventOnce('LandingPageView', { content_ids: product ? [product.id] : [] });
+    if (!product || claimEarlyProductView(product.id)) return;
+    void trackMetaEventOnce('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
   }, [product?.id, page?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

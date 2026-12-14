@@ -6,6 +6,7 @@ import { useFreeDelivery } from '@/hooks/useSettings';
 import { bnTaka } from '@/lib/bnNumber';
 import { unitPrice } from '@/lib/quantityTiers';
 import { trackMetaEvent } from '@/lib/metaPixel';
+import { claimCheckoutEvent, checkoutSignature } from '@/lib/metaCheckoutSession';
 import type { LandingTheme } from '@/lib/lp/model';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { Suspense } from 'react';
@@ -39,7 +40,6 @@ export default function InlineOrder({ product, theme: realTheme, opts = {} }: { 
   const [qty, setQty] = useState(1);
   const [color, setColor] = useState<string | null>(null);
   const [active, setActive] = useState(false);
-  const sent = useRef(false);
 
   const variants: any[] = product?.variants ?? [];
   const colors = useMemo(() => {
@@ -64,11 +64,26 @@ export default function InlineOrder({ product, theme: realTheme, opts = {} }: { 
     });
   }, [product?.id, product?.price, color, qty, singleQuantityMode, colors.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // AddToCart, then InitiateCheckout: once each, when an order button is pressed or the form is first touched.
+  const started = useRef<string>('');
+  const startCheckout = () => {
+    if (!product || started.current === product.id) return;
+    started.current = product.id;
+    const value = unitPrice(product.price, tiers, qty) * qty;
+    void trackMetaEvent('AddToCart', { content_ids: [product.id], value, currency: 'BDT', num_items: qty });
+    const ic = claimCheckoutEvent(checkoutSignature([{ productId: product.id }]), 'ic');
+    if (ic) void trackMetaEvent('InitiateCheckout', { content_ids: [product.id], content_type: 'product', value, currency: 'BDT', num_items: qty }, { eventId: ic });
+  };
+  const startRef = useRef(startCheckout);
+  startRef.current = startCheckout;
+  useEffect(() => {
+    const on = () => startRef.current();
+    window.addEventListener('zb:lp-order', on);
+    return () => window.removeEventListener('zb:lp-order', on);
+  }, []);
   const touch = () => {
     setActive(true);
-    if (sent.current || !product) return;
-    sent.current = true;
-    void trackMetaEvent('AddToCart', { content_ids: [product.id], value: unitPrice(product.price, tiers, qty) * qty, currency: 'BDT', num_items: qty });
+    startCheckout();
   };
 
   if (!product) return <p style={{ textAlign: 'center', opacity: .7 }}>Attach a product to this page to show the order form.</p>;

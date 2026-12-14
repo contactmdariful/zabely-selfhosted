@@ -26,7 +26,7 @@ import LazyMount from '@/components/common/LazyMount';
 import { productOffers } from '@/lib/productOffers';
 
 import { toast } from 'sonner';
-import { trackMetaEvent, claimEarlyProductView } from '@/lib/metaPixel';
+import { trackMetaEventOnce, claimEarlyProductView } from '@/lib/metaPixel';
 import { getOptimizedImageUrl } from '@/lib/imageUtils';
 import {
   AlertDialog,
@@ -113,7 +113,7 @@ const ProductDetail = () => {
   // browser and server); every later view, including SPA navigation back to this product, is sent here.
   useEffect(() => {
     if (product && !claimEarlyProductView(product.id)) {
-      trackMetaEvent('ViewContent', {
+      void trackMetaEventOnce('ViewContent', {
         content_ids: [product.id],
         content_name: product.name_en,
         content_type: 'product',

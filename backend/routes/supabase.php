@@ -45,6 +45,9 @@ Route::get('/', [\App\Http\Controllers\HomePageController::class, 'show']);
 // Product pages: the app shell with the product, its first photo preload and link-preview tags (see the controller).
 Route::get('product/{slug}', [\App\Http\Controllers\ProductPageController::class, 'show'])->where('slug', '[^/]+');
 
+// Landing pages: the app shell plus the early tracking hints (see the controller).
+Route::get('lp/{slug}', [\App\Http\Controllers\LandingPageController::class, 'show'])->where('slug', '[^/]+');
+
 // robots.txt names https://zabely.com/sitemap.xml.
 Route::get('sitemap.xml', fn () => response(\App\Functions\GenerateSitemap::xml(), 200, ['Content-Type' => 'application/xml', 'Cache-Control' => 'public, max-age=3600']));
 
