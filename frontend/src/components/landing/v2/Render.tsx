@@ -72,6 +72,7 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
   if (s.padR !== undefined) css.paddingRight = px(s.padR);
   if (s.padB !== undefined) css.paddingBottom = px(s.padB);
   if (s.padL !== undefined) css.paddingLeft = px(s.padL);
+  if (s.gap !== undefined) css.gap = px(s.gap);
   if (s.marT !== undefined) css.marginTop = px(s.marT);
   if (s.marB !== undefined) css.marginBottom = px(s.marB);
   if (s.radius !== undefined) { css.borderRadius = px(s.radius); css.overflow = s.radius > 0 ? 'hidden' : undefined; }
@@ -244,6 +245,22 @@ const CSS = `
  .lp-card.ov{min-height:var(--mhm,235px)}.lp-card.ov .lp-cb{left:18px;right:18px;bottom:17px}.lp-card.ov .lp-ct-t{font-size:var(--tsm,20px)}
  .lp-card.inf{min-height:155px;padding:18px 15px;border-radius:16px}.lp-card.inf .lp-ct-t{font-size:var(--tsm,18px);margin-top:10px}.lp-card.inf .lp-ct-x{font-size:var(--xsm,14px);line-height:1.48}
 }
+.lp-mx{width:100%;border:1px solid #e9e3da;border-radius:20px;overflow:hidden;background:var(--lp-surface);font-size:var(--fs,16px)}
+.lp-mx-r{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;border-top:1px solid #eee8df}
+.lp-mx-r:first-child{border-top:0}
+.lp-mx-c{padding:14px 12px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.35;color:var(--lp-muted);min-width:0}
+.lp-mx-c:first-child{justify-content:flex-start;text-align:left;color:var(--lp-text);font-weight:600;padding-left:20px}
+.lp-mx-c.hl{background:color-mix(in srgb,var(--lp-accent) 9%,transparent);color:var(--lp-deep);font-weight:700}
+.lp-mx-h .lp-mx-c{font-weight:700;color:var(--lp-deep);font-size:.95em;padding-top:16px;padding-bottom:16px}
+.lp-mx-h .lp-mx-c.hl{background:var(--lp-accent);color:var(--lp-accentText)}
+.lp-mx-y,.lp-mx-n{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-weight:800;font-size:15px}
+.lp-mx-y{background:#16a34a;color:#fff}.lp-mx-n{background:#fee2e2;color:#dc2626}
+.lp-card.ov.bl{display:flex;flex-direction:column;min-height:0;background:var(--lp-surface);border:1px solid #e9e3da}
+.lp-card.ov.bl .lp-ci{position:static;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
+.lp-card.ov.bl:after{display:none}
+.lp-card.ov.bl .lp-cb{position:static;color:var(--lp-deep);padding:16px 20px 18px}
+.lp-card.ov.bl .lp-ck{font-size:13px}
+@container (max-width:719px){.lp-mx-c{padding:11px 5px;font-size:.88em}.lp-mx-c:first-child{padding-left:11px}.lp-mx-r{grid-template-columns:1.2fr 1fr 1fr 1fr}.lp-mx-y,.lp-mx-n{width:22px;height:22px;font-size:13px}.lp-card.ov.bl .lp-cb{padding:13px 15px 15px}}
 .lp-note{color:var(--lp-muted)}
 @container (max-width:719px){.lp-note{flex-basis:100%!important;text-align:center!important}}
 .lp-edit [data-lp]{cursor:pointer}
@@ -492,7 +509,7 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
 function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, items: any[] = p.items || [];
   const dir = p.dir === 'stack' ? 'stack' : 'row';
-  const kind = p.variant === 'overlay' ? 'ov' : p.variant === 'info' ? 'inf' : '';
+  const kind = p.variant === 'overlay' ? (p.below ? 'ov bl' : 'ov') : p.variant === 'info' ? 'inf' : '';
   const vars: Record<string, string> = {};
   if (p.minH) vars['--mh'] = `${p.minH}px`;
   if (p.mobMinH) vars['--mhm'] = `${p.mobMinH}px`;
@@ -655,6 +672,18 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           <div style={{ height: 16, borderRadius: 99, background: 'color-mix(in srgb, var(--lp-muted) 25%, transparent)', overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,var(--lp-accent),color-mix(in srgb,var(--lp-accent) 60%,#fff))', backgroundSize: '200% 100%', }} />
           </div>
+        </div>
+      );
+    }
+    case 'matrix': {
+      const heads: string[] = p.heads || [];
+      const cell = (v: string) => { const t = (v || '').trim(); return t === '+' || t === '✓' ? <span className="lp-mx-y">✓</span> : t === '-' || t === '−' || t === '✗' ? <span className="lp-mx-n">✕</span> : t; };
+      return (
+        <div className="lp-mx">
+          <div className="lp-mx-r lp-mx-h"><div className="lp-mx-c">{p.corner || ''}</div>{[0, 1, 2].map((i) => <div key={i} className={`lp-mx-c ${i === 0 ? 'hl' : ''}`}>{heads[i] || ''}</div>)}</div>
+          {(p.rows || []).map((r: any, i: number) => (
+            <div key={i} className="lp-mx-r"><div className="lp-mx-c">{r.l}</div>{(['a', 'b', 'c'] as const).map((k, j) => <div key={k} className={`lp-mx-c ${j === 0 ? 'hl' : ''}`}>{cell(r[k])}</div>)}</div>
+          ))}
         </div>
       );
     }

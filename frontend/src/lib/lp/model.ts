@@ -2,13 +2,13 @@
 export type WidgetType =
   | 'heading' | 'text' | 'image' | 'video' | 'button' | 'icon-box' | 'icon-list' | 'gallery' | 'review' | 'faq'
   | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html'
-  | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table' | 'pricetiles' | 'cards';
+  | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table' | 'pricetiles' | 'cards' | 'matrix';
 
 /** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
 export interface Style {
   color?: string; size?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
   lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans' | 'display';
-  bg?: string; bgImage?: string; bgBlur?: number; overlay?: number; // overlay 0-90 (% black) over a background image
+  bg?: string; bgImage?: string; bgBlur?: number; gap?: number; overlay?: number; // overlay 0-90 (% black) over a background image
   padT?: number; padR?: number; padB?: number; padL?: number; marT?: number; marB?: number;
   radius?: number; borderW?: number; borderColor?: string; shadow?: 0 | 1 | 2 | 3;
   maxW?: number; hide?: boolean; minH?: number;
@@ -52,7 +52,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   heading: 'Heading', text: 'Text', image: 'Image', video: 'Video', button: 'Button', 'icon-box': 'Icon box', 'icon-list': 'Icon list',
   gallery: 'Gallery', review: 'Review', faq: 'FAQ', price: 'Price', countdown: 'Countdown', badge: 'Badge', spacer: 'Spacer',
   divider: 'Divider', compare: 'Before / After', checkout: 'Order form', html: 'Custom HTML',
-  slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table', pricetiles: 'Price tiles', cards: 'Photo cards',
+  slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table', pricetiles: 'Price tiles', cards: 'Photo cards', matrix: 'Comparison table',
 };
 
 export const isV2 = (c: any): c is PageContent => !!c && c.v === 2 && Array.isArray(c.sections);
