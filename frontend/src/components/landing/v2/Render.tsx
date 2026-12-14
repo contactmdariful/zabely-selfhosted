@@ -200,6 +200,52 @@ const CSS = `
  .lp-offer-t{padding:0;border:0}.lp-offer-h{font-size:30px}.lp-offer-s{font-size:15px}
  .lp-rc{padding:12px;gap:12px}.lp-rc img{width:72px;height:72px}
 }
+.lp-bl{position:absolute;inset:-24px;z-index:0;background-size:cover;background-position:center 58%;transform:scale(1.06);opacity:.24;pointer-events:none}
+.lp-ov{position:absolute;inset:0;z-index:0;pointer-events:none}
+.lp-eb{display:inline-flex;align-items:center;gap:9px;color:#df6414;font-size:var(--fs,15px);font-weight:700;margin:0}
+.lp-eb:before{content:'';width:26px;height:2px;background:var(--lp-accent);border-radius:9px;flex:none}
+.lp-pp{display:grid;grid-template-columns:.8fr 1.2fr;align-items:center;min-height:112px;background:rgba(255,255,255,.94);border:1px solid #eee8df;border-radius:22px;padding:17px 22px;box-shadow:0 12px 36px color-mix(in srgb,var(--lp-deep) 8%,transparent);position:relative;overflow:hidden;text-align:left;width:100%}
+.lp-pp:after{content:'';position:absolute;right:-44px;top:-75px;width:170px;height:170px;border-radius:50%;background:color-mix(in srgb,var(--lp-accent) 7%,transparent);pointer-events:none}
+.lp-pp-r{padding-right:18px;border-right:1px solid #e9e3da}.lp-pp-o{padding-left:22px;position:relative;z-index:1}
+.lp-pp-l{display:block;color:#7b8491;font-size:15px;font-weight:500;margin-bottom:2px}
+.lp-pp-rv{display:block;color:#7d8794;font-size:27px;font-weight:600;text-decoration:line-through;text-decoration-color:#d76d54;text-decoration-thickness:2px;white-space:nowrap}
+.lp-pp-ov{display:block;color:var(--lp-accent);font-size:clamp(34px,4cqw,46px);line-height:1.05;font-weight:700;white-space:nowrap}
+.lp-ob{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:38px 48px;border-radius:28px;color:#fff;background:linear-gradient(112deg,var(--ob1,var(--lp-deep)) 0%,color-mix(in srgb,var(--ob1,var(--lp-deep)) 90%,#fff) 72%,color-mix(in srgb,var(--ob1,var(--lp-deep)) 80%,#fff) 100%);box-shadow:0 22px 54px color-mix(in srgb,var(--lp-deep) 20%,transparent)}
+.lp-ob:before{content:'';position:absolute;width:360px;height:360px;right:18%;top:-230px;border:1px solid rgba(255,255,255,.13);border-radius:50%}
+.lp-ob:after{content:'';position:absolute;width:250px;height:250px;right:22%;bottom:-205px;border:1px solid color-mix(in srgb,var(--lp-accent) 45%,transparent);border-radius:50%}
+.lp-ob>*{position:relative;z-index:1}
+.lp-ob h2{margin:0 0 7px;font-size:clamp(27px,3cqw,37px);line-height:1.2;font-weight:700}
+.lp-ob-s{margin:0;color:rgba(255,255,255,.72);font-size:17px}
+.lp-ob-p{display:flex;align-items:center;gap:25px}
+.lp-ob-r{color:rgba(255,255,255,.68);font-size:16px;white-space:nowrap}.lp-ob-r s{display:block;font:21px Arial,sans-serif}
+.lp-ob-b{color:color-mix(in srgb,var(--lp-accent) 70%,#fff);font:800 clamp(38px,4.4cqw,55px) Arial,sans-serif;white-space:nowrap}
+.lp-pill{display:inline-flex;justify-content:center;align-items:center;gap:13px;min-height:58px;padding:0 30px;border-radius:999px;color:var(--lp-accentText);background:var(--lp-accent);font:700 19px inherit;font-family:inherit;border:0;cursor:pointer;box-shadow:0 12px 26px color-mix(in srgb,var(--lp-accent) 28%,transparent);text-decoration:none}
+.lp-fr{position:relative}
+.lp-fr-in{position:relative;overflow:hidden;border-radius:var(--fr,34px);min-height:var(--fh,485px);background:rgba(243,238,230,.78);box-shadow:0 24px 70px color-mix(in srgb,var(--lp-deep) 10%,transparent);border:1px solid rgba(255,255,255,.62);isolation:isolate}
+.lp-fr-in:before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.45),transparent 48%);z-index:1;pointer-events:none}
+.lp-fr-in img{position:relative;z-index:2;display:block;width:100%;height:var(--fh,485px);padding:20px 22px 8px;box-sizing:border-box;object-position:center bottom;filter:drop-shadow(0 22px 20px rgba(35,40,45,.13))}
+.lp-fr-cap{position:absolute;left:24px;bottom:22px;z-index:3;background:rgba(255,255,255,.93);color:var(--lp-deep);border:1px solid #fff;border-radius:13px;padding:10px 17px;font-size:15px;font-weight:600;box-shadow:0 8px 24px color-mix(in srgb,var(--lp-deep) 9%,transparent)}
+.lp-fr-orb{position:absolute;width:130px;height:130px;border:1px solid color-mix(in srgb,var(--lp-accent) 22%,transparent);border-radius:50%;right:-28px;top:-25px;pointer-events:none}
+.lp-card.ov{position:relative;display:block;padding:0;border-radius:24px;overflow:hidden;min-height:var(--mh,300px);background:#e9e1d7;box-shadow:none}
+.lp-card.ov .lp-ci{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+.lp-card.ov:after{content:'';position:absolute;inset:35% 0 0;background:linear-gradient(transparent,var(--tint,rgba(13,27,45,.72)))}
+.lp-card.ov .lp-cb{position:absolute;z-index:2;left:24px;right:24px;bottom:22px;color:#fff}
+.lp-card.ov .lp-ct-t{font-size:var(--ts,23px);font-weight:600;line-height:1.3}
+.lp-card.inf{display:block;border:1px solid #e9e3da;border-radius:19px;padding:25px 21px 24px;min-height:175px;box-shadow:none;background:var(--lp-surface);transition:transform .25s,box-shadow .25s,border-color .25s}
+.lp-card.inf:hover{transform:translateY(-5px);border-color:color-mix(in srgb,var(--lp-accent) 35%,transparent);box-shadow:0 16px 34px color-mix(in srgb,var(--lp-deep) 8%,transparent)}
+.lp-ck{color:var(--lp-accent);font:700 13px Arial,sans-serif;letter-spacing:.08em}
+.lp-card.inf .lp-ct-t{color:var(--lp-deep);font-size:var(--ts,21px);font-weight:700;margin:13px 0 7px;line-height:1.25}
+.lp-card.inf .lp-ct-x{margin:0;font-size:var(--xs,16px);line-height:1.55}
+@container (max-width:900px){.lp-pp-t{}}
+@container (max-width:719px){
+ .lp-pp{max-width:430px;margin:0 auto;padding:15px 14px;border-radius:18px;min-height:104px;grid-template-columns:.85fr 1.15fr}.lp-pp-r{padding-right:10px}.lp-pp-o{padding-left:14px}.lp-pp-l{font-size:13px}.lp-pp-rv{font-size:clamp(21px,6cqw,25px)}.lp-pp-ov{font-size:clamp(31px,8.5cqw,39px)}
+ .lp-ob{display:block;padding:27px 20px 25px;border-radius:22px;text-align:center}.lp-ob h2{font-size:26px}.lp-ob-s{font-size:15px}.lp-ob-p{justify-content:center;gap:18px;margin:22px 0 20px}.lp-ob-r{font-size:13px;text-align:left}.lp-ob-r s{font-size:18px}.lp-ob-b{font-size:clamp(35px,10cqw,45px)}.lp-ob .lp-pill{width:100%;min-height:56px;font-size:18px}
+ .lp-fr-in{--fr:24px;--fh:330px;min-height:330px}.lp-fr-in img{padding:12px 12px 4px}.lp-fr-cap{left:13px;bottom:13px;font-size:13px;padding:8px 12px}.lp-fr-orb{width:90px;height:90px;right:-12px;top:-15px}
+ .lp-card.ov{min-height:var(--mhm,235px)}.lp-card.ov .lp-cb{left:18px;right:18px;bottom:17px}.lp-card.ov .lp-ct-t{font-size:var(--tsm,20px)}
+ .lp-card.inf{min-height:155px;padding:18px 15px;border-radius:16px}.lp-card.inf .lp-ct-t{font-size:var(--tsm,18px);margin-top:10px}.lp-card.inf .lp-ct-x{font-size:var(--xsm,14px);line-height:1.48}
+}
+.lp-note{color:var(--lp-muted)}
+@container (max-width:719px){.lp-note{flex-basis:100%!important;text-align:center!important}}
 .lp-edit [data-lp]{cursor:pointer}
 .lp-edit [data-lp]:hover{outline:1px dashed #60a5fa;outline-offset:-1px}
 .lp-edit [data-lp].lp-sel{outline:2px solid #2563eb!important;outline-offset:-2px}
@@ -277,19 +323,21 @@ export { goOrder };
 function Btn({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, t = ctx.theme;
   const kind = p.variant || 'solid';
-  const bg = kind === 'solid' ? (p.pill ? `linear-gradient(135deg,color-mix(in srgb,${t.accent} 78%,#ffb066),${t.accent})` : t.accent) : 'transparent';
+  const bg = kind === 'solid' ? (p.pill && p.grad ? `linear-gradient(135deg,color-mix(in srgb,${t.accent} 78%,#ffb066),${t.accent})` : t.accent) : 'transparent';
   const fg = kind === 'solid' ? t.accentText : t.accent;
   const st: CSSProperties = {
-    background: bg, color: fg, border: kind === 'solid' ? 'none' : `2px solid ${t.accent}`, borderRadius: p.pill ? 999 : t.radius, padding: p.pill ? '15px 36px' : '16px 28px',
-    fontWeight: 800, fontSize: 'var(--fs, 18px)', display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
-    boxShadow: kind === 'solid' ? '0 8px 20px rgba(0,0,0,.18)' : 'none', fontFamily: 'inherit',
+    background: bg, color: fg, border: kind === 'solid' ? 'none' : `2px solid ${t.accent}`, borderRadius: p.pill ? 999 : t.radius, padding: p.pill ? '0 30px' : '16px 28px', minHeight: p.pill ? 58 : undefined,
+    fontWeight: p.pill ? 700 : 800, fontSize: 'var(--fs, 18px)', display: p.full ? 'flex' : 'inline-flex', width: p.full ? '100%' : undefined, justifyContent: 'center', alignItems: 'center', gap: 10, textDecoration: 'none',
+    boxShadow: kind === 'solid' ? (p.pill ? `0 12px 26px color-mix(in srgb,${t.accent} 28%,transparent)` : '0 8px 20px rgba(0,0,0,.18)') : 'none', fontFamily: 'inherit',
   };
   const inner = <>{p.icon && !p.iconRight && <Icon name={p.icon} size={22} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} />{p.icon && p.iconRight && <Icon name={p.icon} size={22} />}</>;
-  if (ctx.edit) return <div style={st} role="button">{inner}</div>;
+  const note = p.note !== undefined && (p.note || ctx.edit) ? <Txt as="span" w={w} path="note" v={p.note || ''} ctx={ctx} style={{ fontSize: 14, opacity: .7, fontWeight: 400 }} /> : null;
+  const wrap = (btn: ReactNode) => note ? <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', justifyContent: 'var(--jc, flex-start)', width: '100%' }}>{btn}<span style={{ flexBasis: 'auto', textAlign: 'inherit' }} className="lp-note">{note}</span></div> : btn;
+  if (ctx.edit) return wrap(<div style={st} role="button">{inner}</div>);
   const action = p.action || 'order';
-  if (action === 'order') return <button type="button" style={st} onClick={goOrder}>{inner}</button>;
+  if (action === 'order') return wrap(<button type="button" style={st} onClick={goOrder}>{inner}</button>);
   const href = action === 'call' ? `tel:${p.href}` : action === 'whatsapp' ? `https://wa.me/${String(p.href || '').replace(/\D/g, '')}` : p.href;
-  return <a style={st} href={href} target={action === 'link' ? undefined : '_blank'} rel="noopener noreferrer">{inner}</a>;
+  return wrap(<a style={st} href={href} target={action === 'link' ? undefined : '_blank'} rel="noopener noreferrer">{inner}</a>);
 }
 
 function Countdown({ w, ctx }: { w: Widget; ctx: Ctx }) {
@@ -400,6 +448,28 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, product = ctx.product;
   const offer = product ? enTaka(product.price) : '৳2,999';
   const reg = product ? (product.compare_price && product.compare_price > product.price ? enTaka(product.compare_price) : '') : '৳4,500';
+  if (p.variant === 'panel') return (
+    <div className="lp-pp" aria-label="Regular and offer price">
+      {reg && <div className="lp-pp-r"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-rv">{reg}</span></div>}
+      <div className="lp-pp-o" style={reg ? undefined : { gridColumn: '1 / -1', paddingLeft: 0 }}><Txt w={w} path="offerLabel" v={p.offerLabel ?? 'অফার মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-ov">{offer}</span></div>
+    </div>
+  );
+  if (p.variant === 'offer') {
+    const bt = <><Txt w={w} path="btnText" v={p.btnText ?? 'এখনই অর্ডার করুন'} ctx={ctx} /><ArrowRight size={22} /></>;
+    return (
+      <div className="lp-ob" style={{ ['--ob1' as any]: p.bgA || undefined }}>
+        <div>
+          <Txt as="h2" w={w} path="title" v={p.title ?? ''} ctx={ctx} />
+          <Txt as="p" w={w} path="sub" v={p.sub ?? ''} ctx={ctx} className="lp-ob-s" />
+        </div>
+        <div className="lp-ob-p">
+          {reg && <div className="lp-ob-r"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য'} ctx={ctx} /><s>{reg}</s></div>}
+          <div className="lp-ob-b">{offer}</div>
+        </div>
+        {ctx.edit ? <div className="lp-pill" role="button">{bt}</div> : <button type="button" className="lp-pill" onClick={goOrder}>{bt}</button>}
+      </div>
+    );
+  }
   const tiles = (
     <div className="lp-pt" data-v={p.variant === 'banner' ? 'banner' : 'strip'}>
       {reg && <div className="lp-pt-c"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য:'} ctx={ctx} className="lp-pt-l" /><span className="lp-pt-n r">{reg}</span></div>}
@@ -422,7 +492,10 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
 function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, items: any[] = p.items || [];
   const dir = p.dir === 'stack' ? 'stack' : 'row';
+  const kind = p.variant === 'overlay' ? 'ov' : p.variant === 'info' ? 'inf' : '';
   const vars: Record<string, string> = {};
+  if (p.minH) vars['--mh'] = `${p.minH}px`;
+  if (p.mobMinH) vars['--mhm'] = `${p.mobMinH}px`;
   if (p.imgW) vars['--iw'] = `${p.imgW}%`;
   if (p.gap !== undefined) vars['--cg'] = `${p.gap}px`;
   if (p.titleSize) vars['--ts'] = `${p.titleSize}px`;
@@ -434,9 +507,10 @@ function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
   items.forEach((it, i) => {
     if (i === 1 && p.connector) out.push(<span key="conn" className="lp-conn" aria-hidden><ArrowRight className="rt" width={24} height={24} /><ChevronsDown className="dn" width={34} height={34} strokeWidth={2.6} /></span>);
     out.push(
-      <div key={i} className="lp-card">
+      <div key={i} className={`lp-card ${kind}`} style={it.tint ? ({ ['--tint' as any]: it.tint } as CSSProperties) : undefined}>
         {it.image && <img className="lp-ci" src={resolveImg(it.image, ctx.product)} alt={it.alt || it.title || ''} loading="lazy" />}
         <div className="lp-cb">
+          {(it.kicker || (ctx.edit && kind === 'inf')) && <Txt as="div" w={w} path={`items.${i}.kicker`} v={it.kicker || ''} ctx={ctx} className="lp-ck" />}
           <Txt as="div" w={w} path={`items.${i}.title`} v={it.title || ''} ctx={ctx} className="lp-ct-t" />
           {(it.sub || it.badge || ctx.edit) && <div className="lp-ct-s">{(it.sub || ctx.edit) && <Txt w={w} path={`items.${i}.sub`} v={it.sub || ''} ctx={ctx} />}{it.badge && <span className="lp-ct-b"><Txt w={w} path={`items.${i}.badge`} v={it.badge} ctx={ctx} /></span>}</div>}
           {(it.text || ctx.edit) && <Txt as="div" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} className="lp-ct-x" />}
@@ -458,10 +532,20 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       return <Tag className={fl ? 'lp-fl' : undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
     }
     case 'text':
+      if (p.eyebrow) return <div style={{ display: 'flex', justifyContent: 'var(--jc, flex-start)' }}><Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} className="lp-eb" /></div>;
       { const fl = fluidVars(p.fluid);
       return <Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} className={fl ? 'lp-fl' : undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : 'var(--fs, clamp(16px,2.6cqw,19px))', lineHeight: w.style.lineHeight || 1.7 }} />; }
     case 'image':
       const src = resolveImg(p.src, product);
+      if (p.frame) return (
+        <div className="lp-fr" style={{ width: '100%', ...(p.frameRadius ? { ['--fr' as any]: `${p.frameRadius}px` } : {}), ...(p.frameH ? { ['--fh' as any]: `${p.frameH}px` } : {}) }}>
+          {p.orbit !== false && <div className="lp-fr-orb" />}
+          <div className="lp-fr-in">
+            {src ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ objectFit: p.fit || 'contain' }} /> : <div style={{ height: 'var(--fh,485px)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14 }}>Choose an image</div>}
+            {(p.caption || ctx.edit) && <div className="lp-fr-cap"><Txt w={w} path="caption" v={p.caption || ''} ctx={ctx} /></div>}
+          </div>
+        </div>
+      );
       return src
         ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
         : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
@@ -660,13 +744,17 @@ function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
 
 function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
   const e = ctx.edit;
-  const css = styleCss({ ...s.style, maxW: undefined, bgImage: s.style.bgImage ? resolveImg(s.style.bgImage, ctx.product) || undefined : undefined }, ctx.theme);
+  const img = s.style.bgImage ? resolveImg(s.style.bgImage, ctx.product) || undefined : undefined;
+  const blur = !!(img && s.style.bgBlur);
+  const css = styleCss({ ...s.style, maxW: undefined, bgImage: blur ? undefined : img, ...(blur ? { gradA: undefined, gradB: undefined } : {}) }, ctx.theme);
+  const ov = blur ? `radial-gradient(ellipse at 78% 22%,color-mix(in srgb,var(--lp-accent) 10%,transparent),transparent 34%),radial-gradient(ellipse at 10% 12%,color-mix(in srgb,var(--lp-deep) 6%,transparent),transparent 35%),linear-gradient(${s.style.gradAngle ?? 90}deg,${tokenColor(s.style.gradA, ctx.theme) || 'transparent'},${tokenColor(s.style.gradB, ctx.theme) || 'transparent'})` : '';
   return (
     <section data-lp={e ? 'section' : undefined} data-id={s.id} className={`${e?.selected === s.id ? 'lp-sel' : ''} ${fx(s.style)}`} data-anim={s.style.anim}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
-      style={{ position: 'relative', ...css }}>
+      style={{ position: 'relative', ...css, ...(blur ? { overflow: 'hidden', isolation: 'isolate' } : {}) }}>
+      {blur && <><div className="lp-bl" aria-hidden style={{ backgroundImage: `url("${img}")`, filter: `blur(${s.style.bgBlur}px)` }} /><div className="lp-ov" aria-hidden style={{ background: ov }} /></>}
       {e && e.selected === s.id && <Toolbar id={s.id} label={s.name || 'section'} edit={e} />}
-      <div className={`lp-row ${s.reverseM ? 'lp-rev' : ''}`} style={{ maxWidth: s.maxW || undefined, columnGap: `min(${s.gap}px, 6cqw)`, rowGap: Math.min(s.gap, 24) }}>
+      <div className={`lp-row ${s.reverseM ? 'lp-rev' : ''}`} style={{ position: 'relative', zIndex: 1, maxWidth: s.maxW || undefined, columnGap: `min(${s.gap}px, 6cqw)`, rowGap: Math.min(s.gap, 24) }}>
         {s.columns.map((c) => <ColumnView key={c.id} col={c} ctx={ctx} />)}
       </div>
     </section>

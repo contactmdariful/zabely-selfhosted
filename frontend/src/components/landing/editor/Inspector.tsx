@@ -52,7 +52,12 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
   switch (w.type) {
     case 'heading': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row><Row label="Level"><SEL value={p.tag || 'h2'} onChange={(v) => setProp('tag', v)} options={[['h1', 'H1 (page title)'], ['h2', 'H2 (section)'], ['h3', 'H3 (small)']]} /></Row></>;
     case 'text': return <Row label="Text (use **stars** for bold)"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>;
-    case 'image': return <><Row label="Image"><ImageField value={p.src || ''} onChange={(v) => setProp('src', v)} /></Row>{p.hint && <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{p.hint}</p>}<Row label="Alt text"><Text v={p.alt} on={(v) => setProp('alt', v)} /></Row></>;
+    case 'image': return <><Row label="Image"><ImageField value={p.src || ''} onChange={(v) => setProp('src', v)} /></Row>{p.hint && <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{p.hint}</p>}<Row label="Alt text"><Text v={p.alt} on={(v) => setProp('alt', v)} /></Row>
+      <Row label="Fit"><Seg value={p.fit || (p.frame ? 'contain' : 'cover')} onChange={(v) => setProp('fit', v || 'cover')} options={[{ v: 'cover', label: 'Fill' }, { v: 'contain', label: 'Whole photo' }]} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Soft frame with caption</span><Switch checked={!!p.frame} onCheckedChange={(v) => setProp('frame', v)} /></div>
+      {p.frame && <><Row label="Caption"><Text v={p.caption} on={(v) => setProp('caption', v)} /></Row>
+        <div className="flex items-center justify-between"><span className="text-xs">Decorative ring</span><Switch checked={p.orbit !== false} onCheckedChange={(v) => setProp('orbit', v)} /></div>
+        <Row label="Frame height (px)"><NumField value={p.frameH} onChange={(v) => setProp('frameH', v)} min={200} max={900} placeholder="485" /></Row></>}</>;
     case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row></>;
     case 'button': return <>
       <Row label="Label"><Text v={p.text} on={(v) => setProp('text', v)} /></Row>
@@ -61,6 +66,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       {(p.action === 'link' || p.action === 'call' || p.action === 'whatsapp') && <Row label={p.action === 'link' ? 'URL' : 'Phone number'}><Text v={p.href} on={(v) => setProp('href', v)} /></Row>}
       <Row label="Look"><Seg value={p.variant || 'solid'} onChange={(v) => setProp('variant', v || 'solid')} options={[{ v: 'solid', label: 'Solid' }, { v: 'outline', label: 'Outline' }]} /></Row>
       <div className="flex items-center justify-between"><span className="text-xs">Full width</span><Switch checked={!!p.full} onCheckedChange={(v) => setProp('full', v)} /></div>
+      <Row label="Small note beside the button (optional)"><Text v={p.note ?? ''} on={(v) => setProp('note', v)} /></Row>
       <div className="flex items-center justify-between"><span className="text-xs">Rounded pill shape</span><Switch checked={!!p.pill} onCheckedChange={(v) => setProp('pill', v)} /></div>
       <div className="flex items-center justify-between"><span className="text-xs">Icon after the label</span><Switch checked={!!p.iconRight} onCheckedChange={(v) => setProp('iconRight', v)} /></div></>;
     case 'badge': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} /></Row><Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row>
@@ -110,17 +116,21 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
     case 'price': return <p className="text-xs text-muted-foreground">Shows the attached product's price and discount automatically. Style it in the Style tab.</p>;
     case 'pricetiles': return <>
       <p className="text-xs text-muted-foreground">Prices come from the attached product (English digits). Regular price shows only when the product has a higher compare price.</p>
-      <Row label="Look"><Seg value={p.variant || 'strip'} onChange={(v) => setProp('variant', v || 'strip')} options={[{ v: 'strip', label: 'White strip' }, { v: 'banner', label: 'Offer banner' }]} /></Row>
-      <Row label="Regular price label"><Text v={p.regLabel ?? 'নিয়মিত মূল্য:'} on={(v) => setProp('regLabel', v)} /></Row>
+      <Row label="Look"><SEL value={p.variant || 'strip'} onChange={(v) => setProp('variant', v)} options={[['panel', 'Price panel (regular | offer)'], ['offer', 'Navy offer banner with button'], ['strip', '3-tile strip'], ['banner', '3-tile banner']]} /></Row>
+      {p.variant === 'offer' && <><Row label="Title"><Text v={p.title ?? ''} on={(v) => setProp('title', v)} /></Row><Row label="Text under the title"><Text v={p.sub ?? ''} on={(v) => setProp('sub', v)} /></Row><Row label="Button label"><Text v={p.btnText ?? 'এখনই অর্ডার করুন'} on={(v) => setProp('btnText', v)} /></Row>
+        <Row label="Banner colour (blank = theme navy)"><ColorField value={p.bgA} onChange={(v) => setProp('bgA', v ? tokenHex(v, theme) : undefined)} theme={theme} /></Row></>}
+      <Row label="Regular price label"><Text v={p.regLabel ?? 'নিয়মিত মূল্য'} on={(v) => setProp('regLabel', v)} /></Row>
       <Row label="Offer price label"><Text v={p.offerLabel ?? 'অফার মূল্য:'} on={(v) => setProp('offerLabel', v)} /></Row>
-      <div className="flex items-center justify-between"><span className="text-xs">Show delivery tile</span><Switch checked={p.showDelivery !== false} onCheckedChange={(v) => setProp('showDelivery', v)} /></div>
-      {p.showDelivery !== false && <><Row label="Delivery label"><Text v={p.delLabel ?? 'ডেলিভারি'} on={(v) => setProp('delLabel', v)} /></Row><Row label="Delivery value"><Text v={p.delValue ?? 'FREE'} on={(v) => setProp('delValue', v)} /></Row></>}
-      {p.variant === 'banner' && <><Row label="Banner title (white)"><Text v={p.title1 ?? 'বিশেষ'} on={(v) => setProp('title1', v)} /></Row><Row label="Banner title (accent)"><Text v={p.title2 ?? 'অফার'} on={(v) => setProp('title2', v)} /></Row>
+      {(p.variant === 'strip' || p.variant === 'banner' || !p.variant) && <div className="flex items-center justify-between"><span className="text-xs">Show delivery tile</span><Switch checked={p.showDelivery !== false} onCheckedChange={(v) => setProp('showDelivery', v)} /></div>}
+      {(p.variant === 'strip' || p.variant === 'banner' || !p.variant) && p.showDelivery !== false && <><Row label="Delivery label"><Text v={p.delLabel ?? 'ডেলিভারি'} on={(v) => setProp('delLabel', v)} /></Row><Row label="Delivery value"><Text v={p.delValue ?? 'FREE'} on={(v) => setProp('delValue', v)} /></Row></>}
+      {p.variant !== 'offer' && p.variant !== 'panel' && p.variant === 'banner' && <><Row label="Banner title (white)"><Text v={p.title1 ?? 'বিশেষ'} on={(v) => setProp('title1', v)} /></Row><Row label="Banner title (accent)"><Text v={p.title2 ?? 'অফার'} on={(v) => setProp('title2', v)} /></Row>
         <Row label="Banner text"><Text v={p.sub ?? ''} on={(v) => setProp('sub', v)} long /></Row>
         <Row label="Banner colour (left)"><ColorField value={p.bgA} onChange={(v) => setProp('bgA', v ? tokenHex(v, theme) : undefined)} theme={theme} /></Row><Row label="Banner colour (right)"><ColorField value={p.bgB} onChange={(v) => setProp('bgB', v ? tokenHex(v, theme) : undefined)} theme={theme} /></Row></>}</>;
     case 'cards': return <>
       <Row label="Cards"><List label="Card" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ image: '', title: 'Title', text: 'Description' }}
         render={(it, set) => <><Row label="Photo"><ImageField value={it.image || ''} onChange={(v) => set({ image: v })} /></Row><Text v={it.title} on={(v) => set({ title: v })} ph="Title" /><Text v={it.sub} on={(v) => set({ sub: v })} ph="Second line (optional)" /><Text v={it.badge} on={(v) => set({ badge: v })} ph="Badge after the second line (optional)" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Text" /></>} /></Row>
+      <Row label="Card look"><SEL value={p.variant || 'photo'} onChange={(v) => setProp('variant', v)} options={[['photo', 'Photo + text card'], ['overlay', 'Big photo with label on it'], ['info', 'Text-only fact card']]} /></Row>
+      {p.variant === 'overlay' && <Row label="Card height (desktop / phone px)"><div className="flex gap-2"><NumField value={p.minH} onChange={(v) => setProp('minH', v)} min={140} max={700} placeholder="300" /><NumField value={p.mobMinH} onChange={(v) => setProp('mobMinH', v)} min={120} max={600} placeholder="235" /></div></Row>}
       <Row label="Desktop layout"><Seg value={p.dir || 'row'} onChange={(v) => setProp('dir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
       <Row label="Tablet layout"><Seg value={p.tabDir || p.dir || 'row'} onChange={(v) => setProp('tabDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
       <Row label="Phone layout"><Seg value={p.mobDir || p.dir || 'row'} onChange={(v) => setProp('mobDir', v || 'row')} options={[{ v: 'row', label: 'Photo beside' }, { v: 'stack', label: 'Photo on top' }]} /></Row>
