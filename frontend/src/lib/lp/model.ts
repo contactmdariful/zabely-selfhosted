@@ -8,7 +8,7 @@ export type WidgetType =
 export interface Style {
   color?: string; size?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
   lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans' | 'display';
-  bg?: string; bgImage?: string; overlay?: number; // overlay 0-90 (% black) over a background image
+  bg?: string; bgImage?: string; bgBlur?: number; overlay?: number; // overlay 0-90 (% black) over a background image
   padT?: number; padR?: number; padB?: number; padL?: number; marT?: number; marB?: number;
   radius?: number; borderW?: number; borderColor?: string; shadow?: 0 | 1 | 2 | 3;
   maxW?: number; hide?: boolean; minH?: number;
