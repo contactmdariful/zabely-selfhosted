@@ -18,7 +18,7 @@ const order = { id, customer_name: fixture.name, customer_phone: fixture.phone, 
   shipping_zone: fixture.shippingZone, device_id: visitor.external_id, customer_id: 'synthetic-customer',
   ...visitor, ip_address: '192.0.2.10', meta_client_user_agent: 'Original synthetic browser',
   meta_checkout_url: source, status: 'confirmed', is_deleted: false, created_at: new Date(now).toISOString(), total: 3499, order_number: 'SYNTHETIC' };
-const config = { pixel_id: '1683882529414931', server_capi_enabled: true, purchase_customer_matching: true, test_event_code: 'MUST_NOT_REACH_REAL_EVENTS' };
+const config = { pixel_id: '1111111111111111', server_capi_enabled: true, purchase_customer_matching: true, test_event_code: 'MUST_NOT_REACH_REAL_EVENTS' };
 beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
   // JSDOM lacks Deno's AbortSignal.timeout; fake fetches never wait on a network.
