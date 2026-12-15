@@ -6,6 +6,7 @@ import type { LandingTheme, PageContent, Section, Column, Widget, Style } from '
 import { bnTaka, enTaka } from '@/lib/bnNumber';
 import CustomHtmlFrame from '../CustomHtmlFrame';
 import { goOrder } from '@/lib/lp/goOrder';
+import { endOfDay, fromBdWall } from '@/lib/bdDate';
 
 export interface EditHooks {
   selected?: string | null;
@@ -205,7 +206,6 @@ const CSS = `
 .lp-bl{position:absolute;inset:-24px;z-index:0;background-size:cover;background-position:center 58%;transform:scale(1.06);opacity:.24;pointer-events:none}
 .lp-ov{position:absolute;inset:0;z-index:0;pointer-events:none}
 .lp-eb{display:inline-flex;align-items:center;gap:9px;color:#df6414;font-size:var(--fs,15px);font-weight:700;margin:0}
-.lp-eb:before{content:'';width:26px;height:2px;background:var(--lp-accent);border-radius:9px;flex:none}
 .lp-pp{display:grid;grid-template-columns:.8fr 1.2fr;align-items:center;min-height:112px;background:rgba(255,255,255,.94);border:1px solid #eee8df;border-radius:22px;padding:17px 22px;box-shadow:0 12px 36px color-mix(in srgb,var(--lp-deep) 8%,transparent);position:relative;overflow:hidden;text-align:left;width:100%}
 .lp-pp:after{content:'';position:absolute;right:-44px;top:-75px;width:170px;height:170px;border-radius:50%;background:color-mix(in srgb,var(--lp-accent) 7%,transparent);pointer-events:none}
 .lp-pp-r{padding-right:18px;border-right:1px solid #e9e3da}.lp-pp-o{padding-left:22px;position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px}.lp-pp-fd{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;background:var(--lp-deep,#0f2a4a);color:#fff;border-radius:999px;padding:9px 16px;font-size:17px;font-weight:700;line-height:1;white-space:nowrap;box-shadow:0 6px 16px color-mix(in srgb,var(--lp-deep,#0f2a4a) 22%,transparent)}
@@ -270,6 +270,53 @@ const CSS = `
 .lp-edit [contenteditable=true]{outline:none;cursor:text;min-width:12px}
 .lp-edit [contenteditable=true]:focus{box-shadow:0 0 0 2px rgba(37,99,235,.45);border-radius:3px}
 .lp-faq summary{list-style:none;cursor:pointer}.lp-faq summary::-webkit-details-marker{display:none}
+@keyframes lp-ctapulse{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,80,10,.5)}35%{transform:scale(1.05);box-shadow:0 0 0 14px rgba(217,80,10,0)}42%{transform:scale(1.05) rotate(-1.2deg)}49%{transform:scale(1.05) rotate(1.2deg)}56%{transform:scale(1.05) rotate(0)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,80,10,0)}}
+@keyframes lp-sheen{0%{left:-60%}55%,100%{left:130%}}
+@keyframes lp-hlmove{from{background-position:0 0}to{background-position:-250% 0}}
+@keyframes lp-gfill{0%{transform:scaleX(0)}60%,100%{transform:scaleX(1)}}
+.lp-cta,.lp-l-cta{position:relative;overflow:hidden;animation:lp-ctapulse 2.6s ease-in-out infinite}
+.lp-cta:after,.lp-sheen:after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:38%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:lp-sheen 2.8s ease-in-out infinite;pointer-events:none}
+.lp-sheen{position:relative;overflow:hidden}
+.lp-fr-cap{animation:lp-float 3.4s ease-in-out infinite}
+.lp-hl{display:inline;padding:2px 22px 6px;border-radius:16px;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(100deg,color-mix(in srgb,var(--lp-accent) 26%,#fff),color-mix(in srgb,var(--lp-accent) 14%,#fff),color-mix(in srgb,var(--lp-accent) 26%,#fff),color-mix(in srgb,var(--lp-accent) 9%,#fff),color-mix(in srgb,var(--lp-accent) 26%,#fff));background-size:250% 100%;animation:lp-hlmove 7s linear infinite;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lp-accent) 35%,#fff)}
+.lp-gg-t{height:12px;border-radius:999px;background:#CFE0EE;overflow:hidden}
+.lp-gg-f{height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#F08A4B,var(--lp-accent));transform-origin:left center;animation:lp-gfill 4s ease-out infinite}
+.lp-gg-l{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px;color:var(--lp-muted)}.lp-gg-l b{color:color-mix(in srgb,var(--lp-accent) 80%,#000)}
+.lp-big{font-family:'Baloo Da 2','Hind Siliguri',sans-serif}.lp-big strong{font-size:.4em;margin-left:.2em;color:var(--lp-accent)}
+.lp-cdb{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;font-size:15px;color:var(--lp-deep)}
+.lp-cdb-t{display:inline-flex;align-items:center;gap:6px}
+.lp-cdb-n{background:#fff;color:var(--lp-deep);border-radius:6px;padding:2px 9px;min-width:30px;text-align:center;font:800 17px 'Baloo Da 2','Hind Siliguri',sans-serif;box-shadow:0 1px 2px rgba(14,34,56,.12)}
+.lp-cdb-c{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:700}
+.lp-cdb-s{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:600}
+.lp-cdi{font-size:17px;color:var(--lp-muted)}.lp-cdi b{color:var(--lp-accent);font-family:'Baloo Da 2','Hind Siliguri',sans-serif}
+.lp-fr.w .lp-fr-in{background:#fff;border:1px solid #E6E0D5;box-shadow:0 28px 56px rgba(14,34,56,.16)}
+.lp-fr.w:before{content:'';position:absolute;inset:5% -3%;border-radius:50%;background:#D6E7F5;opacity:.7;z-index:0;pointer-events:none}
+.lp-pc{background:#fff;border:1px solid #E6E0D5;border-radius:20px;padding:26px 28px;display:flex;flex-direction:column;gap:20px;box-shadow:0 16px 40px rgba(14,34,56,.1);width:100%;max-width:560px;font-family:'Hind Siliguri',system-ui,sans-serif}
+.lp-pc-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.lp-pc-l{display:block;font-size:14px;color:var(--lp-muted);font-weight:500;margin-bottom:8px}
+.lp-pc-p{display:flex;align-items:baseline;gap:14px}.lp-pc-p b{font:800 clamp(42px,4.5cqw,58px)/1 'Baloo Da 2','Hind Siliguri',sans-serif;color:var(--lp-accent)}.lp-pc-p s{font-size:22px;color:var(--lp-muted);text-decoration-color:#d76d54}
+.lp-pc-pills{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.lp-pc-off{background:color-mix(in srgb,var(--lp-accent) 14%,#fff);color:color-mix(in srgb,var(--lp-accent) 80%,#000);border-radius:999px;padding:6px 15px;font-size:15px;font-weight:700}
+.lp-pc-fd{display:inline-flex;align-items:center;gap:7px;background:var(--lp-deep);color:#fff;border-radius:999px;padding:9px 20px;font-size:19px;font-weight:700}
+.lp-pc-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;cursor:pointer;background:var(--lp-accent);color:var(--lp-accentText);border-radius:14px;padding:17px 24px;font:700 24px 'Baloo Da 2','Hind Siliguri',sans-serif;box-shadow:0 10px 22px color-mix(in srgb,var(--lp-accent) 28%,transparent)}
+.lp-pc-note{text-align:center;font-size:15px;color:var(--lp-muted);font-weight:500}
+.lp-ob.lt{background:#fff;color:var(--lp-deep);border:1px solid #E6E0D5;box-shadow:0 14px 36px rgba(14,34,56,.08)}
+.lp-ob.lt:before,.lp-ob.lt:after{display:none}.lp-ob.lt h2{font-size:clamp(24px,2.5cqw,32px)}.lp-ob>div:first-child{flex:1 1 300px;min-width:0}.lp-ob-p{flex:none}.lp-ob .lp-pill{flex:none;white-space:nowrap}.lp-root h1,.lp-root h2,.lp-root h3{text-wrap:balance}.lp-card.ov.bl{align-items:stretch}.lp-ob.lt .lp-ob-s,.lp-ob.lt .lp-ob-r{color:var(--lp-muted)}.lp-ob.lt .lp-ob-b{color:var(--lp-accent)}
+.lp-ob-cd{margin-top:10px;font-size:17px;color:var(--lp-muted)}.lp-ob-cd b{color:var(--lp-accent);font-family:'Baloo Da 2','Hind Siliguri',sans-serif}
+.lp-cards[data-k=num] .lp-ck{font:800 36px/1 'Baloo Da 2','Hind Siliguri',sans-serif;letter-spacing:0}
+.lp-d-hero{background:radial-gradient(circle at 88% 12%,rgba(217,80,10,.1),transparent 36%),radial-gradient(circle at 8% 95%,rgba(110,165,215,.28),transparent 42%),repeating-linear-gradient(100deg,rgba(14,34,56,.022) 0 1px,transparent 1px 7px),url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2726%27%20height=%2726%27%3E%3Ccircle%20cx=%272%27%20cy=%272%27%20r=%271.1%27%20fill=%27%230E2238%27%20fill-opacity=%27.11%27/%3E%3C/svg%3E"),linear-gradient(120deg,#FBF8F3 0%,#F3F7FA 55%,#E6F0F8 100%);overflow:hidden}
+.lp-d-hero:before{content:'';position:absolute;left:-90px;bottom:-70px;width:520px;height:570px;background:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20420%20470%27%20fill=%27none%27%20stroke=%27%230E2238%27%20stroke-opacity=%27.09%27%20stroke-width=%272.5%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M40%2090H300L380%2060H120Z%27/%3E%3Cpath%20d=%27M40%20195H300L380%20165H120Z%27/%3E%3Cpath%20d=%27M40%20300H300L380%20270H120Z%27/%3E%3Cpath%20d=%27M40%20405H300L380%20375H120Z%27/%3E%3Cpath%20d=%27M40%2090V405M300%2090V405M380%2060V375M120%2060V375%27/%3E%3C/svg%3E") no-repeat center/contain;pointer-events:none;z-index:0}
+.lp-d-dots{background:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2726%27%20height=%2726%27%3E%3Ccircle%20cx=%272%27%20cy=%272%27%20r=%271.1%27%20fill=%27%230E2238%27%20fill-opacity=%27.11%27/%3E%3C/svg%3E"),linear-gradient(180deg,#FBF8F3,#F7F1E8)}
+.lp-d-load{background:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27120%27%20height=%2722%27%3E%3Cpath%20d=%27M1%2022V4M25%2022V13M49%2022V13M73%2022V13M97%2022V13%27%20stroke=%27%230E2238%27%20stroke-opacity=%27.22%27%20stroke-width=%272%27/%3E%3C/svg%3E") repeat-x 0 100%,url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27120%27%20height=%2722%27%3E%3Cpath%20d=%27M1%200V18M25%200V9M49%200V9M73%200V9M97%200V9%27%20stroke=%27%230E2238%27%20stroke-opacity=%27.22%27%20stroke-width=%272%27/%3E%3C/svg%3E") repeat-x 0 0,radial-gradient(circle at 20% 50%,rgba(255,255,255,.75),transparent 55%),linear-gradient(120deg,#EAF3FA 0%,#F3F8FC 100%);border-top:1px solid #DCE8F2;border-bottom:1px solid #DCE8F2}
+.lp-d-offer{background:radial-gradient(circle at 85% 0%,rgba(217,80,10,.09),transparent 42%),url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2726%27%20height=%2726%27%3E%3Ccircle%20cx=%272%27%20cy=%272%27%20r=%271.1%27%20fill=%27%230E2238%27%20fill-opacity=%27.11%27/%3E%3C/svg%3E"),#FBF8F3}
+@container (max-width:719px){
+ .lp-hl{padding:4px 16px 7px;border-radius:12px}.lp-nwm{white-space:nowrap!important}
+ .lp-pc{padding:14px 18px;gap:8px;align-items:center;text-align:center;border-radius:18px}.lp-pc-top{flex-direction:column;align-items:center;gap:8px}.lp-pc-p{justify-content:center}.lp-pc-p b{font-size:38px}.lp-pc-p s{font-size:16px}.lp-pc-pills{flex-direction:row;align-items:center}.lp-pc-off{font-size:13px;padding:5px 12px}.lp-pc-fd{font-size:14px;padding:5px 14px}.lp-pc-btn,.lp-pc-note{display:none}
+ .lp-cdb{font-size:13px;gap:4px 8px}.lp-cdb-n{font:800 15px 'Baloo Da 2','Hind Siliguri',sans-serif;padding:1px 7px;min-width:0}
+ .lp-d-hero:before{width:340px;height:372px;left:-110px;bottom:-60px}
+ .lp-cards[data-k=num] .lp-ck{font-size:30px}.lp-ob.lt{text-align:center}
+}
+@media (prefers-reduced-motion:reduce){.lp-cta,.lp-l-cta,.lp-hl,.lp-fr-cap,.lp-gg-f{animation:none}.lp-cta:after,.lp-sheen:after{display:none}}
 `;
 
 /** `{img0}`, `{img1}` … stand for the product's own photos, so a template shows the real product before anything is edited. */
@@ -283,7 +330,8 @@ export function resolveImg(src: string | undefined, product: any): string {
 const sub = (s: any, product: any) => {
   const str = typeof s === 'string' ? s : '';
   if (!product) return str;
-  return str.replace(/\{name\}/g, product.name_en || '').replace(/\{price\}/g, bnTaka(product.price)).replace(/\{compare\}/g, product.compare_price ? bnTaka(product.compare_price) : '');
+  const off = product.compare_price && product.compare_price > product.price ? Math.round((1 - product.price / product.compare_price) * 100) : 0;
+  return str.replace(/\{off\}/g, off.toLocaleString('bn-BD')).replace(/\{name\}/g, product.name_en || '').replace(/\{price\}/g, bnTaka(product.price)).replace(/\{compare\}/g, product.compare_price ? bnTaka(product.compare_price) : '');
 };
 
 /** Fluid text size: [min px, % of page width, max px] per device, used as the default until a size is set in the Style tab. */
@@ -350,34 +398,69 @@ function Btn({ w, ctx }: { w: Widget; ctx: Ctx }) {
   };
   const inner = <>{p.icon && !p.iconRight && <Icon name={p.icon} size={22} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} />{p.icon && p.iconRight && <Icon name={p.icon} size={22} />}</>;
   const note = p.note !== undefined && (p.note || ctx.edit) ? <Txt as="span" w={w} path="note" v={p.note || ''} ctx={ctx} style={{ fontSize: 14, opacity: .7, fontWeight: 400 }} /> : null;
+  const cls = p.attn ? 'lp-cta' : undefined;
   const wrap = (btn: ReactNode) => note ? <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', justifyContent: 'var(--jc, flex-start)', width: '100%' }}>{btn}<span style={{ flexBasis: 'auto', textAlign: 'inherit' }} className="lp-note">{note}</span></div> : btn;
-  if (ctx.edit) return wrap(<div style={st} role="button">{inner}</div>);
+  if (ctx.edit) return wrap(<div style={st} role="button" className={cls}>{inner}</div>);
   const action = p.action || 'order';
-  if (action === 'order') return wrap(<button type="button" style={st} onClick={goOrder}>{inner}</button>);
+  if (action === 'order') return wrap(<button type="button" style={st} className={cls} onClick={goOrder}>{inner}</button>);
   const href = action === 'call' ? `tel:${p.href}` : action === 'whatsapp' ? `https://wa.me/${String(p.href || '').replace(/\D/g, '')}` : p.href;
   return wrap(<a style={st} href={href} target={action === 'link' ? undefined : '_blank'} rel="noopener noreferrer">{inner}</a>);
 }
 
-function Countdown({ w, ctx }: { w: Widget; ctx: Ctx }) {
-  const hours = Number(w.props.hours) || 24;
-  const [left, setLeft] = useState(hours * 3600);
+const bnPad = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+
+/** Seconds left, per the widget's mode: `daily` = until midnight Bangladesh time, `fixed` = a real end date (Bangladesh time),
+ *  `visitor` (the old behaviour, also the default) = hours counted from each visitor's first visit. Returns null once a fixed date has passed. */
+export function useCountdownLeft(p: Record<string, any>, id: string, edit: boolean, on = true): number | null {
+  const mode: string = p.mode || 'visitor';
+  const hours = Number(p.hours) || 24;
+  const endAt: string = p.endAt || '';
+  const [left, setLeft] = useState<number | null>(mode === 'visitor' ? hours * 3600 : 0);
   useEffect(() => {
-    if (ctx.edit) return;
+    if (!on) return;
     let end = 0;
-    const key = `lp_cd_${w.id}`;
-    try { end = Number(localStorage.getItem(key)) || 0; } catch { /* storage blocked */ }
-    if (end < Date.now()) { end = Date.now() + hours * 3600_000; try { localStorage.setItem(key, String(end)); } catch { /* ignore */ } }
-    const tick = () => setLeft(Math.max(0, Math.floor((end - Date.now()) / 1000)));
-    tick(); const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [hours, w.id, !!ctx.edit]);
-  const bn = (n: number) => String(n).padStart(2, '0').replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+    if (mode === 'daily') end = endOfDay(new Date()).getTime() + 1;
+    else if (mode === 'fixed') {
+      const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(endAt.trim());
+      end = m ? fromBdWall(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])).getTime() : 0;
+    } else if (!edit) {
+      const key = `lp_cd_${id}`;
+      try { end = Number(localStorage.getItem(key)) || 0; } catch { /* storage blocked */ }
+      if (end < Date.now()) { end = Date.now() + hours * 3600_000; try { localStorage.setItem(key, String(end)); } catch { /* ignore */ } }
+    }
+    if (!end) { setLeft(mode === 'visitor' ? hours * 3600 : null); return; }
+    const tick = () => {
+      const now = Date.now();
+      if (mode === 'daily' && now >= end) end = endOfDay(new Date()).getTime() + 1; // a new day started while the page was open
+      setLeft(Math.max(0, Math.floor((end - now) / 1000)));
+    };
+    tick();
+    if (edit && mode === 'visitor') return;
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [mode, hours, endAt, id, edit, on]);
+  return left;
+}
+
+function Countdown({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props;
+  const left = useCountdownLeft(p, w.id, !!ctx.edit);
+  if (left === null || (p.mode === 'fixed' && left <= 0 && !ctx.edit)) return null; // no / ended date: show nothing rather than a stale timer
+  const hh = bnPad(Math.floor(left / 3600)), mm = bnPad(Math.floor((left % 3600) / 60)), ss = bnPad(left % 60);
+  if (p.variant === 'bar') return (
+    <div className="lp-cdb" role="timer">
+      {(p.label || ctx.edit) && <Txt w={w} path="label" v={p.label || ''} ctx={ctx} style={{ fontWeight: 500 }} />}
+      <span className="lp-cdb-t"><span className="lp-cdb-n">{hh}</span><span className="lp-cdb-c">:</span><span className="lp-cdb-n">{mm}</span><span className="lp-cdb-c">:</span><span className="lp-cdb-n">{ss}</span></span>
+      {(p.suffix || ctx.edit) && <Txt w={w} path="suffix" v={p.suffix || ''} ctx={ctx} className="lp-cdb-s" />}
+    </div>
+  );
+  if (p.variant === 'inline') return <div className="lp-cdi" role="timer"><Txt w={w} path="label" v={p.label || ''} ctx={ctx} /> <b>{hh}:{mm}:{ss}</b></div>;
   const parts = [[Math.floor(left / 3600), 'ঘণ্টা'], [Math.floor((left % 3600) / 60), 'মিনিট'], [left % 60, 'সেকেন্ড']] as const;
   return (
     <div style={{ display: 'flex', gap: 10, justifyContent: 'var(--jc, center)' }}>
       {parts.map(([n, l]) => (
         <div key={l} style={{ background: ctx.theme.deep, color: '#fff', borderRadius: Math.min(ctx.theme.radius, 14), padding: '10px 14px', minWidth: 70, textAlign: 'center' }}>
-          <div style={{ fontSize: 'var(--fs, 28px)', fontWeight: 800, lineHeight: 1.1 }}>{bn(n)}</div><div style={{ fontSize: 12, opacity: .8 }}>{l}</div>
+          <div style={{ fontSize: 'var(--fs, 28px)', fontWeight: 800, lineHeight: 1.1 }}>{bnPad(n)}</div><div style={{ fontSize: 12, opacity: .8 }}>{l}</div>
         </div>
       ))}
     </div>
@@ -473,6 +556,22 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, product = ctx.product;
   const offer = product ? enTaka(product.price) : '৳2,999';
   const reg = product ? (product.compare_price && product.compare_price > product.price ? enTaka(product.compare_price) : '') : '৳4,500';
+  const off = product ? (product.compare_price && product.compare_price > product.price ? Math.round((1 - product.price / product.compare_price) * 100) : 0) : 33;
+  const cdOn = p.variant === 'offer' && !!p.cdLabel;
+  const cdLeft = useCountdownLeft({ mode: p.cdMode || 'daily', endAt: p.cdEndAt, hours: p.cdHours }, `${w.id}-cd`, !!ctx.edit, cdOn);
+  if (p.variant === 'card') {
+    const bt = <><Txt w={w} path="btnText" v={p.btnText ?? 'এখনই অর্ডার করুন'} ctx={ctx} /><ArrowRight size={24} /></>;
+    return (
+      <div className="lp-pc" aria-label="Offer price">
+        <div className="lp-pc-top">
+          <div><Txt w={w} path="offerLabel" v={p.offerLabel ?? 'অফার মূল্য'} ctx={ctx} className="lp-pc-l" /><div className="lp-pc-p"><b>{offer}</b>{reg && <s>{reg}</s>}</div></div>
+          <div className="lp-pc-pills">{off > 0 && <span className="lp-pc-off">{off.toLocaleString('bn-BD')}% ছাড়</span>}{p.showFree !== false && <FreeDeliveryPill product={product} className="lp-pc-fd lp-sheen" />}</div>
+        </div>
+        {ctx.edit ? <div className="lp-pc-btn lp-cta" role="button">{bt}</div> : <button type="button" className="lp-pc-btn lp-cta" onClick={goOrder}>{bt}</button>}
+        {(p.note || ctx.edit) && <Txt w={w} path="note" v={p.note ?? ''} ctx={ctx} className="lp-pc-note" as="div" />}
+      </div>
+    );
+  }
   if (p.variant === 'panel') return (
     <div className="lp-pp" aria-label="Regular and offer price">
       {reg && <div className="lp-pp-r"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-rv">{reg}</span></div>}
@@ -482,16 +581,17 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
   if (p.variant === 'offer') {
     const bt = <><Txt w={w} path="btnText" v={p.btnText ?? 'এখনই অর্ডার করুন'} ctx={ctx} /><ArrowRight size={22} /></>;
     return (
-      <div className="lp-ob" style={{ ['--ob1' as any]: p.bgA || undefined }}>
+      <div className={`lp-ob${p.light ? ' lt' : ''}`} style={{ ['--ob1' as any]: p.bgA || undefined }}>
         <div>
           <Txt as="h2" w={w} path="title" v={p.title ?? ''} ctx={ctx} />
           <Txt as="p" w={w} path="sub" v={p.sub ?? ''} ctx={ctx} className="lp-ob-s" />
+          {cdOn && cdLeft !== null && (p.cdMode !== 'fixed' || cdLeft > 0 || ctx.edit) && <div className="lp-ob-cd" role="timer"><Txt w={w} path="cdLabel" v={p.cdLabel ?? ''} ctx={ctx} /> <b>{bnPad(Math.floor(cdLeft / 3600))}:{bnPad(Math.floor((cdLeft % 3600) / 60))}:{bnPad(cdLeft % 60)}</b></div>}
         </div>
         <div className="lp-ob-p">
           {reg && <div className="lp-ob-r"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য'} ctx={ctx} /><s>{reg}</s></div>}
           <div className="lp-ob-b">{offer}</div>
         </div>
-        {ctx.edit ? <div className="lp-pill" role="button">{bt}</div> : <button type="button" className="lp-pill" onClick={goOrder}>{bt}</button>}
+        {ctx.edit ? <div className="lp-pill" role="button">{bt}</div> : <button type="button" className={p.light ? 'lp-pill lp-cta' : 'lp-pill'} onClick={goOrder}>{bt}</button>}
       </div>
     );
   }
@@ -543,7 +643,7 @@ function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
       </div>,
     );
   });
-  return <div className="lp-cards" data-d={dir} data-t={p.tabDir || dir} data-m={p.mobDir || dir} data-mt={p.mobText === false ? '0' : '1'} style={vars as CSSProperties}>{out}</div>;
+  return <div className="lp-cards" data-d={dir} data-t={p.tabDir || dir} data-m={p.mobDir || dir} data-mt={p.mobText === false ? '0' : '1'} data-k={p.bigKicker ? 'num' : undefined} style={vars as CSSProperties}>{out}</div>;
 }
 
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
@@ -554,7 +654,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       const Tag = (p.tag || 'h2') as 'h1' | 'h2' | 'h3';
       const dflt = Tag === 'h1' ? 'clamp(30px,8cqw,56px)' : Tag === 'h2' ? 'clamp(24px,5.4cqw,40px)' : 'clamp(19px,3.6cqw,26px)';
       const fl = fluidVars(p.fluid);
-      return <Tag className={fl ? 'lp-fl' : undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></Tag>;
+      return <Tag className={`${fl ? 'lp-fl' : ''} ${p.big ? 'lp-big' : ''}`.trim() || undefined} style={{ margin: 0, ...(fl || {}), fontSize: fl ? undefined : `var(--fs, ${dflt})`, fontWeight: w.style.weight || 800, lineHeight: w.style.lineHeight || 1.25 }}><Txt w={w} path="text" v={p.text || ''} ctx={ctx} className={p.hl ? `lp-hl${p.nowrapM ? ' lp-nwm' : ''}` : undefined} /></Tag>;
     }
     case 'text':
       if (p.eyebrow) return <div style={{ display: 'flex', justifyContent: 'var(--jc, flex-start)' }}><Txt as="p" w={w} path="text" v={p.text || ''} ctx={ctx} className="lp-eb" /></div>;
@@ -563,7 +663,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'image':
       const src = resolveImg(p.src, product);
       if (p.frame) return (
-        <div className="lp-fr" style={{ width: '100%', ...(p.frameRadius ? { ['--fr' as any]: `${p.frameRadius}px` } : {}), ...(p.frameH ? { ['--fh' as any]: `${p.frameH}px` } : {}) }}>
+        <div className={`lp-fr${p.frameTone === 'white' ? ' w' : ''}`} style={{ width: '100%', ...(p.frameRadius ? { ['--fr' as any]: `${p.frameRadius}px` } : {}), ...(p.frameH ? { ['--fh' as any]: `${p.frameH}px` } : {}) }}>
           {p.orbit !== false && <div className="lp-fr-orb" />}
           <div className="lp-fr-in">
             {src ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ objectFit: p.fit || 'contain' }} /> : <div style={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14 }}>Choose an image</div>}
@@ -674,6 +774,13 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       );
     }
     case 'stockbar': {
+      if (p.variant === 'gauge') return (
+        <div className="lp-gg">
+          {(p.text || e) && <Txt as="div" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ fontWeight: 700, marginBottom: 10, fontSize: 'var(--fs, 17px)' }} />}
+          <div className="lp-gg-t"><div className="lp-gg-f" style={{ width: `${Math.min(100, Math.max(3, Number(p.percent ?? 100)))}%`, animation: e ? 'none' : undefined }} /></div>
+          <div className="lp-gg-l"><Txt w={w} path="left" v={p.left || ''} ctx={ctx} /><b><Txt w={w} path="right" v={p.right || ''} ctx={ctx} /></b></div>
+        </div>
+      );
       const pct = Math.min(100, Math.max(3, Number(p.percent ?? 70)));
       return (
         <div>
@@ -787,7 +894,8 @@ function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
   const css = styleCss({ ...s.style, maxW: undefined, bgImage: blur ? undefined : img, ...(blur ? { gradA: undefined, gradB: undefined } : {}) }, ctx.theme);
   const ov = blur ? `radial-gradient(ellipse at 78% 22%,color-mix(in srgb,var(--lp-accent) 10%,transparent),transparent 34%),radial-gradient(ellipse at 10% 12%,color-mix(in srgb,var(--lp-deep) 6%,transparent),transparent 35%),linear-gradient(${s.style.gradAngle ?? 90}deg,${tokenColor(s.style.gradA, ctx.theme) || 'transparent'},${tokenColor(s.style.gradB, ctx.theme) || 'transparent'})` : '';
   return (
-    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={`${e?.selected === s.id ? 'lp-sel' : ''} ${fx(s.style)}`} data-anim={s.style.anim}
+    <section data-lp={e ? 'section' : undefined} data-id={s.id} className={`${e?.selected === s.id ? 'lp-sel' : ''} ${fx(s.style)} ${s.style.deco ? `lp-d-${s.style.deco}` : ''}`}
+      data-anim={s.style.anim}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(s.id); } : undefined}
       style={{ position: 'relative', ...css, ...(blur ? { overflow: 'hidden', isolation: 'isolate' } : {}) }}>
       {blur && <><div className="lp-bl" aria-hidden style={{ backgroundImage: `url("${img}")`, filter: `blur(${s.style.bgBlur}px)` }} /><div className="lp-ov" aria-hidden style={{ background: ov }} /></>}
