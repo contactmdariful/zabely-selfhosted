@@ -57,6 +57,12 @@ export function OfferBlock({ price, comparePrice, savings, offerEndsAt, freeShip
       {discounted && savings > 0 && (
         <span className="rounded-md bg-emerald-600 px-3 py-1.5 text-base font-bold leading-none text-white sm:text-lg">Save {bnTaka(savings)}</span>
       )}
+      {/* Desktop: next to "Save". Phones and tablets show the same badge in the always-visible order bar instead. */}
+      {freeShipping && (
+        <span className="hidden items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-base font-bold leading-none text-white shadow-sm lg:inline-flex lg:text-lg" data-testid="free-delivery-note">
+          <Truck className="h-5 w-5 shrink-0" aria-hidden="true" />ফ্রি ডেলিভারি
+        </span>
+      )}
     </span>
   );
   return (
@@ -68,11 +74,6 @@ export function OfferBlock({ price, comparePrice, savings, offerEndsAt, freeShip
           {body}
         </button>
       ) : <div>{body}</div>}
-      {freeShipping && (
-        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-[13px] font-semibold text-sky-800 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:text-sky-200 dark:ring-sky-800" data-testid="free-delivery-note">
-          <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />এই প্রোডাক্টে ফ্রি ডেলিভারি চলছে
-        </p>
-      )}
       {left && (
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
           <Clock className="h-4 w-4" />অফার শেষ হবে {left} পর
