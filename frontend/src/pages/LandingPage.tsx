@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, MessageCircle, Phone, Truck } from 'lucide-react';
@@ -12,6 +12,9 @@ import Render, { goOrder } from '@/components/landing/v2/Render';
 import InlineOrder from '@/components/landing/v2/InlineOrder';
 import CustomHtmlFrame from '@/components/landing/CustomHtmlFrame';
 import NotFound from './NotFound';
+
+// The same chat button as the rest of the site (WhatsApp + Call), numbers from Admin → Footer settings.
+const SiteChatButton = lazy(() => import('@/components/common/WhatsAppFloatingButton'));
 
 function setMeta(name: string, content: string | null, attr: 'name' | 'property' = 'name') {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${name}"]`);
@@ -104,6 +107,7 @@ export default function LandingPage() {
           </div>
         </div>
       )}
+      {!(settings?.floating && (settings.floating.whatsapp || settings.floating.call)) && <Suspense fallback={null}><SiteChatButton /></Suspense>}
       <FloatingContact settings={settings} lift={!!(product && barVisible && theme && (settings?.stickyBar?.enabled ?? true))} />
     </div>
   );
