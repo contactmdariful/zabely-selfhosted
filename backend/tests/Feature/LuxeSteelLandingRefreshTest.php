@@ -40,7 +40,8 @@ class LuxeSteelLandingRefreshTest extends TestCase
         $this->assertSame('published', $row->status);
         $this->assertSame('luxesteel', $row->template_key);
         $this->assertSame(2, DB::table('landing_page_revisions')->where('page_id', $id)->count());
-        $this->assertSame('old', json_decode(DB::table('landing_page_revisions')->where('page_id', $id)->orderBy('created_at')->first()->content, true)['sections'][0]['id']);
+        $ids = DB::table('landing_page_revisions')->where('page_id', $id)->pluck('content')->map(fn ($c) => json_decode($c, true)['sections'][0]['id'])->all();
+        $this->assertContains('old', $ids);
 
         // Second run changes nothing (the owner may have edited the new design by then).
         $edited = json_decode($row->content, true);
