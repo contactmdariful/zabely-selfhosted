@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, MessageCircle, Phone } from 'lucide-react';
+import { Loader2, MessageCircle, Phone, Truck } from 'lucide-react';
 import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
+import { useFreeDelivery } from '@/hooks/useSettings';
 import { trackMetaEventOnce, claimEarlyProductView } from '@/lib/metaPixel';
 import { bnTaka, enTaka } from '@/lib/bnNumber';
 import { isV2 } from '@/lib/lp/model';
@@ -26,6 +27,7 @@ export default function LandingPage() {
   const page = data?.page;
   const settings = data?.settings;
   const { data: product } = useProduct(data?.product?.slug || '');
+  const freeDelivery = useFreeDelivery(product?.free_shipping);
   const [barVisible, setBarVisible] = useState(true);
   const viewed = useRef('');
 
@@ -92,6 +94,7 @@ export default function LandingPage() {
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,.12)] backdrop-blur md:hidden">
           <div className="mx-auto flex max-w-md items-center gap-3">
             <div className="min-w-0 leading-tight">
+              {freeDelivery && <div className="mb-1 inline-flex items-center gap-1 rounded bg-sky-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white" data-testid="lp-bar-free-delivery"><Truck className="h-3 w-3" aria-hidden="true" />ফ্রি ডেলিভারি</div>}
               {product.compare_price > product.price && <div className="text-xs text-gray-500">নিয়মিত <s className="decoration-red-400">{money(product.compare_price)}</s></div>}
               <div className="text-xl font-extrabold" style={{ color: theme.accent }}>{money(product.price)}</div>
             </div>
