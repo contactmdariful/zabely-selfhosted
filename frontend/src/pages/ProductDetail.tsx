@@ -56,7 +56,7 @@ const ProductDetail = () => {
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const mainOrderRef = useRef<HTMLDivElement>(null);
-  const [infoOpen, setInfoOpen] = useState('');
+  const [infoOpen, setInfoOpen] = useState('details');
   const specifications = useMemo(() => [...(product?.specifications ?? [])].sort((a, b) => a.sort_order - b.sort_order), [product?.specifications]);
   const [isAdding, setIsAdding] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{ existingQty: number; mode: 'cart' | 'buy' } | null>(null);
