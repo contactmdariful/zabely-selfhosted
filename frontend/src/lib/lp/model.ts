@@ -22,7 +22,9 @@ export interface Style {
   gradA?: string; gradB?: string; gradC?: string; gradAngle?: number; gradType?: 'linear' | 'radial'; textGrad?: boolean;
   /** Motion: entrance animation, endless effect and hover effect. */
   anim?: 'fade' | 'up' | 'down' | 'left' | 'right' | 'zoom' | 'flip' | 'bounce'; animDur?: number; animDelay?: number;
-  loop?: 'pulse' | 'float' | 'shake' | 'glow' | 'swing' | 'spin'; hover?: 'lift' | 'scale' | 'glow' | 'tilt';
+  loop?: 'pulse' | 'float' | 'shake' | 'glow' | 'swing' | 'spin' | 'cta'; hover?: 'lift' | 'scale' | 'glow' | 'tilt';
+  /** Section background pattern: `hero` (soft glows, brushed steel, dots, faint rack outline), `dots`, `load` (ruler ticks), `offer` (glow + dots). */
+  deco?: 'hero' | 'dots' | 'load' | 'offer';
   /** Per-device overrides. Desktop is the base style; `t` applies to tablets (720-1023px) and `m` to phones (under 720px) only. */
   t?: Omit<Style, 't' | 'm'>; m?: Omit<Style, 't' | 'm'>;
 }
