@@ -7,7 +7,7 @@ vi.mock('./metaPixelLoader',()=>({scheduleMetaPixelLoad:()=>()=>{}}));
 const customer={name:'Mary Jane Smith',phone:'01712345678',address:'Synthetic street, Cumilla',shippingZone:'outside_dhaka'};
 describe('browser matching precedes event dispatch',()=>{
  beforeEach(()=>{vi.resetModules();state.allowed=true;state.matching=true;state.invoke.mockClear();localStorage.clear();sessionStorage.clear();Reflect.deleteProperty(window,'__zbMetaEarly');});
- async function pixel(){const m=await import('./metaPixel');m.setMetaConfig({pixel_id:'1683882529414931',browser_pixel_enabled:true,server_capi_enabled:true,debug_enabled:false,phase2_enabled:true});return m;}
+ async function pixel(){const m=await import('./metaPixel');m.setMetaConfig({pixel_id:'1111111111111111',browser_pixel_enabled:true,server_capi_enabled:true,debug_enabled:false,phase2_enabled:true});return m;}
  it('valid submission initializes normalized matching BEFORE CheckoutFormComplete and OrderPlaced',async()=>{
   const p=await pixel();
   await p.trackMetaEvent('CheckoutFormComplete',{}, {eventId:'cfc_synthetic_123456',customer,eventSourceUrl:'https://zabely.com/product/rack'});

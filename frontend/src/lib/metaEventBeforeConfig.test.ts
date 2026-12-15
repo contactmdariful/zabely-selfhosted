@@ -14,7 +14,7 @@ describe('events asked for before the tracking settings arrive', () => {
     const sent = p.trackMetaEvent('ViewContent', { content_ids: ['x'], value: 2999, currency: 'BDT' }, { eventId: 'vc_1' });
     await new Promise((r) => setTimeout(r, 20));
     expect(state.invoke).not.toHaveBeenCalled();
-    p.setMetaConfig({ pixel_id: '1683882529414931', browser_pixel_enabled: true, server_capi_enabled: true, debug_enabled: false } as never);
+    p.setMetaConfig({ pixel_id: '1111111111111111', browser_pixel_enabled: true, server_capi_enabled: true, debug_enabled: false } as never);
     expect(await sent).toBe(true);
     const body = (state.invoke.mock.calls[0]?.[1] as { body: Record<string, unknown> }).body;
     expect(body).toMatchObject({ event_name: 'ViewContent', event_id: 'vc_1' });
