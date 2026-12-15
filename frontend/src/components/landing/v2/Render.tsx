@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, ChevronsDown, Copy, GripVertical, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ChevronsDown, Copy, GripVertical, Trash2, Truck } from 'lucide-react';
+import { useFreeDelivery } from '@/hooks/useSettings';
 import { LP_ICONS } from '@/lib/lp/icons';
 import type { LandingTheme, PageContent, Section, Column, Widget, Style } from '@/lib/lp/model';
 import { bnTaka, enTaka } from '@/lib/bnNumber';
@@ -207,7 +208,7 @@ const CSS = `
 .lp-eb:before{content:'';width:26px;height:2px;background:var(--lp-accent);border-radius:9px;flex:none}
 .lp-pp{display:grid;grid-template-columns:.8fr 1.2fr;align-items:center;min-height:112px;background:rgba(255,255,255,.94);border:1px solid #eee8df;border-radius:22px;padding:17px 22px;box-shadow:0 12px 36px color-mix(in srgb,var(--lp-deep) 8%,transparent);position:relative;overflow:hidden;text-align:left;width:100%}
 .lp-pp:after{content:'';position:absolute;right:-44px;top:-75px;width:170px;height:170px;border-radius:50%;background:color-mix(in srgb,var(--lp-accent) 7%,transparent);pointer-events:none}
-.lp-pp-r{padding-right:18px;border-right:1px solid #e9e3da}.lp-pp-o{padding-left:22px;position:relative;z-index:1}
+.lp-pp-r{padding-right:18px;border-right:1px solid #e9e3da}.lp-pp-o{padding-left:22px;position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px}.lp-pp-fd{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;background:var(--lp-deep,#0f2a4a);color:#fff;border-radius:999px;padding:9px 16px;font-size:17px;font-weight:700;line-height:1;white-space:nowrap;box-shadow:0 6px 16px color-mix(in srgb,var(--lp-deep,#0f2a4a) 22%,transparent)}
 .lp-pp-l{display:block;color:#7b8491;font-size:15px;font-weight:500;margin-bottom:2px}
 .lp-pp-rv{display:block;color:#7d8794;font-size:27px;font-weight:600;text-decoration:line-through;text-decoration-color:#d76d54;text-decoration-thickness:2px;white-space:nowrap}
 .lp-pp-ov{display:block;color:var(--lp-accent);font-size:clamp(34px,4cqw,46px);line-height:1.05;font-weight:700;white-space:nowrap}
@@ -239,7 +240,7 @@ const CSS = `
 .lp-card.inf .lp-ct-x{margin:0;font-size:var(--xs,16px);line-height:1.55}
 @container (max-width:900px){.lp-pp-t{}}
 @container (max-width:719px){
- .lp-pp{max-width:430px;margin:0 auto;padding:15px 14px;border-radius:18px;min-height:104px;grid-template-columns:.85fr 1.15fr}.lp-pp-r{padding-right:10px}.lp-pp-o{padding-left:14px}.lp-pp-l{font-size:13px}.lp-pp-rv{font-size:clamp(21px,6cqw,25px)}.lp-pp-ov{font-size:clamp(31px,8.5cqw,39px)}
+ .lp-pp{max-width:430px;margin:0 auto;padding:15px 14px;border-radius:18px;min-height:104px;grid-template-columns:.85fr 1.15fr}.lp-pp-r{padding-right:10px}.lp-pp-o{padding-left:14px}.lp-pp-fd{display:none}.lp-pp-l{font-size:13px}.lp-pp-rv{font-size:clamp(21px,6cqw,25px)}.lp-pp-ov{font-size:clamp(31px,8.5cqw,39px)}
  .lp-ob{display:block;padding:27px 20px 25px;border-radius:22px;text-align:center}.lp-ob h2{font-size:26px}.lp-ob-s{font-size:15px}.lp-ob-p{justify-content:center;gap:18px;margin:22px 0 20px}.lp-ob-r{font-size:13px;text-align:left}.lp-ob-r s{font-size:18px}.lp-ob-b{font-size:clamp(35px,10cqw,45px)}.lp-ob .lp-pill{width:100%;min-height:56px;font-size:18px}
  .lp-fr-in{--fr:24px}.lp-fr-in img{padding:12px 12px 4px}.lp-fr-cap{left:13px;bottom:13px;font-size:13px;padding:8px 12px}.lp-fr-orb{width:90px;height:90px;right:-12px;top:-15px}
  .lp-card.ov{min-height:var(--mhm,235px)}.lp-card.ov .lp-cb{left:18px;right:18px;bottom:17px}.lp-card.ov .lp-ct-t{font-size:var(--tsm,20px)}
@@ -461,6 +462,13 @@ function ReviewCard({ it, w, i, ctx, compact }: { it: any; w: Widget; i: number;
   );
 }
 
+/** "ফ্রি ডেলিভারি" badge: only when this product has free delivery (and it is on in Settings). Nothing is stored in the page. */
+function FreeDeliveryPill({ product, className, style }: { product?: any; className?: string; style?: CSSProperties }) {
+  const on = useFreeDelivery(product?.free_shipping);
+  if (!on) return null;
+  return <span className={className} style={style} data-testid="lp-free-delivery"><Truck size={18} aria-hidden="true" />ফ্রি ডেলিভারি</span>;
+}
+
 function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const p = w.props, product = ctx.product;
   const offer = product ? enTaka(product.price) : '৳2,999';
@@ -468,7 +476,7 @@ function PriceTiles({ w, ctx }: { w: Widget; ctx: Ctx }) {
   if (p.variant === 'panel') return (
     <div className="lp-pp" aria-label="Regular and offer price">
       {reg && <div className="lp-pp-r"><Txt w={w} path="regLabel" v={p.regLabel ?? 'নিয়মিত মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-rv">{reg}</span></div>}
-      <div className="lp-pp-o" style={reg ? undefined : { gridColumn: '1 / -1', paddingLeft: 0 }}><Txt w={w} path="offerLabel" v={p.offerLabel ?? 'অফার মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-ov">{offer}</span></div>
+      <div className="lp-pp-o" style={reg ? undefined : { gridColumn: '1 / -1', paddingLeft: 0 }}><div><Txt w={w} path="offerLabel" v={p.offerLabel ?? 'অফার মূল্য'} ctx={ctx} className="lp-pp-l" /><span className="lp-pp-ov">{offer}</span></div>{p.showFree !== false && <FreeDeliveryPill product={product} className="lp-pp-fd" />}</div>
     </div>
   );
   if (p.variant === 'offer') {
@@ -635,6 +643,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           <span style={{ fontSize: 'var(--fs, clamp(34px,8cqw,56px))', fontWeight: 800, color: t.accent, lineHeight: 1 }}>{(p.en ? enTaka : bnTaka)(product.price)}</span>
           {off > 0 && <span style={{ fontSize: 22, textDecoration: 'line-through', opacity: .55 }}>{(p.en ? enTaka : bnTaka)(product.compare_price)}</span>}
           {off > 0 && <span style={{ background: t.accent, color: t.accentText, borderRadius: 99, padding: '4px 12px', fontWeight: 700, fontSize: 14 }}>{p.en ? `${off}% OFF` : `${off.toLocaleString('bn-BD')}% ছাড়`}</span>}
+          {p.showFree !== false && <FreeDeliveryPill product={product} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: `1.5px solid ${t.accent}`, color: t.accent, borderRadius: 99, padding: '3px 11px', fontWeight: 700, fontSize: 14 }} />}
         </div>
       );
     }
