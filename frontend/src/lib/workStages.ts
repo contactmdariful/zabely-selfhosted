@@ -12,6 +12,10 @@ export interface StageOrder {
   call_status?: string | null;
   follow_up_at?: string | null;
   courier_stage?: CourierListStage;
+  /** Courier left a note on the parcel (courier evidence). */
+  courier_note?: boolean;
+  /** Status became Delivered today (Dhaka day), from the order history. */
+  delivered_today?: boolean;
 }
 
 const stage = (o: StageOrder) => lifecycleStage(o);
@@ -30,6 +34,9 @@ export interface WorkStage {
   optional?: boolean;
 }
 
+/** Queues that need someone to look at the parcel (the dashboard's Courier alerts card counts these plus courier notes). */
+export const COURIER_ALERT_STAGES = ['booking_issues', 'delivery_pending', 'returning', 'courier_unknown'];
+
 export function workStages(packingStep: boolean): WorkStage[] {
   const all: (WorkStage & { packingOnly?: boolean })[] = [
   { key: 'all', label: 'All', hint: 'Every active order', match: (_o: StageOrder) => true },
@@ -44,6 +51,8 @@ export function workStages(packingStep: boolean): WorkStage[] {
   { key: 'delivery_pending', label: 'Delivery Pending', hint: 'Courier delivery awaits approval', match: (o: StageOrder) => o.status === 'shipped' && o.courier_stage === 'delivery_pending' },
   { key: 'returning', label: 'Returning', hint: 'Courier return is in progress; not warehouse receipt', match: (o: StageOrder) => o.status === 'shipped' && o.courier_stage === 'returning' },
   { key: 'courier_unknown', label: 'Courier update missing', hint: 'Shipped, but no current courier update could be read', match: (o: StageOrder) => o.status === 'shipped' && (!o.courier_stage || o.courier_stage === 'unknown'), optional: true },
+  { key: 'courier_alerts', label: 'Courier alerts', hint: 'Booking issues, delivery waiting for approval, returning, no courier update, or a courier note', match: (o: StageOrder) => !!o.courier_note || COURIER_ALERT_STAGES.some((k) => all.find((s) => s.key === k)?.match(o)), optional: true },
+  { key: 'delivered_today', label: 'Delivered today', hint: 'Orders that became Delivered today', match: (o: StageOrder) => !!o.delivered_today, optional: true },
   { key: 'delivered', label: 'Delivered', hint: 'Status Delivered', match: (o: StageOrder) => o.status === 'delivered' },
   { key: 'partial', label: 'Partial delivered', hint: 'Status Partial Delivered', match: (o: StageOrder) => o.status === 'partial_delivered' },
   { key: 'to_inspect', label: 'Returns', hint: 'Returned and partly delivered parcels not yet received back into stock (use Return Received)', match: (o: StageOrder) => (o.status === 'returned' || o.status === 'partial_delivered') && o.return_status !== 'inspected' },

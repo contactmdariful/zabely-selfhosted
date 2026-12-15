@@ -6,7 +6,7 @@ import { startOfDay } from '@/lib/bdDate';
 import { isSaleStatus } from '@/lib/salesLogic';
 import { adminSecondaryGate } from '@/lib/requestGate';
 import { ORDER_SUMMARY_BATCH, ORDER_SUMMARY_COLUMNS, type OrderSummaryRow } from '@/lib/orderSummary';
-import { WORK_STAGES } from '@/lib/workStages';
+import { WORK_STAGES, COURIER_ALERT_STAGES } from '@/lib/workStages';
 import { LOW_STOCK_THRESHOLD } from '@/hooks/useAdminAlerts';
 
 /**
@@ -50,18 +50,31 @@ export function useOrderQueues(userId: string | undefined) {
     for (const raw of rows.data) {
       if (raw.status === 'abandoned') continue;
       const ev = evidence.data?.get(raw.id);
-      const row = { ...raw, courier_stage: raw.status === 'shipped' ? (evidence.isError ? 'unknown' as const : ev?.stage) : undefined };
+      const row = { ...raw, courier_stage: raw.status === 'shipped' ? (evidence.isError ? 'unknown' as const : ev?.stage) : undefined, courier_note: !!ev?.note };
       for (const s of WORK_STAGES) if (s.match(row)) counts[s.key] += 1;
-      const flagged = ['booking_issues', 'delivery_pending', 'returning', 'courier_unknown'].find((k) => WORK_STAGES.find((s) => s.key === k)?.match(row));
+      const flagged = COURIER_ALERT_STAGES.find((k) => WORK_STAGES.find((s) => s.key === k)?.match(row));
       if (flagged) alertQueues[flagged] = (alertQueues[flagged] || 0) + 1;
       if (ev?.note) notes += 1;
       if (flagged || ev?.note) alerts += 1;
     }
-    const firstQueue = ['booking_issues', 'delivery_pending', 'returning', 'courier_unknown'].find((k) => alertQueues[k]) ?? 'in_transit';
+    const firstQueue = COURIER_ALERT_STAGES.find((k) => alertQueues[k]) ?? 'in_transit';
     return { counts, courierAlerts: { total: alerts, notes, byQueue: alertQueues, firstQueue }, courierLoading: shippedIds.length > 0 && evidence.isPending };
   }, [rows.data, evidence.data, evidence.isError, evidence.isPending, shippedIds.length]);
 
   return { data, isPending: rows.isPending };
+}
+
+/** Orders whose status became Delivered today (Dhaka day), from the order history. */
+async function fetchDeliveredTodayIds(): Promise<string[]> {
+  const since = startOfDay(new Date()).toISOString();
+  const { data, error } = await supabase.from('order_events').select('order_id').eq('field', 'status').eq('new_value', 'delivered').gte('created_at', since).limit(5000);
+  if (error) throw error;
+  return [...new Set((data || []).map((e: { order_id: string }) => e.order_id))];
+}
+
+/** Same list the dashboard's "Delivered today" number counts, so the card and the Orders queue agree. */
+export function useDeliveredTodayIds(userId: string | undefined) {
+  return useQuery({ queryKey: ['admin-delivered-today-ids', userId], enabled: !!userId, staleTime: 60_000, queryFn: fetchDeliveredTodayIds });
 }
 
 export interface TodayStats {

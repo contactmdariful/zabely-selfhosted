@@ -2,6 +2,7 @@ import { WORK_STAGES } from '@/lib/workStages';
 import PhoneLink from '@/components/admin/PhoneLink';
 import { canPurgeOrders, purgeBlock, PURGE_BLOCK_TEXT } from '@/lib/orderPurge';
 import { useCourierListEvidence } from '@/hooks/useCourierListEvidence';
+import { useDeliveredTodayIds } from '@/hooks/useDashboardToday';
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 import { bookingToast, cancelOrderWithReason, type BookingResponse } from '@/lib/lifecycleActions';
 import CancelReasonDialog from '@/components/admin/orders/CancelReasonDialog';
@@ -738,8 +739,12 @@ const Orders = () => {
   const shipmentIdsKey = (orderSummary ?? []).filter(o => o.status === 'shipped').map(o => o.id).sort().join(',');
   const shipmentIds = useMemo(() => shipmentIdsKey ? shipmentIdsKey.split(',') : [], [shipmentIdsKey]);
   const courierEvidence = useCourierListEvidence(user?.id, shipmentIds);
+  const { data: deliveredTodayIds } = useDeliveredTodayIds(user?.id);
+  const deliveredTodaySet = useMemo(() => new Set(deliveredTodayIds ?? []), [deliveredTodayIds]);
   const withCourierStage = <T extends { id: string }>(row: T) => ({ ...row,
     courier_stage: courierEvidence.isError ? 'unknown' as const : courierEvidence.data?.get(row.id)?.stage,
+    courier_note: !!courierEvidence.data?.get(row.id)?.note,
+    delivered_today: deliveredTodaySet.has(row.id),
   });
   const orderFilters = { search, status: statusFilter, advancePayment: advancePaymentFilter, stage: stageFilter, start: startDate, end: endDate };
   const filteredOrders = orders?.filter((order) => matchesActiveOrderFilters(withCourierStage(order) as unknown as OrderSummaryRow, orderFilters));
