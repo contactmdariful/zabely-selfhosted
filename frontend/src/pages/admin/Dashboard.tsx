@@ -325,9 +325,9 @@ const Dashboard = () => {
     ...((alerts?.followUpDue || 0) > 0 ? [{ key: 'follow_up', label: 'Calls due', icon: PhoneCall, count: alerts?.followUpDue, to: '/admin/orders?stage=follow_up', tone: 'red' }] : []),
     { key: 'to_book', label: 'To ship', icon: Package, count: queues?.to_book, to: '/admin/orders?stage=to_book', tone: 'blue' },
     { key: 'in_transit', label: 'In transit', icon: Truck, count: queueData?.courierLoading ? undefined : queues?.in_transit, to: '/admin/orders?stage=in_transit', tone: 'violet' },
-    { key: 'delivered', label: 'Delivered today', icon: CheckCircle, count: today?.deliveredToday, to: '/admin/orders?stage=delivered', tone: 'green' },
+    { key: 'delivered', label: 'Delivered today', icon: CheckCircle, count: today?.deliveredToday, to: '/admin/orders?stage=delivered_today', tone: 'green' },
     { key: 'courier', label: 'Courier alerts', icon: AlertTriangle, count: queueData?.courierLoading ? undefined : courierAlerts?.total,
-      to: `/admin/orders?stage=${courierAlerts?.firstQueue ?? 'in_transit'}`, tone: 'red', hint: courierAlertHint },
+      to: '/admin/orders?stage=courier_alerts', tone: 'red', hint: courierAlertHint },
   ];
   const attentionTotal = attention.filter((t) => ['new', 'incomplete', 'follow_up', 'to_book', 'courier'].includes(t.key)).reduce((n, t) => n + (t.count || 0), 0);
 
