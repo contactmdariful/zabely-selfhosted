@@ -18,13 +18,13 @@ interface Props {
   faqs?: { q: string; a: string }[] | null;
   freeShipping: boolean;
   reviewCount: number;
-  /** Open panel ('' = all closed); the page opens "reviews" from the star rating. */
+  /** Open panel ('' = all closed); the page starts on "details" and opens "reviews" from the star rating. */
   open: string;
   onOpenChange: (value: string) => void;
 }
 
 /**
- * Below the buy box: one panel open at a time (opening one closes the other), all closed at first.
+ * Below the buy box: one panel open at a time (opening one closes the other), "Product Details" is open at first (tap to close); the rest start closed.
  * Everything inside comes from Admin → Products (details, benefits, specifications, questions) and
  * Settings → Delivery & Guarantee (delivery and payment). Nothing here is written by the page itself.
  */
