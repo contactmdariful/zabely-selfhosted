@@ -17,7 +17,7 @@ return new class extends Migration
     public function up(): void
     {
         $p = DB::table('landing_pages')->where('slug', self::SLUG)->whereNull('deleted_at')->first(['id', 'title', 'status', 'content', 'custom_html', 'custom_css']);
-        if (! $p || str_contains((string) $p->content, '"deco":"hero"')) {
+        if (! $p || $this->isNew((string) $p->content)) {
             return;
         }
 
@@ -27,6 +27,18 @@ return new class extends Migration
         $new = json_encode(json_decode(self::content(), true), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         DB::table('landing_pages')->where('id', $p->id)->update(['content' => $new, 'template_key' => 'luxesteel', 'updated_at' => $now]);
         $this->snapshot($p->id, $p->title, $p->status, $new, $p->custom_html, $p->custom_css, $now);
+    }
+
+    /** MySQL re-spaces stored JSON, so look at the decoded sections instead of the raw text. */
+    private function isNew(string $content): bool
+    {
+        foreach ((array) (json_decode($content, true)['sections'] ?? []) as $s) {
+            if (($s['style']['deco'] ?? null) === 'hero') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function snapshot(string $id, string $title, string $status, ?string $content, ?string $html, ?string $css, string $now): void

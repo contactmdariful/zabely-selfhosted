@@ -34,18 +34,20 @@ class LuxeSteelLandingRefreshTest extends TestCase
         $row = DB::table('landing_pages')->where('id', $id)->first();
         $content = json_decode($row->content, true);
         $this->assertSame(2, $content['v']);
-        $this->assertStringContainsString('"deco":"hero"', $row->content);
+        $this->assertSame('hero', $content['sections'][1]['style']['deco']);
         $this->assertSame('countdown', $content['sections'][0]['columns'][0]['widgets'][0]['type']);
         $this->assertSame('Keep me', $row->seo_title);
         $this->assertSame('published', $row->status);
         $this->assertSame('luxesteel', $row->template_key);
         $this->assertSame(2, DB::table('landing_page_revisions')->where('page_id', $id)->count());
-        $this->assertTrue(DB::table('landing_page_revisions')->where('page_id', $id)->where('content', $old)->exists());
+        $this->assertSame('old', json_decode(DB::table('landing_page_revisions')->where('page_id', $id)->orderBy('created_at')->first()->content, true)['sections'][0]['id']);
 
         // Second run changes nothing (the owner may have edited the new design by then).
-        DB::table('landing_pages')->where('id', $id)->update(['content' => $row->content.' ']);
+        $edited = json_decode($row->content, true);
+        $edited['theme']['accent'] = '#000000';
+        DB::table('landing_pages')->where('id', $id)->update(['content' => json_encode($edited)]);
         $migration->up();
-        $this->assertSame($row->content.' ', DB::table('landing_pages')->where('id', $id)->value('content'));
+        $this->assertSame('#000000', json_decode(DB::table('landing_pages')->where('id', $id)->value('content'), true)['theme']['accent']);
         $this->assertSame(2, DB::table('landing_page_revisions')->where('page_id', $id)->count());
     }
 
@@ -56,8 +58,8 @@ class LuxeSteelLandingRefreshTest extends TestCase
         $migration = require database_path('migrations/2026_12_16_000100_refresh_luxesteel_landing_page.php');
         $migration->up();
 
-        $this->assertSame('{"v":2,"sections":[]}', DB::table('landing_pages')->where('id', $other)->value('content'));
-        $this->assertSame('{"v":2,"sections":[]}', DB::table('landing_pages')->where('id', $trashed)->value('content'));
+        $this->assertSame([], json_decode(DB::table('landing_pages')->where('id', $other)->value('content'), true)['sections']);
+        $this->assertSame([], json_decode(DB::table('landing_pages')->where('id', $trashed)->value('content'), true)['sections']);
         $this->assertSame(0, DB::table('landing_page_revisions')->count());
     }
 }
