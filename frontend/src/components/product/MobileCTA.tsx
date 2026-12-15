@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/contexts/CartContext';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Truck } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { bnTaka } from '@/lib/bnNumber';
 import { trackOrderButton } from '@/lib/clarityEvents';
@@ -43,7 +43,7 @@ function useScrolledPast(ref?: RefObject<HTMLElement>) {
  * - desktop: a floating box centred near the bottom, shown once the main order button has scrolled away.
  * One action only: "এখনই অর্ডার করুন".
  */
-const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef, name, imageUrl }: MobileCTAProps) => {
+const MobileCTA = ({ price, comparePrice, freeShipping, onBuyNow, disabled, isAdding, watchRef, name, imageUrl }: MobileCTAProps) => {
   const { isCheckoutOpen } = useCart();
   const past = useScrolledPast(watchRef);
   const hasDiscount = comparePrice && comparePrice > price;
@@ -62,6 +62,11 @@ const MobileCTA = ({ price, comparePrice, onBuyNow, disabled, isAdding, watchRef
           {name && <p className="hidden font-bangla text-[15px] font-semibold leading-snug text-foreground lg:block"><span className="line-clamp-2">{name}</span></p>}
           {/* Phones: price on top, the regular price under it — never side by side, so nothing runs under the button. */}
           <div className="flex flex-col lg:hidden">
+            {freeShipping && (
+              <span className="mb-1 inline-flex w-fit items-center gap-1 rounded bg-sky-600 px-1.5 py-0.5 font-bangla text-[11px] font-bold leading-none text-white" data-testid="free-delivery-note-bar">
+                <Truck className="h-3 w-3 shrink-0" aria-hidden="true" />ফ্রি ডেলিভারি
+              </span>
+            )}
             <span className="whitespace-nowrap text-xl font-bold leading-none text-primary">{bnTaka(price)}</span>
             {hasDiscount && <span className="mt-1 whitespace-nowrap text-[13px] font-medium leading-none text-muted-foreground line-through">{bnTaka(comparePrice!)}</span>}
           </div>
