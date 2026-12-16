@@ -66,23 +66,32 @@ export default function InlineOrder({ product, theme: realTheme, opts = {} }: { 
 
   // AddToCart, then InitiateCheckout: once each, when an order button is pressed or the form is first touched.
   const started = useRef<string>('');
-  const startCheckout = () => {
+  const startCheckout: { (): void; ready: () => boolean } = Object.assign(() => {
     if (!product || started.current === product.id) return;
     started.current = product.id;
     const value = unitPrice(product.price, tiers, qty) * qty;
     void trackMetaEvent('AddToCart', { content_ids: [product.id], value, currency: 'BDT', num_items: qty });
     const ic = claimCheckoutEvent(checkoutSignature([{ productId: product.id }]), 'ic');
     if (ic) void trackMetaEvent('InitiateCheckout', { content_ids: [product.id], content_type: 'product', value, currency: 'BDT', num_items: qty }, { eventId: ic });
-  };
+  }, { ready: () => !!product });
+  startCheckout.ready = () => !!product;
   const startRef = useRef(startCheckout);
   startRef.current = startCheckout;
+  // The page asks for the events with `zb:lp-order` and a pending flag. If this block is not ready yet (no product, not
+  // mounted), the flag stays set and the events go out the moment it is — they are never lost to timing.
+  const pending = () => (window as any).__zbLpPending === true;
+  const run = () => {
+    if (!startRef.current.ready()) return;
+    (window as any).__zbLpPending = false;
+    endCheckoutSession();
+    startRef.current();
+  };
   useEffect(() => {
-    // Opening the landing page is a new checkout visit: an InitiateCheckout claimed earlier in this tab (product page,
-    // an earlier visit) must not swallow it, so the checkout session starts fresh (new event id) before the events go out.
-    const on = () => { endCheckoutSession(); startRef.current(); };
+    const on = () => run();
     window.addEventListener('zb:lp-order', on);
+    if (pending()) run();
     return () => window.removeEventListener('zb:lp-order', on);
-  }, []);
+  }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const touch = () => {
     setActive(true);
     startCheckout();

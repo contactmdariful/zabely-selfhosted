@@ -81,6 +81,7 @@ export default function LandingPage() {
         if (sessionStorage.getItem(key)) return;
         sessionStorage.setItem(key, '1');
       } catch { /* storage blocked: the order block still sends each event once per page view */ }
+      (window as any).__zbLpPending = true;
       window.dispatchEvent(new Event('zb:lp-order'));
     })();
     return () => { dead = true; };
