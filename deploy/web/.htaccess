@@ -34,6 +34,8 @@ Options -MultiViews -Indexes +SymLinksIfOwnerMatch
     # Home and product pages → Laravel (adds banners/product, photo preload, snapshot and link-preview tags)
     RewriteRule ^$ index.php [L]
     RewriteRule ^product/[^/]+/?$ index.php [L]
+    # Landing pages → Laravel (puts the page's own data and code preloads in the HTML, so it opens without a spinner)
+    RewriteRule ^lp/[^/]+/?$ index.php [L]
 
     # API → Laravel
     RewriteRule ^(auth|rest|functions|storage)/v1(/|$) index.php [L]
