@@ -162,7 +162,7 @@ const MediaLibraryModal = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+      <DialogContent className="max-w-3xl max-h-[92dvh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>Media Library</DialogTitle>
           <DialogDescription>Browse and select from previously uploaded images.</DialogDescription>
@@ -221,7 +221,7 @@ const MediaLibraryModal = ({
 
           {BUCKETS.map((b) => (
             <TabsContent key={b.id} value={b.id} className="mt-3">
-              <ScrollArea className="h-[400px]">
+              <ScrollArea className="h-[400px] max-h-[calc(92dvh-17rem)] min-h-[140px]">
                 {isLoading ? (
                   <div className="flex items-center justify-center h-40">
                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -275,7 +275,7 @@ const MediaLibraryModal = ({
           ))}
         </Tabs>
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 shrink-0">
           <span className="text-sm text-muted-foreground mr-auto">
             {selected.length} selected
           </span>
