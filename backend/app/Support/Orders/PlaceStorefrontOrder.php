@@ -57,6 +57,9 @@ final class PlaceStorefrontOrder
         $fbp = self::nullIfEmpty(isset($request['fbp']) ? self::str($request['fbp']) : '');
         $fbc = self::nullIfEmpty(isset($request['fbc']) ? self::str($request['fbc']) : '');
         $fbSource = $fbClickId !== null ? 'facebook' : 'organic';
+        // The landing page the order was placed on (only a real, existing page counts).
+        $landingSlug = isset($request['landing_slug']) && is_string($request['landing_slug']) && preg_match('/^[a-z0-9][a-z0-9-]{0,118}$/', $request['landing_slug'])
+            && DB::table('landing_pages')->where('slug', $request['landing_slug'])->exists() ? $request['landing_slug'] : null;
 
         $len = fn (string $s) => mb_strlen($s);
         if ($name === '' || $len($name) < 2 || $len($name) > 200) {
@@ -90,7 +93,7 @@ final class PlaceStorefrontOrder
 
         try {
             $values = compact('requestId', 'phone', 'name', 'address', 'notes', 'deviceId', 'ip', 'zone', 'requiresPayment',
-                'risk', 'flagged', 'items', 'fbClickId', 'fbp', 'fbc', 'fbSource');
+                'risk', 'flagged', 'items', 'fbClickId', 'fbp', 'fbc', 'fbSource', 'landingSlug');
 
             return DB::transaction(fn () => self::place($values, $request));
         } catch (QueryException $e) {
@@ -223,7 +226,7 @@ final class PlaceStorefrontOrder
             'requires_advance_payment' => $v['requiresPayment'], 'advance_payment_amount' => self::money($advance),
             'advance_payment_status' => $v['requiresPayment'] ? 'pending' : 'not_required',
             'risk_score' => $v['risk'], 'is_flagged' => $v['flagged'], 'device_id' => $v['deviceId'], 'ip_address' => $v['ip'],
-            'fb_click_id' => $v['fbClickId'], 'fbp' => $v['fbp'], 'fbc' => $v['fbc'], 'fb_source' => $v['fbSource'],
+            'fb_click_id' => $v['fbClickId'], 'fbp' => $v['fbp'], 'fbc' => $v['fbc'], 'fb_source' => $v['fbSource'], 'landing_slug' => $v['landingSlug'],
             'checkout_request_id' => $v['requestId'],
             'admin_notes' => $v['suspectNote'] ?? null,
         ]);

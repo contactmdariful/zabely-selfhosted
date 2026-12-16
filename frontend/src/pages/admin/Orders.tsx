@@ -24,6 +24,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { refreshTracking } from '@/lib/courierOps';
 import { logActivity } from '@/lib/activityLogger';
 import AdminLayout from '@/components/admin/AdminLayout';
+import LandingBadge from '@/components/admin/orders/LandingBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -1250,6 +1251,7 @@ const Orders = () => {
                     <TableCell className="align-top">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">#{order.order_number}</span>
+                        <LandingBadge slug={(order as any).landing_slug} />
                         {isPendingAdvancePayment && (
                           <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
                             <CreditCard className="h-3 w-3" />

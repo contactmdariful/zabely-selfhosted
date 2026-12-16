@@ -51,14 +51,28 @@ export default function LandingPage() {
     viewed.current = page.id;
     landingApi.view(page.slug);
   }, [page]);
-  // Once per visit, after the PageView: LandingPageView (this page), then ViewContent (its product). A direct
-  // visit already sent PageView and ViewContent from the HTML (server-provided product), so only the latter is skipped.
+  // Once per visit, in order, after the PageView: LandingPageView (this page), ViewContent (its product), then — because
+  // the whole page is a checkout page — AddToCart and InitiateCheckout, which the order block sends once per visit
+  // (the event ids keep them from counting twice). A direct visit already sent PageView and ViewContent from the HTML.
   useEffect(() => {
     if (!page?.live) return;
-    void trackMetaEventOnce('LandingPageView', { content_ids: product ? [product.id] : [] });
-    if (!product || claimEarlyProductView(product.id)) return;
-    void trackMetaEventOnce('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
-  }, [product?.id, page?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    let dead = false;
+    void (async () => {
+      await trackMetaEventOnce('LandingPageView', { content_ids: product ? [product.id] : [] });
+      if (dead || !product) return;
+      if (!claimEarlyProductView(product.id)) {
+        await trackMetaEventOnce('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
+      }
+      if (dead || settings?.autoEvents === false) return;
+      try {
+        const key = `zb:lp-auto:${product.id}`;
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+      } catch { /* storage blocked: the order block still sends each event once per page view */ }
+      window.dispatchEvent(new Event('zb:lp-order'));
+    })();
+    return () => { dead = true; };
+  }, [product?.id, page?.id, settings?.autoEvents]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = document.getElementById('order');

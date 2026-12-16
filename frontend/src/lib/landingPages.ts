@@ -14,7 +14,7 @@ export interface LandingPage {
 export interface LandingSettings {
   stickyBar: { enabled: boolean; label: string };
   floating: { whatsapp: string; call: string; message: string; mobile: boolean; desktop: boolean };
-  keepCart: boolean; defaultOg: string; defaultButton: string;
+  keepCart: boolean; autoEvents?: boolean; defaultOg: string; defaultButton: string;
 }
 export interface LandingRevision { id: string; title: string; status: string; created_at: string; by: string | null }
 export interface LandingBlock { id: string; name: string; section: any; created_at: string }
