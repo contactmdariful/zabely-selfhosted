@@ -440,6 +440,14 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
     io.observe(el);
     return () => { io.disconnect(); window.clearTimeout(timer); try { player.current?.destroy?.(); } catch { /* already gone */ } };
   }, [yt, file, loop]);
+  // Muted only because the browser blocked sound: the first tap, click or key anywhere on the page turns the sound on.
+  useEffect(() => {
+    if (!muted) return;
+    const on = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
+    const evs = ['pointerdown', 'touchend', 'keydown', 'click'] as const;
+    evs.forEach((n) => document.addEventListener(n, on, { once: true, passive: true }));
+    return () => evs.forEach((n) => document.removeEventListener(n, on));
+  }, [muted, file]);
   const unmute = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
   return (
     <div ref={box} style={{ position: 'relative', ...frame, overflow: 'hidden' }}>
@@ -449,6 +457,64 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
       {muted && <button type="button" onClick={unmute} className="lp-sheen" style={{ position: 'absolute', left: '50%', bottom: 14, transform: 'translateX(-50%)', zIndex: 3, border: 0, borderRadius: 99, padding: '10px 18px', background: 'rgba(16,38,74,.92)', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,.3)' }}>🔊 সাউন্ড চালু করুন</button>}
     </div>
   );
+}
+
+/** Snaps a measured width/height to the usual video shapes. */
+const SHAPES = [16 / 9, 4 / 3, 1, 4 / 5, 9 / 16];
+const snapShape = (r: number) => { const n = SHAPES.reduce((m, x) => (Math.abs(x - r) < Math.abs(m - r) ? x : m), SHAPES[0]); return Math.abs(n - r) / n < 0.08 ? n : r; };
+const shapeCache = new Map<string, number>();
+
+/** The real shape of a YouTube video: Shorts are tall; for the rest the thumbnail's black bars show the picture's edges. */
+function useYtShape(id: string, isShort: boolean, on: boolean): number | null {
+  const [r, setR] = useState<number | null>(() => (on ? shapeCache.get(id) ?? (isShort ? 9 / 16 : null) : null));
+  useEffect(() => {
+    if (!on || !id) return;
+    const hit = shapeCache.get(id); if (hit) { setR(hit); return; }
+    let dead = false;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const W = 160, H = Math.round((img.naturalHeight / img.naturalWidth) * W);
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(img, 0, 0, W, H);
+        const d = x.getImageData(0, 0, W, H).data;
+        const lit = (px: number, py: number) => { const i = (py * W + px) * 4; return d[i] + d[i + 1] + d[i + 2] > 36; };
+        const colLit = (px: number) => { let n = 0; for (let py = 0; py < H; py++) if (lit(px, py)) n++; return n > H * 0.04; };
+        const rowLit = (py: number) => { let n = 0; for (let px = 0; px < W; px++) if (lit(px, py)) n++; return n > W * 0.04; };
+        let l = 0, rr = W - 1, t = 0, b = H - 1;
+        while (l < rr && !colLit(l)) l++; while (rr > l && !colLit(rr)) rr--;
+        while (t < b && !rowLit(t)) t++; while (b > t && !rowLit(b)) b--;
+        const w = rr - l + 1, h = b - t + 1;
+        const ratio = w > 20 && h > 20 ? snapShape(w / h) : 0;
+        if (!dead && ratio) { shapeCache.set(id, ratio); setR(ratio); }
+      } catch { /* thumbnail not readable: keep the default shape */ }
+    };
+    img.src = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+    return () => { dead = true; };
+  }, [id, isShort, on]);
+  return r;
+}
+
+function VideoW({ p, edit }: { p: Record<string, any>; edit: boolean }) {
+  const v = videoEmbed(p.url);
+  const yt = v && v.kind === 'iframe' && v.src.includes('youtube-nocookie.com/embed/') ? v.src.split('/embed/')[1].slice(0, 11) : '';
+  const shape = p.shape || 'auto';
+  const found = useYtShape(yt, /youtube\.com\/shorts\//.test(p.url || ''), !!yt && shape === 'auto');
+  if (!v && !edit) return null;
+  if (!v) return <div style={{ aspectRatio: '16/9', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Paste a YouTube, Facebook or video file link</div>;
+  const manual = shape !== 'auto' ? Number(shape.split('/')[0]) / Number(shape.split('/')[1]) : 0;
+  const r = manual || found || 16 / 9;
+  const frame: CSSProperties = { width: '100%', aspectRatio: `var(--ratio, ${r})`, border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: edit ? 'none' : undefined };
+  const auto = !!p.autoplay && !edit && (!!yt || v.kind === 'file');
+  const player = auto
+    ? <AutoVideo yt={yt || undefined} file={v.kind === 'file' ? v.src : undefined} poster={p.poster} loop={!!p.loop} frame={{ ...frame, boxShadow: p.framed ? '0 24px 60px -22px rgba(16,38,74,.45)' : undefined }} />
+    : v.kind === 'iframe' ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} /> : <video src={v.src} controls playsInline preload="metadata" poster={p.poster} style={{ ...frame, objectFit: 'cover' }} />;
+  // Tall and square videos are narrower so they are not blown up to the full page width.
+  const maxW = r < 1.2 ? Math.round(Math.min(r < 0.9 ? 640 * r : 540, 540)) : undefined;
+  const wrap: CSSProperties = { maxWidth: maxW, margin: maxW ? '0 auto' : undefined };
+  return p.framed
+    ? <div className="lp-vid" style={maxW ? { maxWidth: maxW + 20 } : undefined}>{player}{p.caption && <div className="lp-vid-cap">{p.caption}</div>}</div>
+    : <div style={wrap}>{player}</div>;
 }
 
 export { goOrder };
@@ -741,19 +807,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
       return src
         ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
         : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
-    case 'video': {
-      const v = videoEmbed(p.url);
-      if (!v && !e) return null;
-      if (!v) return <div style={{ aspectRatio: '16/9', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Paste a YouTube, Facebook or video file link</div>;
-      const ratio = `var(--ratio, ${p.ratio || '16/9'})`;
-      const frame: CSSProperties = { width: '100%', aspectRatio: ratio, border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: e ? 'none' : undefined };
-      const yt = v.kind === 'iframe' && v.src.includes('youtube-nocookie.com/embed/') ? v.src.split('/embed/')[1].slice(0, 11) : '';
-      const auto = !!p.autoplay && !e && (!!yt || v.kind === 'file');
-      const player = auto
-        ? <AutoVideo yt={yt || undefined} file={v.kind === 'file' ? v.src : undefined} poster={p.poster} loop={!!p.loop} frame={{ ...frame, boxShadow: p.framed ? '0 24px 60px -22px rgba(16,38,74,.45)' : undefined }} />
-        : v.kind === 'iframe' ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} /> : <video src={v.src} controls playsInline preload="metadata" poster={p.poster} style={{ ...frame, objectFit: 'cover' }} />;
-      return p.framed ? <div className="lp-vid">{player}{p.caption && <div className="lp-vid-cap">{p.caption}</div>}</div> : player;
-    }
+    case 'video': return <VideoW p={p} edit={!!e} />;
     case 'button': return <Btn w={w} ctx={ctx} />;
     case 'badge':
       return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: p.bgColor ? tokenColor(p.bgColor, t) : t.accent, color: p.color ? tokenColor(p.color, t) : t.accentText, borderRadius: 99, padding: '6px 16px', fontWeight: 700, fontSize: 'var(--fs, 14px)' }}>{p.icon && <Icon name={p.icon} size={16} />}<Txt w={w} path="text" v={p.text || ''} ctx={ctx} /></span>;

@@ -130,7 +130,7 @@ function luxesteelSections(): Section[] {
     ], { deco: 'hero', padT: 56, padB: 64, padL: 24, padR: 24, m: { padT: 22, padB: 28, padL: 17, padR: 17 } }, { name: 'Hero (light branded background)', maxW: 1180, gap: 56 }),
 
     // Video: paste a YouTube link in the editor (the section stays hidden on the live page until a link is set). Autoplays with sound when it comes into view.
-    sc([cl(12, [wd('video', { url: '', autoplay: true, framed: true, caption: '', ratio: '16/9' }, { anim: 'up' })])],
+    sc([cl(12, [wd('video', { url: '', autoplay: true, framed: true, caption: '' }, { anim: 'up' })])],
       { bg: '#FFFFFF', padT: 8, padB: 40, padL: 20, padR: 20, m: { padT: 2, padB: 26, padL: 12, padR: 12 } }, { name: 'Video (paste your YouTube link)', maxW: 940 }),
 
     // Trust: look at it in your hands first, pay only if you like it
