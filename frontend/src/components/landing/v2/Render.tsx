@@ -440,6 +440,14 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
     io.observe(el);
     return () => { io.disconnect(); window.clearTimeout(timer); try { player.current?.destroy?.(); } catch { /* already gone */ } };
   }, [yt, file, loop]);
+  // Muted only because the browser blocked sound: the first tap, click or key anywhere on the page turns the sound on.
+  useEffect(() => {
+    if (!muted) return;
+    const on = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
+    const evs = ['pointerdown', 'touchend', 'keydown', 'click'] as const;
+    evs.forEach((n) => document.addEventListener(n, on, { once: true, passive: true }));
+    return () => evs.forEach((n) => document.removeEventListener(n, on));
+  }, [muted, file]);
   const unmute = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
   return (
     <div ref={box} style={{ position: 'relative', ...frame, overflow: 'hidden' }}>
