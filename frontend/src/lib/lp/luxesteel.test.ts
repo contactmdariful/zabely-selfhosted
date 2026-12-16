@@ -30,4 +30,10 @@ describe('LuxeSteel template (premium light design)', () => {
     expect(desk?.style.t?.hide).toBe(true);
     expect(cards.find((w) => !w.style.hide)?.style.m?.hide).toBe(true);
   });
+  it('has an empty autoplay video section right after the hero', () => {
+    const i = c.sections.findIndex((s) => s.style.deco === 'hero');
+    const v = c.sections[i + 1].columns[0].widgets[0];
+    expect(v.type).toBe('video');
+    expect(v.props).toMatchObject({ url: '', autoplay: true });
+  });
 });

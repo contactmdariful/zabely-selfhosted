@@ -60,7 +60,12 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       {p.frame && <><Row label="Caption"><Text v={p.caption} on={(v) => setProp('caption', v)} /></Row>
         <div className="flex items-center justify-between"><span className="text-xs">Decorative ring</span><Switch checked={p.orbit !== false} onCheckedChange={(v) => setProp('orbit', v)} /></div>
         <Row label="Largest photo height (px)"><NumField value={p.frameH} onChange={(v) => setProp('frameH', v)} min={200} max={900} placeholder="485" /></Row></>}</>;
-    case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row></>;
+    case 'video': return <><Row label="Video link (YouTube, Facebook, Vimeo or .mp4)"><Text v={p.url} on={(v) => setProp('url', v)} ph="https://youtube.com/watch?v=…" /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Autoplay when it comes into view (YouTube or .mp4)</span><Switch checked={!!p.autoplay} onCheckedChange={(v) => setProp('autoplay', v)} /></div>
+      <p className="text-[11px] text-muted-foreground">Plays with sound. If the phone or browser blocks sound, it plays muted and shows a "turn sound on" button. Autoplay shows on the live page, not in this editor.</p>
+      <div className="flex items-center justify-between"><span className="text-xs">Repeat</span><Switch checked={!!p.loop} onCheckedChange={(v) => setProp('loop', v)} /></div>
+      <div className="flex items-center justify-between"><span className="text-xs">Premium frame</span><Switch checked={!!p.framed} onCheckedChange={(v) => setProp('framed', v)} /></div>
+      {p.framed && <Row label="Caption under the video"><Text v={p.caption} on={(v) => setProp('caption', v)} /></Row>}</>;
     case 'button': return <>
       <Row label="Label"><Text v={p.text} on={(v) => setProp('text', v)} /></Row>
       <Row label="Icon"><IconField value={p.icon} onChange={(v) => setProp('icon', v)} /></Row>
