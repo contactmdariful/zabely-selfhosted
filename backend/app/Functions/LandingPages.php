@@ -94,6 +94,21 @@ final class LandingPages extends EdgeFunction
         ]);
     }
 
+    /** What `get` returns, for a live page only (no staff preview): the server hands it to the browser inside the HTML. */
+    public function publicPayload(string $slug): ?array
+    {
+        $p = DB::table('landing_pages')->where('slug', $slug)->first();
+        if (! $p || ! self::isLive($p)) {
+            return null;
+        }
+
+        return [
+            'page' => $this->shape($p, true),
+            'product' => $this->product($p->product_id),
+            'settings' => $this->publicSettings(),
+        ];
+    }
+
     private function view(string $slug): Response
     {
         $p = DB::table('landing_pages')->where('slug', $slug)->first();

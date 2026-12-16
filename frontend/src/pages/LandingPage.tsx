@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, MessageCircle, Phone, Truck } from 'lucide-react';
+import { MessageCircle, Phone, Truck } from 'lucide-react';
 import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
 import { useFreeDelivery } from '@/hooks/useSettings';
@@ -23,10 +23,22 @@ function setMeta(name: string, content: string | null, attr: 'name' | 'property'
   el.setAttribute('content', content);
 }
 
+type LandingData = Awaited<ReturnType<typeof landingApi.get>>;
+
+/** The page data the server wrote into the HTML (live pages), so the page draws without a request. */
+function inlineData(slug: string): LandingData | undefined {
+  try {
+    const raw = document.getElementById('__LP_BOOTSTRAP__')?.textContent;
+    if (!raw) return undefined;
+    const d = JSON.parse(raw) as LandingData;
+    return d?.page?.slug === slug ? d : undefined;
+  } catch { return undefined; }
+}
+
 /** Public landing page: /lp/:slug. No site header or footer; the order form sits inside the page. */
 export default function LandingPage() {
   const { slug = '' } = useParams<{ slug: string }>();
-  const { data, isLoading, isError } = useQuery({ queryKey: ['landing-page', slug], queryFn: () => landingApi.get(slug), staleTime: 60_000, retry: false });
+  const { data, isLoading, isError } = useQuery({ queryKey: ['landing-page', slug], queryFn: () => landingApi.get(slug), initialData: () => inlineData(slug), staleTime: 60_000, retry: false });
   const page = data?.page;
   const settings = data?.settings;
   const { data: product } = useProduct(data?.product?.slug || '');
@@ -82,7 +94,8 @@ export default function LandingPage() {
     return () => io.disconnect();
   }, [page, product]);
 
-  if (isLoading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  // No spinner: until the data arrives (only when it was not in the HTML) the screen stays a plain blank page.
+  if (isLoading) return <div className="min-h-screen bg-white" />;
   if (isError || !page) return <NotFound />;
 
   const content: any = page.content;
