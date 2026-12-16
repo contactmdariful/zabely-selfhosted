@@ -289,6 +289,9 @@ const CSS = `
 .lp-cdb-c{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:700}
 .lp-cdb-s{color:color-mix(in srgb,var(--lp-accent) 80%,#000);font-weight:600}
 .lp-cdi{font-size:17px;color:var(--lp-muted)}.lp-cdi b{color:var(--lp-accent);font-family:'Baloo Da 2','Hind Siliguri',sans-serif}
+.lp-vid{max-width:860px;margin:0 auto;padding:10px;border-radius:24px;background:#fff;border:1px solid #E6E0D5;box-shadow:0 28px 56px rgba(14,34,56,.14)}
+.lp-vid>*:first-child{border-radius:16px!important}
+.lp-vid-cap{padding:12px 6px 4px;text-align:center;font-weight:700;color:#10264A;font-size:16px}
 .lp-fr.w .lp-fr-in{background:#fff;border:1px solid #E6E0D5;box-shadow:0 28px 56px rgba(14,34,56,.16)}
 .lp-fr.w:before{content:'';position:absolute;inset:5% -3%;border-radius:50%;background:#D6E7F5;opacity:.7;z-index:0;pointer-events:none}
 .lp-pc{background:#fff;border:1px solid #E6E0D5;border-radius:20px;padding:26px 28px;display:flex;flex-direction:column;gap:20px;box-shadow:0 16px 40px rgba(14,34,56,.1);width:100%;max-width:560px;font-family:'Hind Siliguri',system-ui,sans-serif}
@@ -382,6 +385,70 @@ export function videoEmbed(url: string): { kind: 'iframe' | 'file'; src: string 
   if (vm) return { kind: 'iframe', src: `https://player.vimeo.com/video/${vm[1]}` };
   if (/facebook\.com|fb\.watch/.test(url)) return { kind: 'iframe', src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false` };
   return { kind: 'file', src: url };
+}
+
+/** YouTube player script, loaded once and only when a video that autoplays comes into view. */
+let ytApi: Promise<any> | null = null;
+function loadYt(): Promise<any> {
+  if (!ytApi) ytApi = new Promise((res) => {
+    const w = window as any;
+    if (w.YT?.Player) return res(w.YT);
+    const prev = w.onYouTubeIframeAPIReady;
+    w.onYouTubeIframeAPIReady = () => { prev?.(); res(w.YT); };
+    const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc);
+  });
+  return ytApi;
+}
+
+/**
+ * Autoplays when it scrolls into view, with sound. If the browser refuses sound without a tap (most do),
+ * it plays muted instead and shows a "turn sound on" button, so the video never sits stopped.
+ */
+function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: string; poster?: string; loop?: boolean; frame: CSSProperties }) {
+  const box = useRef<HTMLDivElement>(null);
+  const player = useRef<any>(null);
+  const vid = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    let done = false, timer = 0;
+    const start = () => {
+      if (done) return; done = true;
+      if (file) {
+        const v = vid.current; if (!v) return;
+        v.muted = false;
+        v.play().catch(() => { v.muted = true; setMuted(true); v.play().catch(() => {}); });
+        return;
+      }
+      loadYt().then((YT) => {
+        const mount = el.querySelector('[data-yt]'); if (!mount) return;
+        player.current = new YT.Player(mount, {
+          host: 'https://www.youtube-nocookie.com', videoId: yt, width: '100%', height: '100%',
+          playerVars: { autoplay: 1, mute: 0, playsinline: 1, rel: 0, modestbranding: 1, ...(loop ? { loop: 1, playlist: yt } : {}) },
+          events: {
+            onReady: (ev: any) => {
+              ev.target.unMute(); ev.target.playVideo();
+              timer = window.setTimeout(() => { if (ev.target.getPlayerState() !== 1) { ev.target.mute(); ev.target.playVideo(); setMuted(true); } }, 1600);
+            },
+            onStateChange: (ev: any) => { if (ev.data === 1) setMuted(!!ev.target.isMuted?.()); },
+          },
+        });
+      }).catch(() => {});
+    };
+    if (!('IntersectionObserver' in window)) { start(); return; }
+    const io = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { io.disconnect(); start(); } }, { threshold: 0.35 });
+    io.observe(el);
+    return () => { io.disconnect(); window.clearTimeout(timer); try { player.current?.destroy?.(); } catch { /* already gone */ } };
+  }, [yt, file, loop]);
+  const unmute = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
+  return (
+    <div ref={box} style={{ position: 'relative', ...frame, overflow: 'hidden' }}>
+      {file
+        ? <video ref={vid} src={file} controls playsInline loop={loop} preload="metadata" poster={poster} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+        : <div data-yt style={{ width: '100%', height: '100%' }} />}
+      {muted && <button type="button" onClick={unmute} className="lp-sheen" style={{ position: 'absolute', left: '50%', bottom: 14, transform: 'translateX(-50%)', zIndex: 3, border: 0, borderRadius: 99, padding: '10px 18px', background: 'rgba(16,38,74,.92)', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,.3)' }}>🔊 সাউন্ড চালু করুন</button>}
+    </div>
+  );
 }
 
 export { goOrder };
@@ -676,9 +743,16 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
         : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
     case 'video': {
       const v = videoEmbed(p.url);
+      if (!v && !e) return null;
       if (!v) return <div style={{ aspectRatio: '16/9', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Paste a YouTube, Facebook or video file link</div>;
-      const frame: CSSProperties = { width: '100%', aspectRatio: `var(--ratio, ${p.ratio || '16/9'})`, border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: e ? 'none' : undefined };
-      return v.kind === 'iframe' ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} /> : <video src={v.src} controls playsInline preload="metadata" poster={p.poster} style={{ ...frame, objectFit: 'cover' }} />;
+      const ratio = `var(--ratio, ${p.ratio || '16/9'})`;
+      const frame: CSSProperties = { width: '100%', aspectRatio: ratio, border: 0, display: 'block', borderRadius: 12, background: '#000', pointerEvents: e ? 'none' : undefined };
+      const yt = v.kind === 'iframe' && v.src.includes('youtube-nocookie.com/embed/') ? v.src.split('/embed/')[1].slice(0, 11) : '';
+      const auto = !!p.autoplay && !e && (!!yt || v.kind === 'file');
+      const player = auto
+        ? <AutoVideo yt={yt || undefined} file={v.kind === 'file' ? v.src : undefined} poster={p.poster} loop={!!p.loop} frame={{ ...frame, boxShadow: p.framed ? '0 24px 60px -22px rgba(16,38,74,.45)' : undefined }} />
+        : v.kind === 'iframe' ? <iframe src={v.src} title="Video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen style={frame} /> : <video src={v.src} controls playsInline preload="metadata" poster={p.poster} style={{ ...frame, objectFit: 'cover' }} />;
+      return p.framed ? <div className="lp-vid">{player}{p.caption && <div className="lp-vid-cap">{p.caption}</div>}</div> : player;
     }
     case 'button': return <Btn w={w} ctx={ctx} />;
     case 'badge':
@@ -889,6 +963,8 @@ function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
 
 function SectionView({ s, ctx }: { s: Section; ctx: Ctx }) {
   const e = ctx.edit;
+  // A video section with no link yet stays out of the live page (it only shows in the editor).
+  if (!e) { const ws = s.columns.flatMap((c) => c.widgets); if (ws.length && ws.every((w) => w.type === 'video' && !videoEmbed(w.props.url))) return null; }
   const img = s.style.bgImage ? resolveImg(s.style.bgImage, ctx.product) || undefined : undefined;
   const blur = !!(img && s.style.bgBlur);
   const css = styleCss({ ...s.style, maxW: undefined, bgImage: blur ? undefined : img, ...(blur ? { gradA: undefined, gradB: undefined } : {}) }, ctx.theme);
