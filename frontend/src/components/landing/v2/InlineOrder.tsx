@@ -6,7 +6,7 @@ import { useFreeDelivery } from '@/hooks/useSettings';
 import { bnTaka } from '@/lib/bnNumber';
 import { unitPrice } from '@/lib/quantityTiers';
 import { trackMetaEvent } from '@/lib/metaPixel';
-import { claimCheckoutEvent, checkoutSignature } from '@/lib/metaCheckoutSession';
+import { claimCheckoutEvent, checkoutSignature, endCheckoutSession } from '@/lib/metaCheckoutSession';
 import type { LandingTheme } from '@/lib/lp/model';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { Suspense } from 'react';
@@ -77,7 +77,9 @@ export default function InlineOrder({ product, theme: realTheme, opts = {} }: { 
   const startRef = useRef(startCheckout);
   startRef.current = startCheckout;
   useEffect(() => {
-    const on = () => startRef.current();
+    // Opening the landing page is a new checkout visit: an InitiateCheckout claimed earlier in this tab (product page,
+    // an earlier visit) must not swallow it, so the checkout session starts fresh (new event id) before the events go out.
+    const on = () => { endCheckoutSession(); startRef.current(); };
     window.addEventListener('zb:lp-order', on);
     return () => window.removeEventListener('zb:lp-order', on);
   }, []);
