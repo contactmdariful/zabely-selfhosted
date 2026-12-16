@@ -32,11 +32,43 @@ class LandingPageController extends Controller
                 }
             }
             $html = $this->withTheme($this->withTrackingHints($shell, $view));
+            $html = $this->withPageData($html, $slug);
         } catch (Throwable $e) {
             report($e);
             $html = $shell;
         }
 
         return $this->withClickCookie(response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'Cache-Control' => 'no-cache']));
+    }
+
+    /**
+     * The page's own data (the same JSON as the `get` call) written into the HTML, with its code files preloaded,
+     * so the app draws the page at once instead of waiting for a request and showing a spinner. Live pages only;
+     * a draft or a very large page falls back to the normal request.
+     */
+    private function withPageData(string $html, string $slug): string
+    {
+        try {
+            $data = app(LandingPages::class)->publicPayload($slug);
+            if ($data === null) {
+                return $html;
+            }
+            $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_PRESERVE_ZERO_FRACTION);
+            if (! is_string($json) || strlen($json) > 400_000) {
+                return $html;
+            }
+            $head = '';
+            foreach ($this->pageChunks('LandingPage') as $chunk) {
+                $head .= '<link rel="modulepreload" crossorigin href="/'.htmlspecialchars($chunk, ENT_QUOTES).'">';
+            }
+            $head .= '<script id="__LP_BOOTSTRAP__" type="application/json">'.$json.'</script>';
+            $pos = stripos($html, '</head>');
+
+            return $pos === false ? $html : substr($html, 0, $pos).$head.substr($html, $pos);
+        } catch (Throwable $e) {
+            report($e);
+
+            return $html;
+        }
     }
 }

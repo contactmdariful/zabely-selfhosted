@@ -32,6 +32,8 @@ class LandingPageTrackingTest extends TestCase
             '_query-b.js' => ['file' => 'assets/query-b.js'],
             '_ProductDetail-c.js' => ['file' => 'assets/ProductDetail-c.js', 'name' => 'ProductDetail', 'isDynamicEntry' => true, 'imports' => ['index.html', '_query-b.js', '_offers-d.js']],
             '_offers-d.js' => ['file' => 'assets/offers-d.js'],
+            '_LandingPage-e.js' => ['file' => 'assets/LandingPage-e.js', 'name' => 'LandingPage', 'isDynamicEntry' => true, 'imports' => ['index.html', '_query-b.js', '_render-f.js']],
+            '_render-f.js' => ['file' => 'assets/Render-f.js'],
         ]));
         $this->app->usePublicPath($this->dir);
         DB::table('storefront_revision')->insert(['id' => 1, 'rev' => 1]);
@@ -65,5 +67,27 @@ class LandingPageTrackingTest extends TestCase
         $this->page('draft', 'draft', $id);
         $this->assertStringNotContainsString('__zbView', $this->get('/lp/draft')->assertOk()->getContent());
         $this->assertStringNotContainsString('__zbView', $this->get('/lp/nothing-here')->assertOk()->getContent());
+    }
+
+    public function test_live_landing_page_carries_its_own_data_and_code_preloads(): void
+    {
+        $id = (string) DB::table('products')->where('slug', 'shoe-rack')->value('id');
+        $this->page('rack', 'published', $id);
+        $html = $this->get('/lp/rack')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<script id="__LP_BOOTSTRAP__" type="application/json">(.+?)</script>#s', $html);
+        preg_match('#<script id="__LP_BOOTSTRAP__" type="application/json">(.+?)</script>#s', $html, $m);
+        $d = json_decode($m[1], true);
+        $this->assertSame('rack', $d['page']['slug']);
+        $this->assertSame('shoe-rack', $d['product']['slug']);
+        $this->assertArrayNotHasKey('cost_price', $d['product']);
+        $this->assertStringContainsString('<link rel="modulepreload" crossorigin href="/assets/LandingPage-e.js">', $html);
+        $this->assertStringContainsString('href="/assets/Render-f.js"', $html);
+        $this->assertStringNotContainsString('href="/assets/query-b.js"', $html);
+    }
+
+    public function test_draft_landing_page_data_is_not_written_into_the_html(): void
+    {
+        $this->page('draft', 'draft', null);
+        $this->assertStringNotContainsString('__LP_BOOTSTRAP__', $this->get('/lp/draft')->assertOk()->getContent());
     }
 }
