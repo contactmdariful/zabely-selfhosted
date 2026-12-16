@@ -8,7 +8,7 @@ import { FOLLOW_UP_ENABLED, LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature'
  * while the full order rows keep loading in the background.
  */
 export const ORDER_SUMMARY_COLUMNS =
-  'id, order_number, customer_name, customer_phone, status, advance_payment_status, created_at, packing_status, booking_status, return_status, consignment_id'
+  'id, order_number, customer_name, customer_phone, status, advance_payment_status, created_at, packing_status, booking_status, return_status, consignment_id, landing_slug'
   + (LIFECYCLE_3C_ENABLED || FOLLOW_UP_ENABLED ? ', call_status, follow_up_at' : '');
 
 export const ORDER_SUMMARY_BATCH = 1000;
@@ -19,6 +19,7 @@ export interface OrderSummaryRow extends StageOrder {
   customer_name: string;
   customer_phone: string;
   advance_payment_status?: string | null;
+  landing_slug?: string | null;
   created_at: string;
 }
 

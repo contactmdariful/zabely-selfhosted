@@ -350,7 +350,7 @@ final class LandingPages extends EdgeFunction
 
     /**
      * Per page: visits and orders in the last N days (0 = all time).
-     * An order belongs to a page when the address it came from (meta_landing_url) is that page's /lp/<slug>.
+     * An order belongs to a page when it was placed on it (orders.landing_slug) or, for older orders, the address it came from is that page's /lp/<slug>.
      */
     private function stats(int $days): Response
     {
@@ -363,7 +363,7 @@ final class LandingPages extends EdgeFunction
                 : (int) $p->views;
             $at = '%/lp/'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $p->slug);
             // the slug must end there: /lp/honey is not /lp/honey-offer
-            $q = DB::table('orders')->where(fn ($w) => $w->where('meta_landing_url', 'like', $at)
+            $q = DB::table('orders')->where(fn ($w) => $w->where('landing_slug', $p->slug)->orWhere('meta_landing_url', 'like', $at)
                 ->orWhere('meta_landing_url', 'like', $at.'?%')->orWhere('meta_landing_url', 'like', $at.'/%')->orWhere('meta_landing_url', 'like', $at.'#%'));
             if ($since) {
                 $q->where('created_at', '>=', $since->copy()->utc()->format('Y-m-d H:i:s'));
@@ -386,6 +386,7 @@ final class LandingPages extends EdgeFunction
         'stickyBar' => ['enabled' => true, 'label' => ''],
         'floating' => ['whatsapp' => '', 'call' => '', 'message' => '', 'mobile' => true, 'desktop' => true],
         'keepCart' => false,
+        'autoEvents' => true,
         'defaultOg' => '',
         'defaultButton' => '',
     ];
@@ -416,6 +417,7 @@ final class LandingPages extends EdgeFunction
                 'mobile' => ! empty($in['floating']['mobile']), 'desktop' => ! empty($in['floating']['desktop']),
             ],
             'keepCart' => ! empty($in['keepCart']),
+            'autoEvents' => ! array_key_exists('autoEvents', $in) || ! empty($in['autoEvents']),
             'defaultOg' => mb_substr(trim((string) ($in['defaultOg'] ?? '')), 0, 500),
             'defaultButton' => mb_substr(trim((string) ($in['defaultButton'] ?? '')), 0, 40),
         ];

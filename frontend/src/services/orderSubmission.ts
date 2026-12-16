@@ -111,6 +111,7 @@ const performSubmission = async (input: OrderSubmissionInput): Promise<OrderSubm
   let meta:ReturnType<typeof checkoutMetaContextSnapshot>=null;
   try{meta=checkoutMetaContextSnapshot(input);}catch{console.warn('Meta checkout context unavailable');}
   const sourceUrl=window.location.href;
+  const landingSlug = window.location.pathname.match(/^\/lp\/([a-z0-9][a-z0-9-]*)\/?$/)?.[1] || null;
   const body = {
     request_id: requestId,
     name: input.name,
@@ -131,6 +132,8 @@ const performSubmission = async (input: OrderSubmissionInput): Promise<OrderSubm
     is_flagged: input.isFlagged,
     ...(input.couponCode ? { coupon_code: input.couponCode } : {}),
     meta_context: meta,
+    // Placed on a landing page (/lp/<slug>): the order remembers which one.
+    ...(landingSlug ? { landing_slug: landingSlug } : {}),
   };
 
   // Real measured submission latency, so slow orders can be diagnosed from field

@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import LandingBadge from '@/components/admin/orders/LandingBadge';
 import PhoneLink from '@/components/admin/PhoneLink';
 import { taka, type FinanceOrderRow } from '@/hooks/useFinance';
 import OrderActionsMenu from '@/components/admin/orders/OrderActionsMenu';
@@ -160,6 +161,7 @@ const OrderCardView = ({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-sm">#{order.order_number}</span>
+                      <LandingBadge slug={(order as any).landing_slug} />
                       {isPendingAdvancePayment && (
                         <Badge variant="destructive" className="text-[10px] animate-pulse gap-1">
                           <CreditCard className="h-3 w-3" /> Payment Due

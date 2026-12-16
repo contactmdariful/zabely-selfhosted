@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import LandingBadge from '@/components/admin/orders/LandingBadge';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
 import { useState } from 'react';
@@ -41,7 +42,7 @@ export default function OrderDetailPage() {
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight">Order #{order?.order_number ?? '…'}</h1>
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">Order #{order?.order_number ?? '…'}<LandingBadge slug={(order as any)?.landing_slug} /></h1>
               {order && (
                 <p className="text-sm text-muted-foreground">
                   {format(new Date(order.created_at), 'dd MMM yyyy, hh:mm a')} · {order.customer_name}

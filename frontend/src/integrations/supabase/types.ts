@@ -1486,6 +1486,7 @@ export type Database = {
           meta_checkout_url: string | null
           meta_click_time: string | null
           meta_client_user_agent: string | null
+          landing_slug: string | null
           meta_landing_url: string | null
           notes: string | null
           order_number: string | null
@@ -1537,6 +1538,7 @@ export type Database = {
           meta_checkout_url?: string | null
           meta_click_time?: string | null
           meta_client_user_agent?: string | null
+          landing_slug?: string | null
           meta_landing_url?: string | null
           notes?: string | null
           order_number?: string | null
@@ -1588,6 +1590,7 @@ export type Database = {
           meta_checkout_url?: string | null
           meta_click_time?: string | null
           meta_client_user_agent?: string | null
+          landing_slug?: string | null
           meta_landing_url?: string | null
           notes?: string | null
           order_number?: string | null
