@@ -412,6 +412,7 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
   useEffect(() => {
     const el = box.current; if (!el) return;
     let done = false, timer = 0;
+    const mutedPlay = (pl: any) => { try { pl.mute(); pl.playVideo(); setMuted(true); } catch { /* player gone */ } };
     const start = () => {
       if (done) return; done = true;
       if (file) {
@@ -428,15 +429,18 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
           events: {
             onReady: (ev: any) => {
               ev.target.unMute(); ev.target.playVideo();
-              timer = window.setTimeout(() => { if (ev.target.getPlayerState() !== 1) { ev.target.mute(); ev.target.playVideo(); setMuted(true); } }, 1600);
+              // Slow networks only buffer (state 3): keep the sound. Mute only when the browser really refused to start it.
+              timer = window.setTimeout(() => { if ([-1, 5].includes(ev.target.getPlayerState())) mutedPlay(ev.target); }, 4500);
             },
+            onAutoplayBlocked: (ev: any) => mutedPlay(ev.target),
             onStateChange: (ev: any) => { if (ev.data === 1) setMuted(!!ev.target.isMuted?.()); },
           },
         });
       }).catch(() => {});
     };
+    if (!file) void loadYt().catch(() => {});
     if (!('IntersectionObserver' in window)) { start(); return; }
-    const io = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { io.disconnect(); start(); } }, { threshold: 0.35 });
+    const io = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '500px 0px', threshold: 0 });
     io.observe(el);
     return () => { io.disconnect(); window.clearTimeout(timer); try { player.current?.destroy?.(); } catch { /* already gone */ } };
   }, [yt, file, loop]);
@@ -450,7 +454,7 @@ function AutoVideo({ yt, file, poster, loop, frame }: { yt?: string; file?: stri
   }, [muted, file]);
   const unmute = () => { if (file) { if (vid.current) vid.current.muted = false; } else player.current?.unMute?.(); setMuted(false); };
   return (
-    <div ref={box} style={{ position: 'relative', ...frame, overflow: 'hidden' }}>
+    <div ref={box} style={{ position: 'relative', ...frame, overflow: 'hidden', ...(yt ? { backgroundImage: `url(https://i.ytimg.com/vi/${yt}/hqdefault.jpg)`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}) }}>
       {file
         ? <video ref={vid} src={file} controls playsInline loop={loop} preload="metadata" poster={poster} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         : <div data-yt style={{ width: '100%', height: '100%' }} />}
