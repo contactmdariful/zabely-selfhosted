@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import LandingBadge from '@/components/admin/orders/LandingBadge';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { UserCog } from 'lucide-react';
+import { useOrderLock } from '@/hooks/useOrderLock';
 import AdminLayout from '@/components/admin/AdminLayout';
 import OrderDetails from '@/components/admin/OrderDetails';
 import OrderQuickEdit from '@/components/admin/orders/OrderQuickEdit';
@@ -21,6 +23,14 @@ export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [quickEdit, setQuickEdit] = useState(false);
+  const lock = useOrderLock(id);
+  const body = useRef<HTMLDivElement>(null);
+  // Another staff member has this order open: it is read-only here (inert = no clicks, no typing, no tabbing in).
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    if (lock.locked) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+  }, [lock.locked, id]);
   // Under 'admin-orders' so every save that refreshes the list refreshes this page too.
   const { data: order, isLoading, error } = useQuery({
     queryKey: ['admin-orders', 'detail', id],
@@ -51,11 +61,18 @@ export default function OrderDetailPage() {
               {order?.consignment_id && <ConsignmentLine id={order.consignment_id} tracking={order.tracking_code} />}
             </div>
           </div>
-          {order && !order.is_deleted && (
+          {order && !order.is_deleted && !lock.locked && (
             <Button variant="outline" className="gap-1.5" onClick={() => setQuickEdit(true)}><Pencil className="h-4 w-4" />Quick edit</Button>
           )}
         </div>
 
+        {lock.holder && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <span className="flex items-center gap-2"><UserCog className="h-4 w-4 shrink-0" /><span><b>{lock.holder.user_name}</b> এই অর্ডারে কাজ করছেন। এখন আপনি শুধু দেখতে পারবেন।</span></span>
+            <Button size="sm" variant="outline" onClick={() => void lock.takeOver()}>Take over</Button>
+            {lock.error && <span className="w-full text-xs text-red-700">{lock.error}</span>}
+          </div>
+        )}
         {isLoading ? (
           <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : error || !order ? (
@@ -64,10 +81,10 @@ export default function OrderDetailPage() {
             <Link to="/admin/orders" className="mt-2 inline-block text-sm text-primary hover:underline">Back to orders</Link>
           </div>
         ) : (
-          <>
+          <div ref={body} className={lock.locked ? 'opacity-60' : undefined}>
             <OrderGeoPanel key={order.id + String((order as unknown as { geo_source?: string }).geo_source)} order={order as never} />
             <OrderDetails order={order} layout="page" />
-          </>
+          </div>
         )}
       </div>
       <OrderQuickEdit order={order ?? null} open={quickEdit} onOpenChange={setQuickEdit} onOpenDetails={() => setQuickEdit(false)} />

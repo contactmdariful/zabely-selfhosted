@@ -14,6 +14,7 @@ use App\Functions\LandingAi;
 use App\Functions\LandingPages;
 use App\Functions\LowStockNotification;
 use App\Functions\ManageTeam;
+use App\Functions\OrderLock;
 use App\Functions\Uddoktapay;
 use App\Functions\CheckCourierHistory;
 use App\Functions\CheckDuplicateOrder;
@@ -59,6 +60,7 @@ class FunctionsController extends Controller
         'landing-pages' => LandingPages::class,
         'landing-ai' => LandingAi::class,
         'manage-team' => ManageTeam::class,
+        'order-lock' => OrderLock::class,
         'uddoktapay' => Uddoktapay::class,
         'low-stock-notification' => LowStockNotification::class,
         'generate-sitemap' => GenerateSitemap::class,
