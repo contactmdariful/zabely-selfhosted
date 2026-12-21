@@ -3,6 +3,7 @@ import type { CartItem } from '@/contexts/CartContext';
 import type { ShippingZone } from '@/types/database';
 import { checkoutMetaContextSnapshot } from '@/lib/metaConsent';
 import { trackSavedOrder, rememberCompletedCustomer } from '@/lib/metaPixel';
+import { trackAd, cartAdItems } from '@/lib/trackingHub';
 import { endCheckoutSession } from '@/lib/metaCheckoutSession';
 import { checkoutRequestEvent, guardPendingCheckout } from '@/lib/checkoutTelemetry';
 
@@ -188,6 +189,7 @@ const performSubmission = async (input: OrderSubmissionInput): Promise<OrderSubm
     report('purchase_success');
     checkoutRequestEvent('acknowledged', performance.now() - startedAt);
     void trackSavedOrder({ orderId: result.orderId, orderNumber: result.orderNumber, total: result.total, contentIds: result.contentIds||[...new Set(input.items.map((i) => i.productId))], numItems: result.numItems??input.items.reduce((n, i) => n + i.quantity, 0), sourceUrl, customer:input, serverOwned: result.metaServerOrderPlaced === true }).catch(() => {});
+    trackAd('purchase', { order_id: result.orderId, value: result.total, items: cartAdItems(input.items), customer: { phone: input.phone, email: (input as { email?: string }).email } });
     void rememberCompletedCustomer(input).catch(() => {});
     endCheckoutSession();
     return result;

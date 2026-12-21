@@ -6,6 +6,7 @@ import { landingApi, type LandingSettings } from '@/lib/landingPages';
 import { useProduct } from '@/hooks/useProducts';
 import { useFreeDelivery } from '@/hooks/useSettings';
 import { trackMetaEventOnce, claimEarlyProductView } from '@/lib/metaPixel';
+import { trackAd } from '@/lib/trackingHub';
 import { bnTaka, enTaka } from '@/lib/bnNumber';
 import { isV2 } from '@/lib/lp/model';
 import Render, { goOrder } from '@/components/landing/v2/Render';
@@ -72,6 +73,7 @@ export default function LandingPage() {
     void (async () => {
       await trackMetaEventOnce('LandingPageView', { content_ids: product ? [product.id] : [] });
       if (dead || !product) return;
+      trackAd('view_item', { value: product.price, items: [{ id: product.id, name: product.name_en, price: product.price }] });
       if (!claimEarlyProductView(product.id)) {
         await trackMetaEventOnce('ViewContent', { content_ids: [product.id], content_name: product.name_en, content_type: 'product', value: product.price, currency: 'BDT', content_category: product.categories?.[0]?.name_en });
       }
