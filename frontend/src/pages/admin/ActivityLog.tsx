@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Activity } from 'lucide-react';
 import { format } from '@/lib/bdDate';
+import StaffPerformance from '@/components/admin/StaffPerformance';
 
 const ENTITY_TYPES = [
   { value: 'all', label: 'All' },
@@ -56,6 +57,8 @@ const ActivityLog = () => {
           </Select>
         </div>
       </AdminPageHeader>
+
+      <StaffPerformance />
 
       <Card className="overflow-x-auto">
         <CardContent className="p-0">
