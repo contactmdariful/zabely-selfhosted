@@ -22,7 +22,7 @@ import { trackMetaEvent } from '@/lib/metaPixel';
 import { claimCheckoutEvent, checkoutSignature } from '@/lib/metaCheckoutSession';
 import { getDeviceId } from '@/lib/deviceId';
 import { getPublicOrigin } from '@/lib/utils';
-import { AlertTriangle, Check, Loader2, X, Info, ShieldAlert, Phone } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, X, Info, ShieldAlert, Phone, ShoppingBag } from 'lucide-react';
 import CheckoutSubmitProgress from './CheckoutSubmitProgress';
 import { warmCheckout } from '@/lib/checkoutWarmup';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -405,7 +405,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
 
   const content = (
     <>
-          <div className={inline ? "" : "min-h-0 flex-1 overflow-y-auto overscroll-contain"}>
+          <div className={inline ? "" : "min-h-0 flex-1 overflow-y-auto overscroll-contain md:w-[58%] md:flex-none"}>
             <div className="p-4 space-y-3">
                   {/* Order Block Error */}
                   {orderBlockError && (
@@ -438,27 +438,28 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                       {/* Personal Info */}
                       <fieldset disabled={submitting} className="m-0 min-w-0 space-y-2.5 border-0 p-0 font-bangla">
 
+                        <div className="grid grid-cols-2 gap-2.5">
                         <FormField control={form.control} name="name" render={({ field }) => (
-                          <FormItem className="space-y-1">
+                          <FormItem className="min-w-0 space-y-1">
                             <FormLabel>আপনার নাম *</FormLabel>
-                            <FormControl><Input autoComplete="name" className="h-11 text-base" placeholder="আপনার নাম লিখুন" {...field} /></FormControl>
+                            <FormControl><Input autoComplete="name" className="h-10 rounded-xl bg-muted/40 text-sm" placeholder="আপনার নাম লিখুন" {...field} /></FormControl>
                             <FormMessage />
                           </FormItem>
                         )} />
-
                         <FormField control={form.control} name="phone" render={({ field }) => (
-                          <FormItem className="space-y-1">
+                          <FormItem className="min-w-0 space-y-1">
                             <FormLabel>মোবাইল নম্বর *</FormLabel>
-                            <FormControl><Input type="tel" inputMode="numeric" autoComplete="tel" className="h-11 text-base" placeholder="01XXXXXXXXX" {...field} /></FormControl>
+                            <FormControl><Input type="tel" inputMode="numeric" autoComplete="tel" className="h-10 rounded-xl bg-muted/40 text-sm" placeholder="01XXXXXXXXX" {...field} /></FormControl>
                             <FormMessage />
                             <DuplicateOrderWarning duplicateProducts={duplicateProducts} />
                           </FormItem>
                         )} />
+                        </div>
 
                         <FormField control={form.control} name="address" render={({ field }) => (
                           <FormItem className="space-y-1">
                             <FormLabel>সম্পূর্ণ ঠিকানা *</FormLabel>
-                            <FormControl><Input autoComplete="street-address" className="h-11 text-base" placeholder="বাসা, রোড, এলাকা, জেলা" {...field} /></FormControl>
+                            <FormControl><Input autoComplete="street-address" className="h-10 rounded-xl bg-muted/40 text-sm" placeholder="বাসা, রোড, এলাকা, জেলা" {...field} /></FormControl>
                             <FormMessage />
                           </FormItem>
                         )} />
@@ -467,8 +468,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
 
                         {/* Shipping Zone — always pre-selected so it can never block an order */}
                           <div className="space-y-1">
-                            <Label id="shipping-zone-label" className="text-sm font-medium">ডেলিভারি এলাকা *</Label>
-                            <div id="shipping-zone" role="radiogroup" aria-labelledby="shipping-zone-label" tabIndex={-1} className="grid grid-cols-2 gap-2">
+                            <Label id="shipping-zone-label" className="text-xs font-semibold">ডেলিভারি এলাকা *</Label>
+                            <div id="shipping-zone" role="radiogroup" aria-labelledby="shipping-zone-label" tabIndex={-1} className="grid grid-cols-2 gap-2.5">
                               {(['inside_dhaka', 'outside_dhaka'] as const).map((zone) => {
                                 const selected = shippingZone === zone;
                                 return (
@@ -480,12 +481,13 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                                     aria-checked={selected}
                                     disabled={submitting}
                                     onClick={() => { setShippingZone(zone); setShippingZoneError(false); }}
-                                    className={`relative min-h-12 rounded-lg border-2 px-2 py-2 text-center text-sm font-semibold transition-colors touch-manipulation ${selected ? 'border-primary bg-primary/10 text-primary' : shippingZoneError ? 'border-destructive' : 'border-muted'}`}
+                                    className={`relative flex min-h-10 items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition-colors touch-manipulation ${selected ? 'border-2 border-primary bg-primary/10 font-bold text-primary' : shippingZoneError ? 'border-2 border-destructive font-semibold' : 'border border-border bg-background font-semibold hover:border-muted-foreground/40'}`}
                                   >
-                                    <span className="inline-flex items-center justify-center gap-1.5">
-                                      {selected && <Check className="h-4 w-4 shrink-0" strokeWidth={3} aria-hidden="true" />}
+                                    <span className="inline-flex items-center gap-1">
+                                      {selected && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />}
                                       <span>{zone === 'inside_dhaka' ? 'ঢাকার ভিতরে' : 'ঢাকার বাইরে'}</span>
                                     </span>
+                                    <span className="text-sm font-bold">{freeShipping ? 'ফ্রি' : bnTaka(shippingRates?.[zone] ?? (zone === 'inside_dhaka' ? 80 : 130))}</span>
                                   </Button>
                                 );
                               })}
@@ -500,9 +502,9 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-border bg-background p-3 space-y-2">
+          <div className={inline ? "shrink-0 border-t border-border bg-background p-3 space-y-2" : "shrink-0 border-t border-border bg-background p-3 space-y-2.5 md:w-[42%] md:overflow-y-auto md:border-l md:border-t-0 md:p-5"}>
                         {/* Compact summary (owner, Dec 2026): small rows, only the total stands out. */}
-                        <div className="space-y-0.5 rounded-lg bg-muted/30 px-3 py-2 text-[13px] leading-snug" data-order-summary>
+                        <div className="space-y-1 rounded-xl border bg-muted/40 p-3 text-xs leading-snug" data-order-summary>
                           {offerSaving > 0 && (
                             <>
                               <div className="flex justify-between">
@@ -529,7 +531,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                               <span className="font-semibold text-emerald-700">−{bnTaka(couponDiscount)}</span>
                             </div>
                           )}
-                          <div className="mt-1 flex justify-between border-t pt-1.5 text-base font-bold">
+                          <div className="mt-1.5 flex justify-between border-t pt-1.5 text-base font-bold">
                             <span>মোট</span>
                             <span className="text-primary">{bnTaka(total)}</span>
                           </div>
@@ -547,7 +549,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                       <Button
                         type="submit"
                         form="product-checkout-form"
-                        className="w-full min-h-[52px] rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 font-bangla font-bold text-lg touch-manipulation"
+                        className="w-full min-h-[48px] rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:bg-primary/90 font-bangla font-bold text-base touch-manipulation"
                         aria-busy={submitting}
                         disabled={submitting || !!orderBlockError}
                       >
@@ -573,10 +575,18 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
           setCheckoutOpen(open);
         }}
       >
-        <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-2xl max-h-[calc(100dvh-24px)] gap-0 p-0 flex flex-col overflow-hidden">
+        <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-3xl max-h-[calc(100dvh-24px)] gap-0 rounded-2xl p-0 flex flex-col overflow-hidden">
           <DialogTitle className="sr-only">Checkout</DialogTitle>
-
-          {content}
+          <div className="flex shrink-0 flex-col items-center border-b px-4 pb-3 pt-4 text-center font-bangla">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ShoppingBag className="h-4 w-4" aria-hidden="true" /></span>
+              <h2 className="text-lg font-bold leading-tight sm:text-xl">অর্ডার কনফার্ম করুন</h2>
+            </div>
+            <p className="mt-0.5 text-xs leading-tight text-muted-foreground">আপনার তথ্য দিয়ে দ্রুত অর্ডার সম্পন্ন করুন</p>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            {content}
+          </div>
         </DialogContent>
       </Dialog>
       )}
