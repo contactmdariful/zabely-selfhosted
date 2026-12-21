@@ -165,6 +165,7 @@ const Checkout = () => {
   const [orderSuccess, setOrderSuccess] = useState<SuccessOrderData | null>(null);
   const [payMethod, setPayMethod] = useState('cod');
   const [district, setDistrict] = useState<string | null>(null);
+  const [districtError, setDistrictError] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
@@ -571,10 +572,21 @@ const Checkout = () => {
   };
 
   const onInvalid = (errors: FieldErrors<CheckoutFormData>) => {
+    if (!district) setDistrictError(true);
     reportInvalid(orderedInvalidFields(Object.keys(errors), !shippingZone));
   };
 
   const onSubmit = async (data: CheckoutFormData) => {
+    if (!district) {
+      releaseSubmitLock();
+      setDistrictError(true);
+      toast.error('অনুগ্রহ করে আপনার জেলা বেছে নিন');
+      trackCheckoutSubmit({ outcome: 'invalid_form', fields: ['district'] });
+      const el = document.getElementById('district-picker');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus({ preventScroll: true });
+      return;
+    }
     if (!shippingZone) {
       reportInvalid(['shipping_zone']);
       return;
@@ -708,7 +720,7 @@ const Checkout = () => {
                     <p className="text-sm text-destructive font-medium">⚠️ অনুগ্রহ করে ডেলিভারি এলাকা সিলেক্ট করুন</p>
                   )}
 
-                  <DistrictPicker value={district} onChange={(d) => { setDistrict(d); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
+                  <DistrictPicker value={district} error={districtError} onChange={(d) => { setDistrict(d); setDistrictError(false); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
 
                   <RadioGroup
                     value={shippingZone || ''}

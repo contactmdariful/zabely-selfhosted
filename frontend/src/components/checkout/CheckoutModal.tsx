@@ -145,6 +145,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   const [draftRestored, setDraftRestored] = useState(false);
   const [payMethod, setPayMethod] = useState('cod');
   const [district, setDistrict] = useState<string | null>(null);
+  const [districtError, setDistrictError] = useState(false);
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
   const [initiateCheckoutFired, setInitiateCheckoutFired] = useState(false);
@@ -383,11 +384,27 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
     }
   };
 
+  const missingDistrict = () => {
+    setDistrictError(true);
+    const el = document.getElementById('district-picker');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.focus({ preventScroll: true });
+  };
+
   const onInvalid = (errors: FieldErrors<CheckoutFormData>) => {
+    if (!district) setDistrictError(true);
     reportInvalid(orderedInvalidFields(Object.keys(errors), !shippingZone));
   };
 
   const onSubmit = async (data: CheckoutFormData) => {
+    if (!district) {
+      const message = 'অনুগ্রহ করে আপনার জেলা বেছে নিন';
+      setSubmitError(message);
+      toast.error(message);
+      trackCheckoutSubmit({ outcome: 'invalid_form', fields: ['district'] });
+      missingDistrict();
+      return;
+    }
     if (!shippingZone) {
       reportInvalid(['shipping_zone']);
       return;
@@ -464,7 +481,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                           </FormItem>
                         )} />
 
-                        <DistrictPicker value={district} disabled={submitting} onChange={(d) => { setDistrict(d); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
+                        <DistrictPicker value={district} error={districtError} disabled={submitting} onChange={(d) => { setDistrict(d); setDistrictError(false); setSubmitError(null); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
 
                         {/* Shipping Zone — always pre-selected so it can never block an order */}
                           <div className="space-y-1">
