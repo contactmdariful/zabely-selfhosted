@@ -5,6 +5,7 @@ import { adminThumbUrl } from '@/lib/adminThumb';
 import { sendPurchase } from '@/lib/metaPurchaseSend';
 import { customerNote } from "@/lib/orderNotes";
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
+import { cancelReasonLabel } from '@/components/admin/orders/CancelReasonDialog';
 import { lifecycleLabel, type LifecycleOrder } from '@/lib/orderStage';
 import CallWorkflowPanel from '@/components/admin/orders/CallWorkflowPanel';
 import BookingIssuePanel from '@/components/admin/orders/BookingIssuePanel';
@@ -708,6 +709,11 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
           </Badge>
           {LIFECYCLE_3C_ENABLED && lifecycleLabel(order as LifecycleOrder).toLowerCase() !== order.status.replace('_', ' ') && (
             <Badge variant="outline">Stage: {lifecycleLabel(order as LifecycleOrder)}</Badge>
+          )}
+          {order.status === 'cancelled' && (order as { cancel_reason?: string | null }).cancel_reason && (
+            <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">
+              Cancel reason: {cancelReasonLabel((order as { cancel_reason?: string | null }).cancel_reason) ?? (order as { cancel_reason?: string | null }).cancel_reason}
+            </Badge>
           )}
           <Badge className={paymentColors[order.payment_status]}>
             Payment: {order.payment_status.charAt(0).toUpperCase() + order.payment_status.slice(1)}
