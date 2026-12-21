@@ -8,8 +8,9 @@ export const PROVIDER_STYLE: Record<string, { name: string; bg: string; fg: stri
   eps: { name: 'EPS', bg: '#0f766e', fg: '#ffffff' },
 };
 
-/** Logos supplied by the store owner (public/payment-logos). UddoktaPay has none yet and keeps its name tile. */
+/** Logos supplied by the store owner (public/payment-logos). Providers without a file fall back to a name tile. */
 const DEFAULT_LOGO: Record<string, string> = {
+  uddoktapay: '/payment-logos/uddoktapay.png',
   sslcommerz: '/payment-logos/sslcommerz.png',
   paystation: '/payment-logos/paystation.png',
   eps: '/payment-logos/eps.png',
