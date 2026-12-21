@@ -1,3 +1,5 @@
+import { isRecoveryMetadata } from '@/lib/orderNotes';
+
 export interface OrderProductPreview {
   id: string;
   product_id: string | null;
@@ -29,5 +31,6 @@ export function productsForOrder(
   saved: Map<string, OrderProductPreview[]>,
 ): OrderProductPreview[] {
   const items = saved.get(order.id) ?? [];
-  return items.length || order.status !== 'abandoned' ? items : recoveryProducts(order.notes);
+  // An incomplete checkout keeps its cart in notes; it must stay visible after staff cancel it without confirming.
+  return items.length || (order.status !== 'abandoned' && !isRecoveryMetadata(order.notes)) ? items : recoveryProducts(order.notes);
 }
