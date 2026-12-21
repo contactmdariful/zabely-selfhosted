@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import CourierListDetails from './CourierListDetails';
 import { COURIER_LIST_LABELS, type CourierListDisplay } from '@/lib/courierListStage';
 import { lifecycleLabel } from '@/lib/orderStage';
+import { cancelReasonLabel } from './CancelReasonDialog';
 import { attention, STATUS_LABEL, statusActions, type ActionContext, type StatusAction, type TransitionOrder } from '@/lib/orderTransitions';
 
 const BADGE: Record<string, string> = {
@@ -46,6 +47,10 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
   const actions = statusActions(order, ctx);
   const stage = ctx.lifecycle ? lifecycleLabel(order) : null;
   const status = STATUS_LABEL[order.status] ?? order.status;
+  // A pending order that is waiting for the next call reads "Hold" (the stored status stays Pending, so Meta/SMS rules
+  // and sales counts do not change).
+  const onHold = order.status === 'pending' && (order.call_status === 'waiting_for_call' || order.call_status === 'needs_decision');
+  const cancelReason = order.status === 'cancelled' ? (order as { cancel_reason?: string | null }).cancel_reason : null;
   const hint = attention(order, ctx.lifecycle);
   const shipmentLabel = order.status === 'shipped'
     ? COURIER_LIST_LABELS[courierError ? 'unknown' : courierDisplay?.stage ?? 'unknown'] : null;
@@ -54,8 +59,8 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
   return (
     <div className={cn('flex min-w-[9rem] flex-col gap-1', compact && 'min-w-0')}>
       <div className="flex items-center gap-1">
-        <Badge variant="outline" className={cn('whitespace-nowrap text-xs font-medium', BADGE[order.status])} aria-label={`Order status: ${status}`}>
-          {shipmentLabel ?? status}
+        <Badge variant="outline" className={cn('whitespace-nowrap text-xs font-medium', onHold ? 'border-orange-200 bg-orange-100 text-orange-800' : BADGE[order.status])} aria-label={`Order status: ${onHold ? 'Hold' : status}`}>
+          {shipmentLabel ?? (onHold ? 'Hold' : status)}
         </Badge>
         {actions.length > 0 ? (
           <DropdownMenu>
@@ -76,6 +81,11 @@ export default function OrderStatusCell({ order, ctx, busy, onAction, compact, c
           </DropdownMenu>
         ) : null}
       </div>
+      {cancelReason && (
+        <span className="rounded bg-red-50 px-1.5 py-1 text-[11px] leading-tight text-red-700 dark:bg-red-950/40 dark:text-red-300" title="Cancel reason">
+          কারণ: {cancelReasonLabel(cancelReason) ?? cancelReason}
+        </span>
+      )}
       {stage && stage !== status && <span className="text-xs font-medium text-foreground/80">{stage}</span>}
       {order.status === 'pending' && order.call_status === 'waiting_for_call' && (() => {
         const at = order.follow_up_at ? new Date(order.follow_up_at) : null;

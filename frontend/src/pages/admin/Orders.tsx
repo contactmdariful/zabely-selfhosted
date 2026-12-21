@@ -776,6 +776,9 @@ const Orders = () => {
     },
     enabled: !!user && activeTab !== 'trash' && uniquePhones.length > 0,
     staleTime: 30_000,
+    // A rating can land in the cache a moment after the list shows (new / incomplete checkouts): keep looking for a
+    // couple of minutes instead of waiting for a manual refresh.
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) < uniquePhones.length && q.state.dataUpdateCount < 12 ? 10_000 : false),
   });
   const ratingMap = new Map((fraudCache ?? []).map(row => [courierPhone(row.phone), row]));
   const autoRatingPending = useAutoCourierRatings({
