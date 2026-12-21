@@ -1,4 +1,6 @@
 import { bnTaka } from '@/lib/bnNumber';
+import DistrictPicker from '@/components/checkout/DistrictPicker';
+import { withDistrict, zoneForDistrict } from '@/lib/bdDistricts';
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
 import { useQuery } from '@tanstack/react-query';
 import { clearCoupon, getCoupon } from '@/lib/coupon';
@@ -142,6 +144,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const [payMethod, setPayMethod] = useState('cod');
+  const [district, setDistrict] = useState<string | null>(null);
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
   const [initiateCheckoutFired, setInitiateCheckoutFired] = useState(false);
@@ -277,7 +280,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
     return submitStorefrontOrder({
       name: data.name,
       phone: normalizeCheckoutPhone(data.phone),
-      address: data.address,
+      address: withDistrict(data.address, district),
       notes: data.notes,
       shippingZone: resolveShippingZone(shippingZone),
       items,
@@ -459,6 +462,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                             <FormMessage />
                           </FormItem>
                         )} />
+
+                        <DistrictPicker value={district} disabled={submitting} onChange={(d) => { setDistrict(d); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
 
                         {/* Shipping Zone — always pre-selected so it can never block an order */}
                           <div className="space-y-1">

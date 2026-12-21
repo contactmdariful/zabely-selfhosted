@@ -4,12 +4,10 @@ import { usePaymentProviders } from '@/lib/onlinePayment';
 import { cn } from '@/lib/utils';
 
 /**
- * Cash on Delivery or an online provider. Renders nothing until the store owner switches a provider on,
- * so the checkout looks exactly as before for stores that only take Cash on Delivery.
+ * Cash on Delivery is always offered; each online provider the store owner switched on is added below it.
  */
 export default function PaymentMethodPicker({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
   const { data: providers = [] } = usePaymentProviders();
-  if (providers.length === 0) return null;
   const option = (id: string, children: React.ReactNode, hint: string) => (
     <label key={id} className={cn('flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors', value === id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50', disabled && 'opacity-60')}>
       <input type="radio" name="payment-method" className="h-4 w-4" checked={value === id} disabled={disabled} onChange={() => onChange(id)} />

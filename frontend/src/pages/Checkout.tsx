@@ -1,4 +1,6 @@
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
+import DistrictPicker from '@/components/checkout/DistrictPicker';
+import { withDistrict, zoneForDistrict } from '@/lib/bdDistricts';
 import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -162,6 +164,7 @@ const Checkout = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<SuccessOrderData | null>(null);
   const [payMethod, setPayMethod] = useState('cod');
+  const [district, setDistrict] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
@@ -449,7 +452,7 @@ const Checkout = () => {
     return submitStorefrontOrder({
       name: data.name,
       phone: normalizeCheckoutPhone(data.phone),
-      address: data.address,
+      address: withDistrict(data.address, district),
       notes: data.notes,
       shippingZone: resolveShippingZone(shippingZone),
       items,
@@ -704,6 +707,8 @@ const Checkout = () => {
                   {shippingZoneError && (
                     <p className="text-sm text-destructive font-medium">⚠️ অনুগ্রহ করে ডেলিভারি এলাকা সিলেক্ট করুন</p>
                   )}
+
+                  <DistrictPicker value={district} onChange={(d) => { setDistrict(d); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); }} />
 
                   <RadioGroup
                     value={shippingZone || ''}
