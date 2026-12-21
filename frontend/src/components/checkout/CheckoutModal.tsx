@@ -421,8 +421,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   const submitting = isSubmitting || form.formState.isSubmitting;
 
   const content = (
-    <>
-          <div className={inline ? "" : "min-h-0 flex-1 overflow-y-auto overscroll-contain md:w-[58%] md:flex-none"}>
+    <div className={inline ? "contents" : "min-h-0 flex-1 overflow-y-auto overscroll-contain md:flex md:overflow-hidden"}>
+          <div className={inline ? "" : "md:min-h-0 md:w-[58%] md:flex-none md:overflow-y-auto"}>
             <div className="p-4 space-y-3">
                   {/* Order Block Error */}
                   {orderBlockError && (
@@ -519,7 +519,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
             </div>
           </div>
 
-          <div className={inline ? "shrink-0 border-t border-border bg-background p-3 space-y-2" : "shrink-0 border-t border-border bg-background p-3 space-y-2.5 md:w-[42%] md:overflow-y-auto md:border-l md:border-t-0 md:p-5"}>
+          <div className={inline ? "shrink-0 border-t border-border bg-background p-3 space-y-2" : "contents md:flex md:min-h-0 md:w-[42%] md:flex-col md:overflow-y-auto md:border-l"}>
+            <div className={inline ? "space-y-2" : "space-y-2.5 border-t border-border bg-background p-3 md:flex-1 md:border-t-0 md:p-5 md:pb-3"}>
                         {/* Compact summary (owner, Dec 2026): small rows, only the total stands out. */}
                         <div className="space-y-1 rounded-xl border bg-muted/40 p-3 text-xs leading-snug" data-order-summary>
                           {offerSaving > 0 && (
@@ -556,6 +557,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
 
                       <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={submitting} />
 
+            </div>
+            <div className={inline ? "space-y-2" : "sticky bottom-0 z-10 space-y-2 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:border-t-0 md:px-5 md:pb-5 md:pt-2"} data-checkout-cta>
                       {submitError && (
                         <Alert variant="destructive" role="alert" className="font-bangla">
                           <AlertTriangle className="h-4 w-4" />
@@ -576,8 +579,9 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                           `${inline && submitLabel ? submitLabel : 'অর্ডার কনফার্ম করুন'} — ${bnTaka(total)}`
                         )}
                       </Button>
+            </div>
           </div>
-    </>
+    </div>
   );
 
   return (
@@ -594,14 +598,14 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
       >
         <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()} className="w-[calc(100%-24px)] max-w-3xl max-h-[calc(100dvh-24px)] gap-0 rounded-2xl p-0 flex flex-col overflow-hidden">
           <DialogTitle className="sr-only">Checkout</DialogTitle>
-          <div className="flex shrink-0 flex-col items-center border-b px-4 pb-3 pt-4 text-center font-bangla">
+          <div className="flex shrink-0 flex-col items-center border-b px-4 pb-2 pt-3 text-center font-bangla md:pb-3 md:pt-4">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><ShoppingBag className="h-4 w-4" aria-hidden="true" /></span>
               <h2 className="text-lg font-bold leading-tight sm:text-xl">অর্ডার কনফার্ম করুন</h2>
             </div>
-            <p className="mt-0.5 text-xs leading-tight text-muted-foreground">আপনার তথ্য দিয়ে দ্রুত অর্ডার সম্পন্ন করুন</p>
+            <p className="mt-0.5 hidden text-xs leading-tight text-muted-foreground sm:block">আপনার তথ্য দিয়ে দ্রুত অর্ডার সম্পন্ন করুন</p>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col">
             {content}
           </div>
         </DialogContent>
