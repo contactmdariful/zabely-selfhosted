@@ -32,7 +32,7 @@ class TiktokEventsTest extends TestCase
         $this->setting('tracking_secrets', ['tiktok_access_token' => 'SECRET-TOKEN']);
     }
 
-    private function call(array $body)
+    private function send(array $body)
     {
         $this->app['auth']->forgetGuards();
 
@@ -42,9 +42,9 @@ class TiktokEventsTest extends TestCase
     public function test_does_nothing_until_set_up(): void
     {
         Http::fake();
-        $this->call(['event' => 'AddToCart', 'params' => []])->assertOk()->assertJson(['skipped' => 'off']);
+        $this->send(['event' => 'AddToCart', 'params' => []])->assertOk()->assertJson(['skipped' => 'off']);
         $this->setting('tracking_hub', ['tiktok' => ['enabled' => true, 'pixel_id' => 'CABC123XYZ99', 'events_api' => true]]);
-        $this->call(['event' => 'AddToCart', 'params' => []])->assertOk()->assertJson(['skipped' => 'no_token']);
+        $this->send(['event' => 'AddToCart', 'params' => []])->assertOk()->assertJson(['skipped' => 'no_token']);
         Http::assertNothingSent();
     }
 
@@ -52,7 +52,7 @@ class TiktokEventsTest extends TestCase
     {
         $this->on();
         Http::fake();
-        $this->call(['event' => 'Hack'])->assertStatus(400);
+        $this->send(['event' => 'Hack'])->assertStatus(400);
         Http::assertNothingSent();
     }
 
@@ -60,7 +60,7 @@ class TiktokEventsTest extends TestCase
     {
         $this->on();
         Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 0, 'message' => 'OK'], 200)]);
-        $res = $this->call([
+        $res = $this->send([
             'event' => 'CompletePayment', 'event_id' => 'purchase-123', 'url' => 'https://zabely.com/p/x', 'ttclid' => 'tt1',
             'params' => ['value' => 2999, 'contents' => [['content_id' => 'p1', 'quantity' => 2, 'price' => 1499.5]]],
             'customer' => ['phone' => '01712345678', 'email' => ' Rahim@Example.com '],
@@ -85,7 +85,7 @@ class TiktokEventsTest extends TestCase
     {
         $this->on();
         Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 0], 200)]);
-        $this->call(['event' => 'AddToCart', 'params' => ['value' => 10], 'customer' => ['phone' => '01712345678']])->assertOk();
+        $this->send(['event' => 'AddToCart', 'params' => ['value' => 10], 'customer' => ['phone' => '01712345678']])->assertOk();
         Http::assertSent(fn ($r) => ! isset($r['data'][0]['user']['phone']));
     }
 
@@ -93,7 +93,7 @@ class TiktokEventsTest extends TestCase
     {
         $this->on();
         Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40001, 'message' => 'bad token'], 200)]);
-        $this->call(['event' => 'Search', 'params' => ['query' => 'stool']])->assertStatus(502)->assertJson(['ok' => false]);
+        $this->send(['event' => 'Search', 'params' => ['query' => 'stool']])->assertStatus(502)->assertJson(['ok' => false]);
     }
 
     public function test_phone_normalising(): void

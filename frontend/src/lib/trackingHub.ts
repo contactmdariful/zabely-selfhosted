@@ -101,12 +101,14 @@ export function isLiveHost(hostname: string, protocol: string): boolean {
 /* ---------- browser side ---------- */
 
 type Vendor = 'ga4' | 'ads' | 'tiktok' | 'gtm';
-type TtqFn = ((...a: unknown[]) => void) & Record<string, unknown>;
 declare global {
   interface Window {
     dataLayer?: unknown[];
     gtag?: (...a: unknown[]) => void;
-    ttq?: TtqFn & { load: (id: string) => void; page: () => void; track: (n: string, p?: unknown, o?: unknown) => void };
+    ttq?: {
+      load: (id: string) => void; page: () => void; track: (n: string, p?: unknown, o?: unknown) => void;
+      grantConsent?: () => void; revokeConsent?: () => void;
+    };
     TiktokAnalyticsObject?: string;
     [k: `ga-disable-${string}`]: boolean | undefined;
   }
