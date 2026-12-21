@@ -33,7 +33,7 @@ class OrderLockTest extends TestCase
         return ['id' => $id, 'h' => ['Authorization' => 'Bearer '.$token]];
     }
 
-    private function call(array $body, array $h)
+    private function lock(array $body, array $h)
     {
         $this->app['auth']->forgetGuards();
 
@@ -45,9 +45,9 @@ class OrderLockTest extends TestCase
         $order = (string) Str::uuid();
         $a = $this->user('staff');
         $b = $this->user('staff');
-        $this->call(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertOk()->assertJsonPath('ok', true);
-        $this->call(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertOk()->assertJsonPath('ok', true); // heartbeat
-        $this->call(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertOk()->assertJsonPath('ok', false)->assertJsonPath('holder.user_name', 'Staff Person');
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertOk()->assertJsonPath('ok', true);
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertOk()->assertJsonPath('ok', true); // heartbeat
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertOk()->assertJsonPath('ok', false)->assertJsonPath('holder.user_name', 'Staff Person');
         $this->assertSame(1, DB::table('order_locks')->count());
     }
 
@@ -56,13 +56,13 @@ class OrderLockTest extends TestCase
         $order = (string) Str::uuid();
         $a = $this->user('staff');
         $b = $this->user('staff');
-        $this->call(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertJsonPath('ok', true);
-        $this->call(['action' => 'release', 'order_id' => $order], $b['h'])->assertOk(); // not the holder: nothing happens
-        $this->call(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertJsonPath('ok', false);
-        $this->call(['action' => 'release', 'order_id' => $order], $a['h'])->assertOk();
-        $this->call(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertJsonPath('ok', true);
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertJsonPath('ok', true);
+        $this->lock(['action' => 'release', 'order_id' => $order], $b['h'])->assertOk(); // not the holder: nothing happens
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertJsonPath('ok', false);
+        $this->lock(['action' => 'release', 'order_id' => $order], $a['h'])->assertOk();
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $b['h'])->assertJsonPath('ok', true);
         DB::table('order_locks')->where('order_id', $order)->update(['last_seen' => now('UTC')->subMinutes(5)->format('Y-m-d H:i:s')]);
-        $this->call(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertJsonPath('ok', true); // b went away
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $a['h'])->assertJsonPath('ok', true); // b went away
     }
 
     public function test_only_a_manager_can_take_over_and_list_shows_live_locks(): void
@@ -70,11 +70,11 @@ class OrderLockTest extends TestCase
         $order = (string) Str::uuid();
         $staff = $this->user('staff');
         $boss = $this->user('manager');
-        $this->call(['action' => 'acquire', 'order_id' => $order], $staff['h'])->assertJsonPath('ok', true);
+        $this->lock(['action' => 'acquire', 'order_id' => $order], $staff['h'])->assertJsonPath('ok', true);
         $other = $this->user('staff');
-        $this->call(['action' => 'acquire', 'order_id' => $order, 'force' => true], $other['h'])->assertJsonPath('ok', false);
-        $this->call(['action' => 'acquire', 'order_id' => $order, 'force' => true], $boss['h'])->assertJsonPath('ok', true);
-        $list = $this->call(['action' => 'list'], $staff['h'])->assertOk()->json('locks');
+        $this->lock(['action' => 'acquire', 'order_id' => $order, 'force' => true], $other['h'])->assertJsonPath('ok', false);
+        $this->lock(['action' => 'acquire', 'order_id' => $order, 'force' => true], $boss['h'])->assertJsonPath('ok', true);
+        $list = $this->lock(['action' => 'list'], $staff['h'])->assertOk()->json('locks');
         $this->assertCount(1, $list);
         $this->assertSame($boss['id'], $list[0]['user_id']);
         $this->assertFalse($list[0]['mine']);
@@ -83,6 +83,6 @@ class OrderLockTest extends TestCase
     public function test_needs_staff_sign_in_and_a_real_order_id(): void
     {
         $this->postJson('/functions/v1/order-lock', ['action' => 'list'])->assertStatus(401);
-        $this->call(['action' => 'acquire', 'order_id' => 'nope'], $this->user('staff')['h'])->assertStatus(400);
+        $this->lock(['action' => 'acquire', 'order_id' => 'nope'], $this->user('staff')['h'])->assertStatus(400);
     }
 }
