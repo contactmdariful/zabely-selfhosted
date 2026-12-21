@@ -1370,7 +1370,7 @@ const Orders = () => {
             ) : (
               isMobile ? <div className="space-y-3">
                 {displayedAbandonedOrders.map(order => <div key={order.id} className="rounded-lg border bg-card p-4 space-y-3">
-                  <div className="flex justify-between gap-2"><span className="font-semibold">#{order.order_number}</span><span className="font-semibold text-primary">৳{order.total}</span></div>
+                  <div className="flex justify-between gap-2"><span className="inline-flex items-center gap-1.5 font-semibold">#{order.order_number}<LandingBadge slug={(order as any).landing_slug} /></span><span className="font-semibold text-primary">৳{order.total}</span></div>
                   <Badge variant="outline">Incomplete</Badge>
                   <div><p className="font-medium break-words">{order.customer_name}</p><p className="text-sm"><PhoneLink phone={order.customer_phone} /></p>
                     <CourierRatingSummary row={ratingMap.get(courierPhone(order.customer_phone))} loading={ratingLoadingFor(order.customer_phone)} error={!!ratingsError} onDetails={() => setRatingDetailPhone(order.customer_phone)} /></div>
@@ -1410,7 +1410,7 @@ const Orders = () => {
                       return (
                         <TableRow key={order.id} className="bg-cyan-50/30 dark:bg-cyan-950/10">
                           <TableCell>
-                            <span className="font-medium">#{order.order_number}</span>
+                            <span className="inline-flex items-center gap-1.5"><span className="font-medium">#{order.order_number}</span><LandingBadge slug={(order as any).landing_slug} /><OrderLockBadge orderId={order.id} /></span>
                           </TableCell>
                           <TableCell>
                             <div>

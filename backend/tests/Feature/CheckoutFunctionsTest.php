@@ -116,6 +116,33 @@ class CheckoutFunctionsTest extends TestCase
         $this->assertSame('Edited by staff', DB::table('orders')->value('customer_name'));
     }
 
+    public function test_returning_visitor_refreshes_an_untouched_incomplete_order_and_keeps_the_landing_page(): void
+    {
+        DB::table('landing_pages')->insert(['id' => (string) Str::uuid(), 'slug' => 'shoe-rack', 'title' => 'Shoe rack', 'status' => 'published']);
+        $first = $this->capture(['name' => 'Rahim']);
+        $this->fn('abandoned-checkout', $first)->assertOk();
+        $mirror = DB::table('orders')->first();
+        // Same phone, new session, new details, opened from a landing page: the untouched order follows it.
+        $second = $this->capture(['device_id' => 'dev-2', 'name' => 'Rahim Uddin', 'address' => 'New address 5, Dhaka', 'landing_slug' => 'shoe-rack']);
+        $this->fn('abandoned-checkout', $second)->assertOk()->assertJson(['saved' => true]);
+        $this->assertSame(1, DB::table('orders')->count());
+        $row = DB::table('orders')->first();
+        $this->assertSame([$mirror->id, 'Rahim Uddin', 'New address 5, Dhaka', 'shoe-rack'], [$row->id, $row->customer_name, $row->customer_address, $row->landing_slug]);
+        $this->assertSame($mirror->id, DB::table('abandoned_checkouts')->where('id', $second['draft_id'])->value('converted_order_id'));
+        // Its later edits keep following the same order.
+        $this->fn('abandoned-checkout', array_merge($second, ['name' => 'Rahim U.']))->assertOk();
+        $this->assertSame('Rahim U.', DB::table('orders')->value('customer_name'));
+        // A call started on it: nothing is overwritten any more.
+        DB::table('orders')->where('id', $mirror->id)->update(['call_status' => 'calling']);
+        $this->fn('abandoned-checkout', $this->capture(['device_id' => 'dev-3', 'name' => 'Other']))->assertOk();
+        $this->assertSame('Rahim U.', DB::table('orders')->value('customer_name'));
+        // An unknown landing page is never stored.
+        DB::table('abandoned_checkouts')->delete();
+        DB::table('orders')->delete();
+        $this->fn('abandoned-checkout', $this->capture(['landing_slug' => 'no-such-page']))->assertOk();
+        $this->assertNull(DB::table('orders')->value('landing_slug'));
+    }
+
     public function test_capture_validation_products_free_shipping_and_recent_order(): void
     {
         $this->fn('abandoned-checkout', $this->capture(['phone' => '12345']))->assertStatus(400)->assertJson(['code' => 'DRAFT_INVALID_INPUT']);
