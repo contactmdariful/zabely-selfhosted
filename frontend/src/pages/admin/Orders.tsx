@@ -25,6 +25,7 @@ import { refreshTracking } from '@/lib/courierOps';
 import { logActivity } from '@/lib/activityLogger';
 import AdminLayout from '@/components/admin/AdminLayout';
 import LandingBadge from '@/components/admin/orders/LandingBadge';
+import OrderLockBadge from '@/components/admin/orders/OrderLockBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -1255,6 +1256,7 @@ const Orders = () => {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">#{order.order_number}</span>
                         <LandingBadge slug={(order as any).landing_slug} />
+                        <OrderLockBadge orderId={order.id} />
                         {isPendingAdvancePayment && (
                           <Badge variant="destructive" className="text-xs animate-pulse flex items-center gap-1">
                             <CreditCard className="h-3 w-3" />
