@@ -118,15 +118,22 @@ final class AbandonedCheckout extends EdgeFunction
                 'notes' => json_encode(['cart_data' => $input['cart_data'], 'source' => 'abandoned_checkout', 'rating' => $rating, 'rating_source' => $source],
                     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'device_id' => $input['device_id'], 'risk_score' => (int) round(max(0, 100 - $rating)),
-            ] + self::draftVisitor($input['meta_context'], $request->userAgent(), $this->clientIp($request));
+            ] + self::landingSlug($body['landing_slug'] ?? null) + self::draftVisitor($input['meta_context'], $request->userAgent(), $this->clientIp($request));
 
             if ($draft->converted_order_id) {
                 // Only update an incomplete mirror created for this session, never historical orders.
                 Rows::update('orders', fn ($q) => $q->where('id', $draft->converted_order_id)->where('status', 'abandoned')
                     ->where('is_deleted', 0)->where('device_id', $input['device_id'])->where('created_at', '>=', $draft->created_at), $orderValues);
             } else {
-                $existing = DB::table('orders')->where('customer_phone', $input['phone'])->where('status', 'abandoned')->where('is_deleted', 0)->exists();
-                // Do not overwrite or relink an existing staff-managed incomplete order.
+                $existing = DB::table('orders')->where('customer_phone', $input['phone'])->where('status', 'abandoned')->where('is_deleted', 0)
+                    ->first(['id', 'customer_name', 'customer_address', 'call_status', 'follow_up_at']);
+                // A returning visitor's incomplete order that nobody has touched (same name/address as the draft it was
+                // made from, no call started) follows the new cart. A staff-edited one is never overwritten or relinked.
+                if ($existing && $this->untouchedMirror($existing)) {
+                    Rows::update('orders', fn ($q) => $q->where('id', $existing->id)->where('status', 'abandoned')->where('is_deleted', 0), $orderValues + ['created_at' => $draft->created_at]); // the new session's start, so its later edits keep following
+                    Rows::update('abandoned_checkouts', fn ($q) => $q->where('id', $input['draft_id'])->where('status', 'pending')
+                        ->where('recovered', 0)->where('device_id', $input['device_id']), ['converted_order_id' => $existing->id]);
+                }
                 if (! $existing) {
                     $customerId = DB::table('customers')->where('phone', $input['phone'])->orderBy('created_at')->value('id')
                         ?? Rows::insert('customers', ['name' => $input['name'], 'phone' => $input['phone'], 'address' => $input['address']])['id'];
@@ -284,6 +291,25 @@ final class AbandonedCheckout extends EdgeFunction
         }
 
         return $out;
+    }
+
+    /** Only a safe slug (/lp/<slug>) is kept; anything else is dropped. */
+    private static function landingSlug(mixed $v): array
+    {
+        return is_string($v) && preg_match('/^[a-z0-9][a-z0-9-]{0,118}$/', $v) && DB::table('landing_pages')->where('slug', $v)->exists()
+            ? ['landing_slug' => $v] : [];
+    }
+
+    /** True while the incomplete order still equals the draft it was created from and no call was started on it. */
+    private function untouchedMirror(object $order): bool
+    {
+        if ($order->follow_up_at !== null || ! in_array($order->call_status, [null, '', 'none'], true)) {
+            return false;
+        }
+        $draft = DB::table('abandoned_checkouts')->where('converted_order_id', $order->id)->orderByDesc('updated_at')->first(['customer_name', 'customer_address']);
+
+        return $draft !== null && (string) $draft->customer_name === (string) $order->customer_name
+            && (string) $draft->customer_address === (string) $order->customer_address;
     }
 
     private static function canEditDraft(object $row, string $device): bool
