@@ -28,6 +28,8 @@ const PaymentCancel = () => {
   const [copied, setCopied] = useState(false);
 
   const orderId = searchParams.get('order_id');
+  // Came back from one of the Payment Gateways providers: the order was placed as Cash on Delivery and simply stays that way.
+  const viaGateway = !!searchParams.get('provider');
 
   useEffect(() => {
     const markPaymentFailed = async () => {
@@ -51,7 +53,7 @@ const PaymentCancel = () => {
         const retryUrl = `${baseUrl}/checkout`;
 
         // Call edge function to mark payment as failed and send SMS
-        await supabase.functions.invoke('uddoktapay', {
+        if (!viaGateway) await supabase.functions.invoke('uddoktapay', {
           body: {
             action: 'mark_failed',
             order_id: orderId,
@@ -66,7 +68,7 @@ const PaymentCancel = () => {
     };
 
     markPaymentFailed();
-  }, [orderId]);
+  }, [orderId, viaGateway]);
 
   const handleCopyOrderNumber = () => {
     if (orderNumber) {
@@ -105,7 +107,9 @@ const PaymentCancel = () => {
                 Payment Cancelled
               </h1>
               <p className="text-muted-foreground">
-                Don't worry! You can try the payment again.
+                {viaGateway
+                  ? 'আপনার অর্ডারটি গ্রহণ করা হয়েছে। অনলাইনে পেমেন্ট হয়নি, তাই আমরা কল করে নিশ্চিত করব; চাইলে ক্যাশ অন ডেলিভারিতে পেমেন্ট করতে পারবেন।'
+                  : "Don't worry! You can try the payment again."}
               </p>
             </div>
           </div>

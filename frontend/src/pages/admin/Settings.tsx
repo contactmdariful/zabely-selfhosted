@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import PaymentGatewaySettings from '@/components/admin/PaymentGatewaySettings';
 import { testSms } from '@/lib/smsText';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -1483,130 +1484,7 @@ const Settings = () => {
             </Card>
         )}
 
-        {activeTab === 'payment' && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Payment Gateway (UddoktaPay)</CardTitle>
-                <CardDescription>
-                  Configure UddoktaPay payment gateway for online payments
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {loadingPaymentConfig ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                  </div>
-                ) : (
-                  <>
-                    {/* Enable/Disable Toggle */}
-                    <div className="flex items-center justify-between rounded-lg border p-4">
-                      <div className="space-y-0.5">
-                        <Label className="text-base">Enable Online Payments</Label>
-                        <p className="text-sm text-muted-foreground">
-                          Allow customers to pay online using UddoktaPay
-                        </p>
-                      </div>
-                      <Switch
-                        checked={paymentEnabled}
-                        onCheckedChange={setPaymentEnabled}
-                      />
-                    </div>
-
-                    {/* Sandbox/Production Mode */}
-                    <div className="flex items-center justify-between rounded-lg border p-4">
-                      <div className="space-y-0.5">
-                        <Label className="text-base">Sandbox Mode</Label>
-                        <p className="text-sm text-muted-foreground">
-                          Use sandbox environment for testing (no real transactions)
-                        </p>
-                      </div>
-                      <Switch
-                        checked={isSandbox}
-                        onCheckedChange={(checked) => {
-                          setIsSandbox(checked);
-                          // Only auto-set URL if it's currently a default value
-                          const currentUrl = uddoktaPayApiUrl.toLowerCase();
-                          const isSandboxUrl = currentUrl.includes('sandbox.uddoktapay.com');
-                          const isProductionUrl = currentUrl.includes('pay.uddoktapay.com');
-                          
-                          if (isSandboxUrl || isProductionUrl || !currentUrl) {
-                            setUddoktaPayApiUrl(checked 
-                              ? 'https://sandbox.uddoktapay.com/api' 
-                              : 'https://pay.uddoktapay.com/api'
-                            );
-                          }
-                          // Keep custom URLs unchanged
-                        }}
-                      />
-                    </div>
-
-                    {/* API Key */}
-                    <div className="space-y-2">
-                      <Label htmlFor="uddoktapay-api-key">UddoktaPay API Key</Label>
-                      <Input
-                        id="uddoktapay-api-key"
-                        type="password"
-                        value={uddoktaPayApiKey}
-                        onChange={(e) => setUddoktaPayApiKey(e.target.value)}
-                        placeholder="Enter your API key"
-                      />
-                      <p className="text-sm text-muted-foreground">
-                        Get your API key from{' '}
-                        <a
-                          href="https://uddoktapay.com"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary underline"
-                        >
-                          uddoktapay.com
-                        </a>
-                      </p>
-                    </div>
-
-                    {/* API Endpoint - Editable */}
-                    <div className="space-y-2">
-                      <Label htmlFor="uddoktapay-api-url">API Endpoint</Label>
-                      <Input
-                        id="uddoktapay-api-url"
-                        type="url"
-                        value={uddoktaPayApiUrl}
-                        onChange={(e) => setUddoktaPayApiUrl(e.target.value)}
-                        placeholder="https://pay.your-domain.com/api"
-                      />
-                      <p className="text-sm text-muted-foreground">
-                        {isSandbox 
-                          ? 'Default: https://sandbox.uddoktapay.com/api' 
-                          : 'Example: https://pay.your-domain.com/api or https://pay.uddoktapay.com/api'}
-                      </p>
-                    </div>
-
-                    {!isSandbox && (
-                      <div className="rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4">
-                        <p className="text-foreground text-sm font-medium">
-                          ⚠️ Production Mode Active
-                        </p>
-                        <p className="text-muted-foreground text-sm mt-1">
-                          Real transactions will be processed. Make sure your API key is correct.
-                        </p>
-                      </div>
-                    )}
-
-                    <Button
-                      onClick={handleSavePaymentConfig}
-                      disabled={updatePaymentConfigMutation.isPending}
-                    >
-                      {updatePaymentConfigMutation.isPending ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <Save className="mr-2 h-4 w-4" />
-                      )}
-                      Save Payment Settings
-                    </Button>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-        )}
+        {activeTab === 'payment' && <PaymentGatewaySettings />}
 
         {activeTab === 'advance-payment' && (
             <Card>

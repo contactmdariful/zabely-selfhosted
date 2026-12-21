@@ -15,6 +15,7 @@ use App\Functions\LandingPages;
 use App\Functions\LowStockNotification;
 use App\Functions\ManageTeam;
 use App\Functions\OrderLock;
+use App\Functions\PaymentGateway;
 use App\Functions\Uddoktapay;
 use App\Functions\CheckCourierHistory;
 use App\Functions\CheckDuplicateOrder;
@@ -62,6 +63,7 @@ class FunctionsController extends Controller
         'manage-team' => ManageTeam::class,
         'order-lock' => OrderLock::class,
         'uddoktapay' => Uddoktapay::class,
+        'payment-gateway' => PaymentGateway::class,
         'low-stock-notification' => LowStockNotification::class,
         'generate-sitemap' => GenerateSitemap::class,
         'generate-product-feed' => GenerateProductFeed::class,
@@ -83,6 +85,7 @@ class FunctionsController extends Controller
         'customer-portal' => 120,
         'landing-pages' => 240,
         'meta-capi' => 300,
+        'payment-gateway' => 60,
     ];
 
     public function handle(Request $request, string $name, string $subpath = ''): Response

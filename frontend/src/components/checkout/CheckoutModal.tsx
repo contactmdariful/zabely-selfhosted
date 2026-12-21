@@ -126,6 +126,9 @@ const clearCheckoutDraft = (): void => {
  * `inlineActive` then plays the role of "the form is open": it turns on once the visitor starts using the form, so the
  * InitiateCheckout event, draft saving and the coupon check start at that moment and not when the page loads.
  */
+import PaymentMethodPicker from '@/components/checkout/PaymentMethodPicker';
+import { startOnlinePayment } from '@/lib/onlinePayment';
+
 const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { inline?: boolean; inlineActive?: boolean; submitLabel?: string } = {}) => {
   const { isCheckoutOpen: modalOpen, setCheckoutOpen, items, clearCart, getCartTotal } = useCart();
   const isCheckoutOpen = inline ? inlineActive : modalOpen;
@@ -138,6 +141,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [payMethod, setPayMethod] = useState('cod');
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
   const [initiateCheckoutFired, setInitiateCheckoutFired] = useState(false);
@@ -312,7 +316,12 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
     cacheCheckoutSuccess(orderNumber, successData);
     clearCart();
     setCheckoutOpen(false);
-    navigate(`/order-success?order=${encodeURIComponent(orderNumber)}&k=${encodeURIComponent(saved.orderId)}`, { state: { orderSuccess: successData } });
+    const goSuccess = () => navigate(`/order-success?order=${encodeURIComponent(orderNumber)}&k=${encodeURIComponent(saved.orderId)}`, { state: { orderSuccess: successData } });
+    if (payMethod === 'cod') goSuccess();
+    else {
+      // The order is already placed (as Cash on Delivery); if the provider cannot be reached it simply stays that way.
+      void startOnlinePayment(saved.orderId, payMethod).then((url) => { if (url) window.location.assign(url); else goSuccess(); });
+    }
 
     supabase.functions.invoke('customer-auth', {
       body: { action: 'auto-register', phone: data.phone, customer_id: customerId },
@@ -520,6 +529,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                             <span className="text-primary">{bnTaka(total)}</span>
                           </div>
                         </div>
+
+                      <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={submitting} />
 
                       {submitError && (
                         <Alert variant="destructive" role="alert" className="font-bangla">
