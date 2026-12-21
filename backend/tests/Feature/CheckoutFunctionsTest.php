@@ -137,8 +137,8 @@ class CheckoutFunctionsTest extends TestCase
         $this->fn('abandoned-checkout', $this->capture(['device_id' => 'dev-3', 'name' => 'Other']))->assertOk();
         $this->assertSame('Rahim U.', DB::table('orders')->value('customer_name'));
         // An unknown landing page is never stored.
-        DB::table('orders')->delete();
         DB::table('abandoned_checkouts')->delete();
+        DB::table('orders')->delete();
         $this->fn('abandoned-checkout', $this->capture(['landing_slug' => 'no-such-page']))->assertOk();
         $this->assertNull(DB::table('orders')->value('landing_slug'));
     }
