@@ -125,6 +125,7 @@ class TiktokEventsTest extends TestCase
         Http::assertNothingSent();
 
         $this->on();
+        Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40001, 'message' => 'bad token'], 200)]);
         $this->artisan('zabely:send-ad-purchases')->assertSuccessful();
         $row = DB::table('ad_purchase_events')->first();
