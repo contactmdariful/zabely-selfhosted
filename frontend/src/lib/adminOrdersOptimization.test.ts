@@ -38,4 +38,8 @@ describe('courier cache and duplicate checks', () => {
     await Promise.all([refreshAdminCourier('01712345678','staff'), refreshAdminCourier('8801712345678','staff')]);
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
+});describe('cancelled incomplete checkout', () => {
+  const notes = JSON.stringify({ source: 'abandoned_checkout', cart_data: [{ productId: 'a', productName: 'Rack', quantity: 1 }] });
+  it('still shows the saved cart after it is cancelled', () => expect(productsForOrder({ id: 'x', status: 'cancelled', notes }, new Map())[0]).toMatchObject({ product_name: 'Rack' }));
+  it('a normal order with a plain note shows no invented products', () => expect(productsForOrder({ id: 'x', status: 'cancelled', notes: 'call before 5pm' }, new Map())).toEqual([]));
 });

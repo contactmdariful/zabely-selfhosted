@@ -3,7 +3,7 @@ import PhoneLink from '@/components/admin/PhoneLink';
 import { phoneToSave, toServerPhone } from '@/lib/adminPhone';
 import { adminThumbUrl } from '@/lib/adminThumb';
 import { sendPurchase } from '@/lib/metaPurchaseSend';
-import { customerNote } from "@/lib/orderNotes";
+import { customerNote, isRecoveryMetadata } from "@/lib/orderNotes";
 import { LIFECYCLE_3C_ENABLED } from '@/lib/lifecycleFeature';
 import { cancelReasonLabel } from '@/components/admin/orders/CancelReasonDialog';
 import { lifecycleLabel, type LifecycleOrder } from '@/lib/orderStage';
@@ -301,7 +301,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
       })) as OrderItemWithImage[];
 
       // Fallback: for abandoned orders, parse cart_data from notes
-      if (items.length === 0 && order.status === 'abandoned' && order.notes) {
+      if (items.length === 0 && (order.status === 'abandoned' || isRecoveryMetadata(order.notes)) && order.notes) {
         try {
           const parsed = JSON.parse(order.notes);
           const cartData = parsed?.cart_data as any[];

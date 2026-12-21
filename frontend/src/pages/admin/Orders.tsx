@@ -12,7 +12,7 @@ import OrderStatusCell from '@/components/admin/orders/OrderStatusCell';
 import { applyStatusChange, canReceiveReturn, type StatusAction, type TransitionOrder, type Status } from '@/lib/orderTransitions';
 import { markOrderPacked } from '@/lib/lifecycleActions';
 import { usePermissions } from '@/hooks/usePermissions';
-import { customerNote } from "@/lib/orderNotes";
+import { customerNote, isRecoveryMetadata } from "@/lib/orderNotes";
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -790,7 +790,7 @@ const Orders = () => {
   const ratingLoadingFor = (phone: string) => ratingsLoading || autoRatingPending.has(courierPhone(phone));
   const visibleOrderIds = visibleOrders.map(o => o.id).sort();
   const { data: productMap, isLoading: productsLoading, error: productsError } = useQuery({
-    queryKey: ['admin-order-products', user?.id, visibleOrders.map(o => [o.id, o.status, o.status === 'abandoned' ? o.notes : null])],
+    queryKey: ['admin-order-products', user?.id, visibleOrders.map(o => [o.id, o.status, o.status === 'abandoned' || isRecoveryMetadata(o.notes) ? o.notes : null])],
     queryFn: async ({ signal }) => {
       const map = new Map<string, OrderProductPreview[]>();
       // One bounded joined read for the visible page, never one request per row.
@@ -809,7 +809,7 @@ const Orders = () => {
         }
         if (!data || data.length < 1000) break;
       }
-      const draftProducts = visibleOrders.filter(o => o.status === 'abandoned' && !map.has(o.id));
+      const draftProducts = visibleOrders.filter(o => (o.status === 'abandoned' || isRecoveryMetadata(o.notes)) && !map.has(o.id));
       const draftIds = [...new Set(draftProducts.flatMap(o => productsForOrder(o, map).map(i => i.product_id).filter((id): id is string => !!id && /^[0-9a-f-]{36}$/i.test(id))))];
       if (draftIds.length) {
         const { data, error } = await supabase.from('products').select('id,images:product_images(image_url,sort_order)')
