@@ -33,9 +33,24 @@ const PaymentSuccess = () => {
   const [paymentAmount, setPaymentAmount] = useState<number | null>(null);
 
   const invoiceId = searchParams.get('invoice_id');
+  const gatewayOrderId = searchParams.get('order_id'); // set when the customer comes back from a Payment Gateways provider
 
   useEffect(() => {
     const verifyPayment = async () => {
+      if (!invoiceId && gatewayOrderId) {
+        try {
+          const { data } = await supabase.functions.invoke('payment-gateway', { body: { action: 'status', order_id: gatewayOrderId } });
+          if (!data?.paid) throw new Error('not paid');
+          if (data.order_number) setOrderNumber(data.order_number);
+          if (data.amount) setPaymentAmount(data.amount);
+          setShowConfetti(true);
+        } catch {
+          setError('Error verifying payment');
+        } finally {
+          setIsVerifying(false);
+        }
+        return;
+      }
       if (!invoiceId) {
         setIsVerifying(false);
         setShowConfetti(true);
@@ -68,7 +83,7 @@ const PaymentSuccess = () => {
     };
 
     verifyPayment();
-  }, [invoiceId]);
+  }, [invoiceId, gatewayOrderId]);
 
   const handleCopyOrderNumber = () => {
     if (orderNumber) {

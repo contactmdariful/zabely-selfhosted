@@ -152,12 +152,16 @@ export const clearCheckoutDraft = (): void => {
   }
 };
 
+import PaymentMethodPicker from '@/components/checkout/PaymentMethodPicker';
+import { startOnlinePayment } from '@/lib/onlinePayment';
+
 const Checkout = () => {
   const [initiateCheckoutFired, setInitiateCheckoutFired] = useState(false);
   const [shippingZone, setShippingZone] = useState<ShippingZone | null>(DEFAULT_SHIPPING_ZONE);
   const [shippingZoneError, setShippingZoneError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<SuccessOrderData | null>(null);
+  const [payMethod, setPayMethod] = useState('cod');
   const [draftRestored, setDraftRestored] = useState(false);
   const [orderBlockError, setOrderBlockError] = useState<{ code: string; message: string; earliest_retry_at?: string; time_window_hours?: number; max_orders?: number } | null>(null);
   const [showOrderLimitModal, setShowOrderLimitModal] = useState(false);
@@ -476,7 +480,7 @@ const Checkout = () => {
     // Browser OrderPlaced is emitted by the shared submission service using the saved result.
 
     
-    setOrderSuccess({
+    const showSuccess = () => setOrderSuccess({
       orderNumber,
       orderId: saved.orderId,
       customerName: data.name,
@@ -494,6 +498,8 @@ const Checkout = () => {
       total:saved.total,
       shippingZone: resolveShippingZone(shippingZone),
     });
+    if (payMethod === 'cod') showSuccess();
+    else void startOnlinePayment(saved.orderId, payMethod).then((url) => { if (url) window.location.assign(url); else showSuccess(); });
     clearCart();
 
     // Auto-register customer account silently (don't block checkout)
@@ -755,6 +761,8 @@ const Checkout = () => {
                   </div>
                 </div>
 
+                <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={isSubmitting} />
+
                 <CheckoutSubmitProgress active={isSubmitting} />
                 {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
 
@@ -781,7 +789,7 @@ const Checkout = () => {
                       Processing your order...
                     </>
                   ) : (
-                    <>Confirm Order (Cash on Delivery)</>
+                    <>{payMethod === 'cod' ? 'Confirm Order (Cash on Delivery)' : 'Confirm Order & Pay Online'}</>
                   )}
                 </Button>
               </form>
