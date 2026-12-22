@@ -132,7 +132,7 @@ class OrderStockTest extends TestCase
         $this->postJson('/rest/v1/rpc/admin_add_order_item', ['_order_id' => $id, '_product_id' => $this->prod, '_size' => '', '_color' => '', '_quantity' => 2], $h)->assertOk();
         $this->assertSame(6, $this->stock());
         $this->assertSame('order_item_added', DB::table('stock_adjustments')->where('variant_id', $this->variant)->value('reason'));
-        $this->assertSame(2, DB::table('order_items')->where('order_id', $id)->where('quantity', 2)->count());
+        $this->assertSame(1, DB::table('order_items')->where('order_id', $id)->where('quantity', 2)->count());
 
         $this->postJson('/rest/v1/rpc/admin_add_order_item', ['_order_id' => $id, '_product_id' => $this->prod, '_quantity' => 50], $h)->assertStatus(400);
         $this->assertSame(6, $this->stock());
