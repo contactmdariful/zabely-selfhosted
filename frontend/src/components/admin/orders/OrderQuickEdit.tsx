@@ -152,7 +152,7 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Pencil className="h-4 w-4" />Quick edit · #{o.order_number}</DialogTitle>
             <DialogDescription>Customer, items and price. Courier history and everything else is in the full details.</DialogDescription>
@@ -171,7 +171,7 @@ export default function OrderQuickEdit({ order, open, onOpenChange, onOpenDetail
             </div>
             <div className="space-y-1"><Label htmlFor="qe-address">Address</Label><Textarea id="qe-address" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} /></div>
             <div className="flex flex-wrap items-end gap-4">
-              <RadioGroup value={zone} onValueChange={onZone} className="flex gap-4">
+              <RadioGroup value={zone} onValueChange={onZone} className="flex flex-wrap gap-x-4 gap-y-2">
                 <div className="flex items-center gap-1.5"><RadioGroupItem value="inside_dhaka" id="qe-in" /><Label htmlFor="qe-in">Inside Dhaka</Label></div>
                 <div className="flex items-center gap-1.5"><RadioGroupItem value="outside_dhaka" id="qe-out" /><Label htmlFor="qe-out">Outside Dhaka</Label></div>
               </RadioGroup>
