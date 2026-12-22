@@ -154,6 +154,28 @@ final class OrderStock
     }
 
     /**
+     * The same held units as heldByVariant(), split by what staff have done with the order: still Pending, or already
+     * Confirmed (anything past Pending that has not gone out yet). @return array<string, array{pending: int, confirmed: int}>
+     */
+    public static function heldSplitByVariant(): array
+    {
+        $out = [];
+        $items = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
+            ->whereNotIn('o.status', ['abandoned', 'cancelled', ...self::OUT])
+            ->whereNull('o.stock_out_at')->whereNull('o.stock_released_at')
+            ->get(['o.status', 'oi.product_id', 'oi.size', 'oi.color', 'oi.quantity']);
+        foreach ($items as $item) {
+            $v = self::variantFor($item);
+            if ($v) {
+                $out[$v->id] ??= ['pending' => 0, 'confirmed' => 0];
+                $out[$v->id][$item->status === 'pending' ? 'pending' : 'confirmed'] += max(0, (int) $item->quantity);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Why an order in Trash may not be deleted for good, or null when it may.
      * Kept for the books: anything the courier picked up (even if it later came back or was cancelled),
      * anything with money on it. A booked parcel must be cancelled first (with the courier too).

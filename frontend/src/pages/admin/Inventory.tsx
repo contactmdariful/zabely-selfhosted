@@ -167,12 +167,12 @@ const Inventory = () => {
       const { data, error } = await supabase.rpc('admin_stock_flow' as never);
       if (error) throw error;
       return new Map(
-        ((data ?? []) as unknown as { variant_id: string; held: number; in_transit: number; awaiting_return: number }[]).map((r) => [r.variant_id, r]),
+        ((data ?? []) as unknown as { variant_id: string; held: number; held_pending: number; held_confirmed: number; in_transit: number; awaiting_return: number }[]).map((r) => [r.variant_id, r]),
       );
     },
   });
   const heldByVariant = flowByVariant && new Map([...flowByVariant].map(([k, v]) => [k, v.held]));
-  const flowOf = (variantId?: string) => (variantId && flowByVariant?.get(variantId)) || { held: 0, in_transit: 0, awaiting_return: 0 };
+  const flowOf = (variantId?: string) => (variantId && flowByVariant?.get(variantId)) || { held: 0, held_pending: 0, held_confirmed: 0, in_transit: 0, awaiting_return: 0 };
   const heldOf = (variantId?: string) => (variantId && heldByVariant?.get(variantId)) || 0;
 
   // Fetch stock adjustment history
@@ -338,17 +338,18 @@ const Inventory = () => {
     critical: productVariants?.filter((pv) => pv.stock > 0 && pv.stock <= CRITICAL_STOCK_THRESHOLD).length || 0,
   };
 
-  const getStockBadge = (stock: number) => {
+  // The big number is what is physically in the warehouse (free + held for orders not yet shipped); the colour follows what can still be sold.
+  const getStockBadge = (stock: number, warehouse: number = stock) => {
     if (stock === 0) {
-      return <Badge variant="destructive">Out of Stock</Badge>;
+      return <Badge variant="destructive">{warehouse > 0 ? `গুদামে ${warehouse} · বিক্রির জন্য শেষ` : 'স্টক শেষ'}</Badge>;
     }
     if (stock <= CRITICAL_STOCK_THRESHOLD) {
-      return <Badge variant="destructive" className="bg-orange-500">Critical ({stock})</Badge>;
+      return <Badge variant="destructive" className="bg-orange-500">গুদামে {warehouse} · কম ({stock} খালি)</Badge>;
     }
     if (stock <= LOW_STOCK_THRESHOLD) {
-      return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">Low ({stock})</Badge>;
+      return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">গুদামে {warehouse} · কম ({stock} খালি)</Badge>;
     }
-    return <Badge variant="secondary" className="bg-green-100 text-green-800">{stock} in stock</Badge>;
+    return <Badge variant="secondary" className="bg-green-100 text-green-800">গুদামে {warehouse}</Badge>;
   };
 
   const handleSendLowStockAlert = async () => {
@@ -535,14 +536,14 @@ const Inventory = () => {
                           </div>
                         </TableCell>
                         <TableCell>
-                          {getStockBadge(pv.stock)}
-                          {(heldOf(pv.id) > 0 || flowOf(pv.id).in_transit > 0 || flowOf(pv.id).awaiting_return > 0) && (
-                            <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
-                              <div>বিক্রির জন্য আছে {pv.stock} · অর্ডারে আটকে {heldOf(pv.id)} · গুদামে {pv.stock + heldOf(pv.id)}</div>
-                              {flowOf(pv.id).in_transit > 0 && <div>কুরিয়ারের কাছে (পথে) {flowOf(pv.id).in_transit}</div>}
-                              {flowOf(pv.id).awaiting_return > 0 && <div className="text-amber-600">রিটার্ন আসছে, রিসিভ বাকি {flowOf(pv.id).awaiting_return}</div>}
-                            </div>
-                          )}
+                          {getStockBadge(pv.stock, pv.stock + heldOf(pv.id))}
+                          <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                            {flowOf(pv.id).held_pending > 0 && <div>⏳ পেন্ডিং অর্ডার (গুদামেই): {flowOf(pv.id).held_pending}</div>}
+                            {flowOf(pv.id).held_confirmed > 0 && <div>✅ কনফার্ম, শিপ বাকি (গুদামেই): {flowOf(pv.id).held_confirmed}</div>}
+                            <div>🛒 নতুন অর্ডারের জন্য খালি: {pv.stock}</div>
+                            {flowOf(pv.id).in_transit > 0 && <div>🚚 ইন ট্রানজিট (কুরিয়ারের কাছে): {flowOf(pv.id).in_transit}</div>}
+                            {flowOf(pv.id).awaiting_return > 0 && <div className="text-amber-600">↩️ রিটার্ন প্রসেসিং (রিসিভ বাকি): {flowOf(pv.id).awaiting_return}</div>}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
