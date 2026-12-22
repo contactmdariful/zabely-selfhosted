@@ -176,6 +176,37 @@ final class OrderStock
     }
 
     /**
+     * The orders behind one of the Inventory numbers, for one variant.
+     * kind: 'held' (placed, not shipped yet), 'in_transit' (Shipped), 'returning' (coming back, not received yet).
+     * @return list<array{order_id: string, order_number: ?string, status: string, customer_name: ?string, quantity: int}>
+     */
+    public static function ordersFor(string $variantId, string $kind): array
+    {
+        $variant = DB::table('product_variants')->where('id', $variantId)->first(['id', 'product_id']);
+        if (! $variant) {
+            return [];
+        }
+        $q = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')->where('oi.product_id', $variant->product_id);
+        if ($kind === 'held') {
+            $q->whereNotIn('o.status', ['abandoned', 'cancelled', ...self::OUT])->whereNull('o.stock_out_at')->whereNull('o.stock_released_at');
+        } elseif ($kind === 'in_transit') {
+            $q->where('o.status', 'shipped');
+        } else {
+            $notInspected = fn ($y) => $y->whereNull('o.return_status')->orWhere('o.return_status', '!=', 'inspected');
+            $q->where(fn ($w) => $w->where(fn ($x) => $x->where('o.status', 'returned')->where($notInspected))
+                ->orWhere(fn ($x) => $x->where('o.status', 'cancelled')->whereNotNull('o.stock_out_at')->where($notInspected)));
+        }
+        $out = [];
+        foreach ($q->orderByDesc('o.created_at')->limit(300)->get(['o.id as order_id', 'o.order_number', 'o.status', 'o.customer_name', 'oi.product_id', 'oi.size', 'oi.color', 'oi.quantity']) as $r) {
+            if (($v = self::variantFor($r)) && $v->id === $variantId) {
+                $out[] = ['order_id' => $r->order_id, 'order_number' => $r->order_number, 'status' => $r->status, 'customer_name' => $r->customer_name, 'quantity' => max(0, (int) $r->quantity)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Why an order in Trash may not be deleted for good, or null when it may.
      * Kept for the books: anything the courier picked up (even if it later came back or was cancelled),
      * anything with money on it. A booked parcel must be cancelled first (with the courier too).
