@@ -110,7 +110,7 @@ class CourierTest extends TestCase
             && ! isset($r['recipient_city']) && $r['delivery_type'] === 48 && $r['item_weight'] === 0.5 && $r['store_id'] === 99
             && $r['merchant_order_id'] === $this->order);
         $this->book(['courier_code' => 'redx'])->assertOk()->assertJson(['consignment_id' => '25115566']);
-        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'redx') && $r->hasHeader('API-ACCESS-TOKEN', 'Bearer RX-TOKEN')
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/parcel') && $r->hasHeader('API-ACCESS-TOKEN', 'Bearer RX-TOKEN')
             && $r['cash_collection_amount'] === '1060' && $r['parcel_weight'] === 500 && $r['delivery_area'] === 'Dhaka'
             && $r['parcel_details_json'] === [['name' => 'Order items', 'category' => 'General', 'value' => 1060]]);
     }
