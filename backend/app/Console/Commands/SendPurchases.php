@@ -28,24 +28,31 @@ class SendPurchases extends Command
         if (! $this->trackingReady()) {
             return self::SUCCESS;
         }
+        $placeMode = FbPurchaseEvent::mode() === 'on_place';
         $from = Carbon::parse(FbPurchaseEvent::PURCHASE_SEND_FROM)->max(now('UTC')->subDays(8));
         $candidates = DB::table('orders as o')
             ->leftJoin('fb_purchase_events as p', 'p.order_id', '=', 'o.id')
-            ->whereIn('o.status', FbPurchaseEvent::ELIGIBLE)
+            ->where(function ($q) use ($placeMode) {
+                $q->whereIn('o.status', FbPurchaseEvent::ELIGIBLE);
+                // On-place mode: a pending order whose Purchase was attempted and failed is retried (never one never attempted: no consent proof).
+                if ($placeMode) {
+                    $q->orWhere(fn ($p) => $p->where('o.status', 'pending')->where('p.status', 'failed'));
+                }
+            })
             ->where('o.is_deleted', 0)
             ->where('o.created_at', '>=', $from->format('Y-m-d H:i:s'))
             ->where('o.updated_at', '<=', now('UTC')->subMinutes(self::GRACE_MINUTES)->format('Y-m-d H:i:s'))
             ->where(fn ($q) => $q->whereNull('p.id')->orWhere(fn ($f) => $f->where('p.status', '!=', 'sent')->where('p.retry_count', '<', self::MAX_TRIES)))
             ->orderBy('o.created_at')
             ->limit((int) $this->option('limit'))
-            ->get(['o.id', 'p.retry_count', 'p.last_retry_at', 'p.created_at as purchase_created_at', 'p.status as purchase_status']);
+            ->get(['o.id', 'p.retry_count', 'p.last_retry_at', 'p.created_at as purchase_created_at', 'p.status as purchase_status', 'o.status as order_status']);
 
         $sent = $failed = $skipped = 0;
         foreach ($candidates as $c) {
             if ($c->purchase_status !== null && ! $this->dueForRetry((int) $c->retry_count, $c->last_retry_at ?? $c->purchase_created_at)) {
                 continue;
             }
-            [$code, $out] = FbPurchaseEvent::deliver((string) $c->id);
+            [$code, $out] = FbPurchaseEvent::deliver((string) $c->id, false, $placeMode && $c->order_status === 'pending');
             match (true) {
                 ($out['status'] ?? null) === 'sent' => $sent++,
                 ($out['status'] ?? null) === 'skipped', ($out['status'] ?? null) === 'already_sent', ($out['reason'] ?? null) === 'too_old' => $skipped++,

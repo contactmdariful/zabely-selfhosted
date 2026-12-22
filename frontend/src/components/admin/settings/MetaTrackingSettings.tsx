@@ -9,8 +9,8 @@ import {Button} from '@/components/ui/button';
 import {Switch} from '@/components/ui/switch';
 import {useToast} from '@/hooks/use-toast';
 
-type Config={pixel_id:string;dataset_id:string;test_event_code:string;browser_pixel_enabled:boolean;server_capi_enabled:boolean;debug_enabled:boolean;phase2_enabled:boolean;site_url:string};
-const defaults:Config={pixel_id:'',dataset_id:'',test_event_code:'',browser_pixel_enabled:false,server_capi_enabled:false,debug_enabled:false,phase2_enabled:false,site_url:'https://zabely.com'};
+type Config={pixel_id:string;dataset_id:string;test_event_code:string;browser_pixel_enabled:boolean;server_capi_enabled:boolean;debug_enabled:boolean;phase2_enabled:boolean;site_url:string;purchase_mode:'on_confirm'|'on_place'};
+const defaults:Config={pixel_id:'',dataset_id:'',test_event_code:'',browser_pixel_enabled:false,server_capi_enabled:false,debug_enabled:false,phase2_enabled:false,site_url:'https://zabely.com',purchase_mode:'on_confirm'};
 const str=(v:unknown)=>typeof v==='string'?v:'';
 
 const MetaTrackingSettings=forwardRef<HTMLDivElement>((_,ref)=>{
@@ -28,7 +28,7 @@ const MetaTrackingSettings=forwardRef<HTMLDivElement>((_,ref)=>{
  };
  const tokenRow=useQuery({queryKey:['admin-meta-token-status'],queryFn:fetchTokenStatus,staleTime:0});
  useEffect(()=>{if(saved.data){const r=saved.data;setRaw(r);setConfig({...defaults,pixel_id:str(r.pixel_id),dataset_id:str(r.dataset_id),test_event_code:str(r.test_event_code),site_url:str(r.site_url)||defaults.site_url,
-  browser_pixel_enabled:r.browser_pixel_enabled===true,server_capi_enabled:r.server_capi_enabled===true,debug_enabled:r.debug_enabled===true,phase2_enabled:r.phase2_enabled===true});}},[saved.data]);
+  browser_pixel_enabled:r.browser_pixel_enabled===true,server_capi_enabled:r.server_capi_enabled===true,debug_enabled:r.debug_enabled===true,phase2_enabled:r.phase2_enabled===true,purchase_mode:r.purchase_mode==='on_place'?'on_place':'on_confirm'});}},[saved.data]);
  const save=useMutation({mutationFn:async()=>{
   for(const [n,v] of [['Pixel ID',config.pixel_id],['Dataset ID',config.dataset_id]] as const)if(v&&!/^\d{5,30}$/.test(v))throw new Error(`${n} must contain 5–30 digits`);
   if(config.test_event_code&&!/^[A-Za-z0-9_-]{2,40}$/.test(config.test_event_code))throw new Error('Test Event Code looks invalid');
@@ -67,6 +67,10 @@ const MetaTrackingSettings=forwardRef<HTMLDivElement>((_,ref)=>{
   <p className="text-sm text-muted-foreground">While filled, server events go to Test Events only. Clear it when testing is finished.</p></div>
  <label className="flex items-center justify-between">Browser Pixel<Switch checked={config.browser_pixel_enabled} onCheckedChange={v=>setConfig({...config,browser_pixel_enabled:v})}/></label>
  <label className="flex items-center justify-between">Server CAPI<Switch checked={config.server_capi_enabled} onCheckedChange={v=>setConfig({...config,server_capi_enabled:v})}/></label>
+ <div className="space-y-2 rounded-md border p-3"><Label>Purchase ইভেন্ট কখন যাবে</Label>
+  <label className="flex items-start gap-2 text-sm"><input type="radio" name="purchase-mode" className="mt-1" checked={config.purchase_mode==='on_confirm'} onChange={()=>setConfig({...config,purchase_mode:'on_confirm'})}/><span><b>কনফার্মের পর (এখনকার নিয়ম)</b><br/>স্টাফ অর্ডার কনফার্ম করলে শুধু সার্ভার থেকে Purchase যায়।</span></label>
+  <label className="flex items-start gap-2 text-sm"><input type="radio" name="purchase-mode" className="mt-1" checked={config.purchase_mode==='on_place'} onChange={()=>setConfig({...config,purchase_mode:'on_place'})}/><span><b>অর্ডার প্লেস হলেই (অটো)</b><br/>অর্ডার হওয়ার সাথে সাথে ব্রাউজার ও সার্ভার দুই জায়গা থেকে Purchase যায় (একই event ID, তাই একবারই গোনা হয়)। কনফার্ম হলে আলাদা OrderConfirmed ইভেন্ট যায়। ফেক বা ক্যানসেল অর্ডারের Purchase Meta থেকে ফেরত নেওয়া যায় না।</span></label>
+  <p className="text-xs text-muted-foreground">বদলালে Save settings চাপুন। শুধু নতুন অর্ডারে কাজ করবে।</p></div>
  <label className="flex items-center justify-between">Debug mode<Switch checked={config.debug_enabled} onCheckedChange={v=>setConfig({...config,debug_enabled:v})}/></label>
  <p className="text-sm">Server status: <span className={serverReady?'text-primary font-medium':'text-destructive font-medium'}>{serverReady?'Ready':!config.server_capi_enabled?'Server CAPI is off':!config.pixel_id?'Pixel ID missing':'Access token missing'}</span></p>
  <div className="flex flex-wrap gap-2">
