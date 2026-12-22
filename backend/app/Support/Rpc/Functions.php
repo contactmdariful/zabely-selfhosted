@@ -964,9 +964,10 @@ final class Functions
         $this->requireStaff();
         $held = \App\Support\Orders\OrderStock::heldByVariant();
         $flow = \App\Support\Orders\OrderStock::flowByVariant();
+        $split = \App\Support\Orders\OrderStock::heldSplitByVariant();
         $out = [];
         foreach (array_unique([...array_keys($held), ...array_keys($flow)]) as $id) {
-            $out[] = ['variant_id' => $id, 'held' => $held[$id] ?? 0, 'in_transit' => $flow[$id]['in_transit'] ?? 0, 'awaiting_return' => $flow[$id]['awaiting_return'] ?? 0];
+            $out[] = ['variant_id' => $id, 'held' => $held[$id] ?? 0, 'held_pending' => $split[$id]['pending'] ?? 0, 'held_confirmed' => $split[$id]['confirmed'] ?? 0, 'in_transit' => $flow[$id]['in_transit'] ?? 0, 'awaiting_return' => $flow[$id]['awaiting_return'] ?? 0];
         }
 
         return $out;

@@ -169,6 +169,6 @@ class OrderStockTest extends TestCase
         $this->order(['status' => 'returned', 'stock_out_at' => now(), 'return_status' => 'inspected'], 4);
         $this->order(['status' => 'cancelled', 'stock_out_at' => now(), 'consignment_id' => 'C1'], 1);
         $this->order(['status' => 'delivered', 'stock_out_at' => now()], 5);
-        $this->postJson('/rest/v1/rpc/admin_stock_flow', [], $h)->assertExactJson([['variant_id' => $this->variant, 'held' => 0, 'in_transit' => 2, 'awaiting_return' => 2]]);
+        $this->postJson('/rest/v1/rpc/admin_stock_flow', [], $h)->assertExactJson([['variant_id' => $this->variant, 'held' => 0, 'held_pending' => 0, 'held_confirmed' => 0, 'in_transit' => 2, 'awaiting_return' => 2]]);
     }
 }
