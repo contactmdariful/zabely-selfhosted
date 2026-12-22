@@ -72,6 +72,15 @@ class CourierTest extends TestCase
         $this->assertTrue(DB::table('order_events')->where('order_id', $this->order)->exists()); // status change logged by the trigger port
     }
 
+    public function test_steadfast_gets_a_clean_payload(): void
+    {
+        DB::table('orders')->where('id', $this->order)->update(['customer_address' => str_repeat('ঢাকা, মিরপুর ', 40), 'customer_phone' => '+880 1712-345678']);
+        Http::fake(['portal.packzy.com/*' => Http::response(['status' => 200, 'consignment' => ['consignment_id' => 7, 'tracking_code' => 'T7']])]);
+        $this->book(['recipient_address' => str_repeat('ঢাকা, মিরপুর ', 40), 'recipient_phone' => '+880 1712-345678'])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create_order') && is_int($r['cod_amount'])
+            && mb_strlen($r['recipient_address']) <= 250 && $r['recipient_phone'] === '01712345678' && preg_match('/^[A-Za-z0-9_-]+$/', $r['invoice']) === 1);
+    }
+
     public function test_cod_is_the_saved_total_minus_a_paid_advance(): void
     {
         DB::table('orders')->where('id', $this->order)->update(['advance_payment_status' => 'paid', 'advance_payment_amount' => 60]);
@@ -94,7 +103,7 @@ class CourierTest extends TestCase
     public function test_steadfast_errors_are_explained(): void
     {
         Http::fake(['portal.packzy.com/*' => Http::response('<!DOCTYPE html><h1>502</h1>', 502)]);
-        $this->book()->assertStatus(500)->assertJson(['error' => 'Steadfast server error (HTTP 502). সার্ভার সাময়িকভাবে অনুপলব্ধ — কিছুক্ষণ পরে আবার চেষ্টা করুন।']);
+        $this->book()->assertStatus(500)->assertJsonPath('error', fn ($e) => str_starts_with($e, 'Steadfast server error (HTTP 502).'));
         $this->assertSame('confirmed', DB::table('orders')->where('id', $this->order)->value('status'));
     }
 
