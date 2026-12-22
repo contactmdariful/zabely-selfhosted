@@ -90,6 +90,17 @@ final class Courier extends EdgeFunction
         }
         $note = mb_substr($note, 0, 500);
         $body['special_instruction'] = $note !== '' ? $note : null;
+        // Steadfast shows the invoice on its panel: send our order number (not the internal id). A re-booking of the
+        // same order gets a suffix because the courier refuses a repeated invoice.
+        $invoice = null;
+        if (is_string($orderId) && strtolower($code) === 'steadfast') {
+            $row = DB::table('orders')->where('id', $orderId)->first(['order_number', 'courier_invoice', 'consignment_id']);
+            $invoice = preg_replace('/[^A-Za-z0-9_\-]/', '', (string) ($row->order_number ?? '')) ?: null;
+            if ($invoice !== null && ($row->courier_invoice !== null || $row->consignment_id !== null)) {
+                $invoice .= '-'.substr((string) time(), -5);
+            }
+            $body['invoice_ref'] = $invoice;
+        }
         // Cash the rider collects = order total minus an advance the customer already paid (from the saved order).
         $saved = is_string($orderId) ? DB::table('orders')->where('id', $orderId)->first(['total', 'advance_payment_status', 'advance_payment_amount']) : null;
         if ($saved) {
@@ -116,7 +127,7 @@ final class Courier extends EdgeFunction
 
         try {
             Rows::update('orders', ['id' => $orderId], ['courier_id' => $courier->id, 'consignment_id' => $result['consignment_id'],
-                'tracking_code' => $result['tracking_code'], 'status' => 'shipped']);
+                'tracking_code' => $result['tracking_code'], 'status' => 'shipped', 'courier_invoice' => $invoice]);
         } catch (\Throwable $e) {
             Log::error('COURIER_E02', ['error' => $e->getMessage()]); // the parcel is booked; report it anyway
         }
