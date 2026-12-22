@@ -171,6 +171,16 @@ const Inventory = () => {
       );
     },
   });
+  const [ordersView, setOrdersView] = useState<{ variantId: string; kind: 'held' | 'in_transit' | 'returning'; title: string } | null>(null);
+  const { data: viewOrders, isLoading: viewLoading } = useQuery({
+    queryKey: ['admin-stock-orders', ordersView?.variantId, ordersView?.kind],
+    enabled: !!ordersView,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_stock_orders' as never, { _variant_id: ordersView!.variantId, _kind: ordersView!.kind } as never);
+      if (error) throw error;
+      return (data ?? []) as unknown as { order_id: string; order_number: string | null; status: string; customer_name: string | null; quantity: number }[];
+    },
+  });
   const heldByVariant = flowByVariant && new Map([...flowByVariant].map(([k, v]) => [k, v.held]));
   const flowOf = (variantId?: string) => (variantId && flowByVariant?.get(variantId)) || { held: 0, held_pending: 0, held_confirmed: 0, in_transit: 0, awaiting_return: 0 };
   const heldOf = (variantId?: string) => (variantId && heldByVariant?.get(variantId)) || 0;
@@ -341,15 +351,15 @@ const Inventory = () => {
   // The big number is what is physically in the warehouse (free + held for orders not yet shipped); the colour follows what can still be sold.
   const getStockBadge = (stock: number, warehouse: number = stock) => {
     if (stock === 0) {
-      return <Badge variant="destructive">{warehouse > 0 ? `গুদামে ${warehouse} · বিক্রির জন্য শেষ` : 'স্টক শেষ'}</Badge>;
+      return <Badge variant="destructive">{warehouse > 0 ? `স্টকে ${warehouse} · নতুন অর্ডারের জন্য শেষ` : 'স্টক শেষ'}</Badge>;
     }
     if (stock <= CRITICAL_STOCK_THRESHOLD) {
-      return <Badge variant="destructive" className="bg-orange-500">গুদামে {warehouse} · কম ({stock} খালি)</Badge>;
+      return <Badge variant="destructive" className="bg-orange-500">স্টকে {warehouse} · কম</Badge>;
     }
     if (stock <= LOW_STOCK_THRESHOLD) {
-      return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">গুদামে {warehouse} · কম ({stock} খালি)</Badge>;
+      return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">স্টকে {warehouse} · কম</Badge>;
     }
-    return <Badge variant="secondary" className="bg-green-100 text-green-800">গুদামে {warehouse}</Badge>;
+    return <Badge variant="secondary" className="bg-green-100 text-green-800">স্টকে আছে {warehouse}</Badge>;
   };
 
   const handleSendLowStockAlert = async () => {
@@ -538,11 +548,24 @@ const Inventory = () => {
                         <TableCell>
                           {getStockBadge(pv.stock, pv.stock + heldOf(pv.id))}
                           <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
-                            {flowOf(pv.id).held_pending > 0 && <div>⏳ পেন্ডিং অর্ডার (গুদামেই): {flowOf(pv.id).held_pending}</div>}
-                            {flowOf(pv.id).held_confirmed > 0 && <div>✅ কনফার্ম, শিপ বাকি (গুদামেই): {flowOf(pv.id).held_confirmed}</div>}
-                            <div>🛒 নতুন অর্ডারের জন্য খালি: {pv.stock}</div>
-                            {flowOf(pv.id).in_transit > 0 && <div>🚚 ইন ট্রানজিট (কুরিয়ারের কাছে): {flowOf(pv.id).in_transit}</div>}
-                            {flowOf(pv.id).awaiting_return > 0 && <div className="text-amber-600">↩️ রিটার্ন প্রসেসিং (রিসিভ বাকি): {flowOf(pv.id).awaiting_return}</div>}
+                            {heldOf(pv.id) > 0 && (
+                              <div>
+                                📦 অর্ডার হয়েছে, শিপ বাকি: {heldOf(pv.id)} (কনফার্ম {flowOf(pv.id).held_confirmed} · পেন্ডিং {flowOf(pv.id).held_pending}){' '}
+                                <button type="button" className="text-primary underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'held', title: 'শিপ বাকি অর্ডার (স্টকের ভেতরেই আছে)' })}>দেখুন</button>
+                              </div>
+                            )}
+                            {flowOf(pv.id).in_transit > 0 && (
+                              <div>
+                                🚚 ইন ট্রানজিট (শিপ হয়েছে): {flowOf(pv.id).in_transit}{' '}
+                                <button type="button" className="text-primary underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'in_transit', title: 'ইন ট্রানজিট অর্ডার' })}>দেখুন</button>
+                              </div>
+                            )}
+                            {flowOf(pv.id).awaiting_return > 0 && (
+                              <div className="text-amber-600">
+                                ↩️ রিটার্ন আসছে (রিসিভ বাকি): {flowOf(pv.id).awaiting_return}{' '}
+                                <button type="button" className="underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'returning', title: 'রিটার্ন আসছে, রিসিভ বাকি' })}>দেখুন</button>
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -804,6 +827,21 @@ const Inventory = () => {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!ordersView} onOpenChange={(o) => !o && setOrdersView(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{ordersView?.title}</DialogTitle></DialogHeader>
+          <div className="max-h-80 space-y-2 overflow-y-auto text-sm">
+            {viewLoading && <p className="text-muted-foreground">লোড হচ্ছে…</p>}
+            {!viewLoading && (viewOrders?.length ?? 0) === 0 && <p className="text-muted-foreground">কোনো অর্ডার নেই</p>}
+            {viewOrders?.map((o) => (
+              <div key={o.order_id} className="flex items-center justify-between rounded border p-2">
+                <span>#{o.order_number || o.order_id.slice(0, 6)} · {o.customer_name || '-'}</span>
+                <span className="text-muted-foreground">{o.status} · {o.quantity}টা</span>
+              </div>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
     </AdminLayout>

@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_stock_flow', 'admin_add_order_item', 'admin_reserve_order_stock', 'admin_purge_orders', 'staff_order_return_requests', 'staff_set_return_request'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_stock_flow', 'admin_stock_orders', 'admin_add_order_item', 'admin_reserve_order_stock', 'admin_purge_orders', 'staff_order_return_requests', 'staff_set_return_request'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -959,6 +959,16 @@ final class Functions
     }
 
     /** Inventory page: units with the courier (in transit) and units coming back that are not received yet. */
+    /** The orders behind one Inventory number (held / in_transit / returning) of one variant. */
+    public function admin_stock_orders(array $a): array
+    {
+        $this->requireStaff();
+        $id = (string) ($a['_variant_id'] ?? '');
+        $kind = in_array($a['_kind'] ?? null, ['held', 'in_transit', 'returning'], true) ? $a['_kind'] : 'held';
+
+        return Str::isUuid($id) ? \App\Support\Orders\OrderStock::ordersFor($id, $kind) : [];
+    }
+
     public function admin_stock_flow(array $a): array
     {
         $this->requireStaff();

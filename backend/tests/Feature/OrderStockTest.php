@@ -171,4 +171,18 @@ class OrderStockTest extends TestCase
         $this->order(['status' => 'delivered', 'stock_out_at' => now()], 5);
         $this->postJson('/rest/v1/rpc/admin_stock_flow', [], $h)->assertExactJson([['variant_id' => $this->variant, 'held' => 0, 'held_pending' => 0, 'held_confirmed' => 0, 'in_transit' => 2, 'awaiting_return' => 2]]);
     }
+
+    public function test_stock_orders_lists_the_orders_behind_each_number(): void
+    {
+        $h = $this->staff('staff');
+        $p = $this->order(['status' => 'pending'], 2);
+        $c = $this->order(['status' => 'confirmed'], 1);
+        $t = $this->order(['status' => 'shipped', 'stock_out_at' => now()], 3);
+        $r = $this->order(['status' => 'returned', 'stock_out_at' => now()], 1);
+        $this->order(['status' => 'delivered', 'stock_out_at' => now()], 4);
+        $ids = fn (string $kind) => collect($this->postJson('/rest/v1/rpc/admin_stock_orders', ['_variant_id' => $this->variant, '_kind' => $kind], $h)->assertOk()->json())->pluck('order_id')->sort()->values()->all();
+        $this->assertSame(collect([$p, $c])->sort()->values()->all(), $ids('held'));
+        $this->assertSame([$t], $ids('in_transit'));
+        $this->assertSame([$r], $ids('returning'));
+    }
 }
