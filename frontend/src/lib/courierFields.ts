@@ -52,6 +52,49 @@ export const COURIER_FIELDS: Record<string, CourierFieldSpec> = {
   },
 };
 
+const hook = (help?: string): CourierExtraField => ({
+  key: 'webhook_secret', label: 'Webhook Secret', secret: true,
+  help: help ?? 'নিজে একটা বানান (Generate চাপুন) আর কুরিয়ারের Webhook পেজে একই Secret দিন',
+});
+
+COURIER_FIELDS.redx.extra.push(hook());
+COURIER_FIELDS.carrybee = {
+  keyLabel: 'Client ID',
+  secretLabel: 'Client Secret',
+  sandbox: true,
+  extra: [
+    { key: 'client_context', label: 'Client Context' },
+    { key: 'store_id', label: 'Store ID' },
+    hook('Carrybee → Webhook Integration-এ একই Secret দিন'),
+  ],
+};
+COURIER_FIELDS.paperfly = {
+  keyLabel: 'Paperfly Key',
+  secretLabel: null,
+  sandbox: false,
+  extra: [
+    { key: 'username', label: 'Username (login)' },
+    { key: 'password', label: 'Password', secret: true },
+    hook('Paperfly → Developer Guide → Webhooks-এ একই Secret দিন'),
+  ],
+};
+
+/** Couriers we show as cards, whether or not a row exists yet. `booking: false` = settings and webhook secret only for now. */
+export const COURIER_CATALOG: { code: string; name: string; description: string; booking: boolean }[] = [
+  { code: 'steadfast', name: 'Steadfast', description: 'Nationwide coverage', booking: true },
+  { code: 'pathao', name: 'Pathao', description: 'Pathao Courier Merchant API', booking: true },
+  { code: 'redx', name: 'RedX', description: 'Reliable delivery service', booking: true },
+  { code: 'ecourier', name: 'eCourier', description: 'Nationwide coverage', booking: true },
+  { code: 'carrybee', name: 'Carrybee', description: 'Carrybee courier', booking: false },
+  { code: 'paperfly', name: 'Paperfly', description: 'Paperfly courier', booking: false },
+];
+
+export function randomSecret(): string {
+  const a = new Uint8Array(24);
+  crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export const specFor = (code: string): CourierFieldSpec =>
   COURIER_FIELDS[code.toLowerCase()] ?? { keyLabel: 'API Key', secretLabel: 'API Secret', sandbox: false, extra: [] };
 

@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Plus, Pencil, Trash2, Truck, Loader2, Eye, EyeOff, Copy, CheckCircle2, Webhook } from 'lucide-react';
 import CourierForm from '@/components/admin/CourierForm';
+import { COURIER_CATALOG, parseCourierConfig } from '@/lib/courierFields';
+import { testCourierConnection } from '@/lib/courierTest';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,12 +41,16 @@ const COURIER_LOGOS: Record<string, { color: string; description: string }> = {
   steadfast: { color: 'bg-blue-600', description: 'Nationwide coverage' },
   redx: { color: 'bg-orange-500', description: 'Reliable delivery service' },
   ecourier: { color: 'bg-green-600', description: 'Nationwide coverage' },
+  carrybee: { color: 'bg-yellow-500', description: 'Carrybee courier' },
+  paperfly: { color: 'bg-sky-600', description: 'Paperfly courier' },
 };
 
 const COURIER_GUIDES: Record<string, string> = {
   steadfast: 'Go to Steadfast Dashboard → Settings → Webhook → Paste Callback URL and Auth Token',
   pathao: 'Pathao Merchant Panel → Developers API → Webhook → Callback URL বসান, আর Webhook Secret-এ এই ফর্মে দেওয়া Webhook Secret-ই দিন',
   redx: 'Go to RedX Merchant Dashboard → API Settings → Webhook URL → Paste Callback URL',
+  carrybee: 'Carrybee developer panel → Webhook Integration → Callback URL ও Webhook Secret বসান, সব Events টিক দিন',
+  paperfly: 'Paperfly Developer Guide → Webhooks → Endpoint URL ও Secret বসান, সব Events Select All করুন',
   ecourier: 'eCourier-তে webhook নেই — অর্ডারের স্ট্যাটাস প্রতি কয়েক মিনিটে নিজে থেকে চেক হয় (অটো আপডেট)',
 };
 
@@ -126,6 +132,7 @@ const CouriersSettings = () => {
   const handleCloseForm = () => {
     setIsFormOpen(false);
     setEditingCourier(null);
+    setPresetCode(undefined);
   };
 
   const toggleSecretVisibility = (courierId: string) => {
@@ -143,28 +150,20 @@ const CouriersSettings = () => {
   };
 
   const [testing, setTesting] = useState<string | null>(null);
+  const [presetCode, setPresetCode] = useState<string | undefined>(undefined);
   const testConnection = async (courierCode: string) => {
     setTesting(courierCode);
-    try {
-      const res = await fetch(WEBHOOK_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${AUTH_TOKEN}`,
-        },
-        body: JSON.stringify({ test: true, courier: courierCode }),
-      });
-      if (res.ok) {
-        toast({ title: 'Connection successful!', description: 'Webhook endpoint is reachable.' });
-      } else {
-        toast({ title: 'Connection failed', description: `Status: ${res.status}`, variant: 'destructive' });
-      }
-    } catch (err: any) {
-      toast({ title: 'Connection failed', description: err.message, variant: 'destructive' });
-    } finally {
-      setTesting(null);
-    }
+    const r = await testCourierConnection(courierCode);
+    toast(r.ok ? { title: 'সংযোগ ঠিক আছে', description: r.message } : { title: 'সংযোগ হয়নি', description: r.message, variant: 'destructive' });
+    setTesting(null);
   };
+
+  // Every known courier is a card (even before it is set up); extra rows the admin added stay too.
+  const known = new Set(COURIER_CATALOG.map((c) => c.code));
+  const cards = [
+    ...COURIER_CATALOG.map((c) => ({ catalog: c, row: couriers?.find((r) => r.code.toLowerCase() === c.code) ?? null })),
+    ...(couriers ?? []).filter((r) => !known.has(r.code.toLowerCase())).map((r) => ({ catalog: null, row: r })),
+  ];
 
   if (isLoading) {
     return (
@@ -195,9 +194,36 @@ const CouriersSettings = () => {
           </Button>
         </CardHeader>
         <CardContent>
-          {couriers && couriers.length > 0 ? (
+          {(
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {couriers.map((courier) => {
+              {cards.map(({ catalog, row }) => {
+                if (!row && catalog) {
+                  return (
+                    <Card key={catalog.code} className="relative opacity-90">
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center gap-3">
+                          <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${COURIER_LOGOS[catalog.code]?.color ?? 'bg-gray-500'} text-white`}>
+                            <Truck className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <CardTitle className="text-base">{catalog.name}</CardTitle>
+                            <Badge variant="secondary" className="mt-1">Not set up</Badge>
+                          </div>
+                        </div>
+                        <CardDescription className="mt-2">{catalog.description}</CardDescription>
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        <Button className="w-full" variant="outline" onClick={() => { setPresetCode(catalog.code); setEditingCourier(null); setIsFormOpen(true); }}>
+                          <Plus className="mr-2 h-4 w-4" />
+                          Set up {catalog.name}
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  );
+                }
+                const courier = row as Courier;
+
+                const cfg = parseCourierConfig(courier.config);
                 const config = COURIER_LOGOS[courier.code.toLowerCase()] || {
                   color: 'bg-gray-500',
                   description: 'Courier service',
@@ -307,6 +333,28 @@ const CouriersSettings = () => {
                         </div>
                         )}
 
+                        {courier.code.toLowerCase() !== 'steadfast' && (
+                          <div className="space-y-1">
+                            <Label className="text-xs text-muted-foreground">Webhook Secret</Label>
+                            <div className="flex items-center gap-1">
+                              <Input readOnly value={cfg.values.webhook_secret ? (isSecretVisible ? cfg.values.webhook_secret : '••••••••••••') : 'Edit থেকে Generate করুন'} className="text-xs h-7 rounded-md font-mono" />
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7 shrink-0"
+                                disabled={!cfg.values.webhook_secret}
+                                onClick={() => copyToClipboard(cfg.values.webhook_secret, 'Webhook Secret')}
+                              >
+                                <Copy className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {catalog && !catalog.booking && (
+                          <Badge variant="outline" className="text-[10px]">বুকিং/স্ট্যাটাস সিঙ্ক শীঘ্রই — আগে সেটিংস সেভ করে রাখুন</Badge>
+                        )}
+
                         <p className="text-xs text-muted-foreground italic">
                           {COURIER_GUIDES[courier.code.toLowerCase()] || 'Paste these in your courier dashboard webhook settings'}
                         </p>
@@ -349,18 +397,6 @@ const CouriersSettings = () => {
                 );
               })}
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <Truck className="h-12 w-12 text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-semibold">No Couriers Configured</h3>
-              <p className="mt-2 text-muted-foreground">
-                Add your first courier to start managing deliveries
-              </p>
-              <Button className="mt-4" onClick={() => setIsFormOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" />
-                Add Courier
-              </Button>
-            </div>
           )}
         </CardContent>
       </Card>
@@ -369,6 +405,7 @@ const CouriersSettings = () => {
         open={isFormOpen}
         onClose={handleCloseForm}
         courier={editingCourier}
+        presetCode={presetCode}
       />
 
       <AlertDialog open={!!deletingCourier} onOpenChange={() => setDeletingCourier(null)}>
