@@ -35,7 +35,7 @@ final class CourierSync
             if ($orderIds !== []) {
                 $q->whereIn('id', $orderIds);
             }
-            $rows = $q->get(['id', 'return_status', 'courier_id'])
+            $rows = $q->get(['id', 'return_status', 'courier_id', 'courier_invoice'])
                 ->filter(fn ($r) => strtolower((string) ($couriers[$r->courier_id]->code ?? '')) === 'steadfast')->values()->all();
             $texts = self::steadfastTrackings($rows, $couriers);
             $returns = CourierReturn::runPass($rows, fn ($o) => $texts[$o->id] ?? null);
@@ -61,6 +61,10 @@ final class CourierSync
             }
             if ($send === []) {
                 continue;
+            }
+            $invoiceOf = [];
+            foreach ($group as $o) {
+                $invoiceOf[$o->id] = (string) ($o->courier_invoice ?: $o->id);
             }
             $responses = Http::pool(fn (Pool $pool) => array_map(fn ($id) => $pool->as($id)->timeout(10)
                 ->withHeaders(['Api-Key' => $send[$id]->api_key, 'Secret-Key' => $send[$id]->api_secret])

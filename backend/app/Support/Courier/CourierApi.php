@@ -205,7 +205,7 @@ final class CourierApi
         // Steadfast answers malformed input with an HTML HTTP 500, so send exactly what its docs allow:
         // invoice = letters/digits/-/_ only, 11-digit phone, whole-taka COD, address <= 250 chars.
         $payload = [
-            'invoice' => preg_replace('/[^A-Za-z0-9_\-]/', '', (string) ($req['order_id'] ?? '')) ?: null,
+            'invoice' => preg_replace('/[^A-Za-z0-9_\-]/', '', (string) self::or($req['invoice_ref'] ?? null, $req['order_id'] ?? '')) ?: null,
             'recipient_name' => mb_substr(trim((string) ($req['recipient_name'] ?? '')), 0, 100),
             'recipient_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
             'recipient_address' => mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($req['recipient_address'] ?? ''))), 0, 250),

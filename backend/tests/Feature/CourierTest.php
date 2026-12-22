@@ -64,7 +64,7 @@ class CourierTest extends TestCase
         $this->book()->assertOk()->assertExactJson(['success' => true, 'consignment_id' => '1234567', 'tracking_code' => 'SFR9', 'courier' => 'Steadfast']);
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://portal.packzy.com/api/v1/create_order'
             && $r->hasHeader('Api-Key', 'SF-KEY') && $r->hasHeader('Secret-Key', 'SF-SECRET')
-            && $r['invoice'] === $this->order && $r['recipient_phone'] === '01712345678' && $r['cod_amount'] === 1060
+            && $r['invoice'] === '185' && $r['recipient_phone'] === '01712345678' && $r['cod_amount'] === 1060
             && $r['note'] === 'Call before delivery');
         $o = DB::table('orders')->where('id', $this->order)->first();
         $this->assertSame(['shipped', '1234567', 'SFR9', 'steadfast'],
@@ -79,6 +79,17 @@ class CourierTest extends TestCase
         $this->book(['recipient_address' => str_repeat('ঢাকা, মিরপুর ', 40), 'recipient_phone' => '+880 1712-345678'])->assertOk();
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create_order') && is_int($r['cod_amount'])
             && mb_strlen($r['recipient_address']) <= 250 && $r['recipient_phone'] === '01712345678' && preg_match('/^[A-Za-z0-9_-]+$/', $r['invoice']) === 1);
+    }
+
+    public function test_steadfast_gets_our_order_number_as_invoice_and_it_is_remembered(): void
+    {
+        Http::fake(['portal.packzy.com/*' => Http::response(['status' => 200, 'consignment' => ['consignment_id' => 55, 'tracking_code' => 'T55']])]);
+        $this->book()->assertOk();
+        $this->assertSame('185', DB::table('orders')->where('id', $this->order)->value('courier_invoice'));
+        // Booking the same order again must not repeat the invoice the courier already has.
+        $this->book()->assertOk();
+        $again = DB::table('orders')->where('id', $this->order)->value('courier_invoice');
+        $this->assertMatchesRegularExpression('/^185-\d{1,5}$/', $again);
     }
 
     public function test_cod_is_the_saved_total_minus_a_paid_advance(): void
