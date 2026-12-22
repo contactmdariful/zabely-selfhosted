@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { CSSProperties, ReactNode, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useState } from 'react';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,12 @@ const AdminLayout = ({ children, scrollMain = false, hideBreadcrumb = false }: A
   const isMobile = useIsMobile();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  // Marks <body> so the admin-only popup rules in index.css apply (dialogs are portaled out of this tree).
+  useEffect(() => {
+    document.body.classList.add('admin-area');
+    return () => document.body.classList.remove('admin-area');
+  }, []);
 
   if (isMobile) {
     return (

@@ -784,3 +784,13 @@ body:has([data-cart-panel][data-state="open"]) .product-sticky-bar {
 .rich-description div[data-spacer="sm"] { height: 1rem; }
 .rich-description div[data-spacer="md"] { height: 2rem; }
 .rich-description div[data-spacer="lg"] { height: 3.5rem; }
+
+/* Admin popups: never wider/taller than the screen; content scrolls inside (phones + small windows). */
+body.admin-area :is([role="dialog"], [role="alertdialog"]) { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); overflow-y: auto; overflow-x: hidden; grid-template-columns: minmax(0, 1fr); }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(.grid > *, form, section) { min-width: 0; }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(input, textarea, select, img, video) { max-width: 100%; }
+body.admin-area :is([role="dialog"], [role="alertdialog"]) :is(table) { min-width: revert; }
+body.admin-area [role="dialog"] .overflow-x-auto { max-width: 100%; }
+@media (max-width: 639px) {
+  body.admin-area :is([role="dialog"], [role="alertdialog"]):not([data-side]) { padding: 1rem; width: calc(100vw - 1rem); }
+}

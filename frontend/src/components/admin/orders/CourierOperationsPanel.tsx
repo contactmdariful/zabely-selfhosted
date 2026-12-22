@@ -107,7 +107,7 @@ export default function CourierOperationsPanel({ orderId, orderTotal, orderStatu
         <Button variant="outline" size="sm" onClick={() => detailsQuery.refetch()}>Retry tracking details</Button>
       </div>}
 
-      <dl className="grid grid-cols-3 gap-2 rounded-md bg-muted/50 p-3 text-sm" aria-label="Courier COD">
+      <dl className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3 rounded-md bg-muted/50 p-3 text-sm" aria-label="Courier COD">
         <div><dt className="text-xs text-muted-foreground">Order Total</dt><dd className="font-medium">{money(breakdown?.order_total ?? orderTotal)}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Advance Paid</dt><dd className="font-medium">{money(breakdown?.advance_paid)}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Courier COD</dt><dd className="font-semibold">{money(expectedCod)}</dd></div>
