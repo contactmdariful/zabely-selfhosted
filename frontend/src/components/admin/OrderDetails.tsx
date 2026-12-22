@@ -394,37 +394,9 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
     setRemovingItemId(item.id);
 
     try {
-      // 1. Restore stock in product_variants
-      const variant = await findVariant(item.product_id, item.size, (item as any).color);
-      if (variant) {
-        await supabase
-          .from('product_variants')
-          .update({ stock: variant.stock + item.quantity })
-          .eq('id', variant.id);
-      }
-
-      // 2. Delete the order item
-      const { error: deleteError } = await supabase
-        .from('order_items')
-        .delete()
-        .eq('id', item.id);
-
-      if (deleteError) throw deleteError;
-
-      // 3. Recalculate order totals
-      const remainingItems = orderItems.filter(i => i.id !== item.id);
-      const newSubtotal = remainingItems.reduce((sum, i) => sum + Number(i.total), 0);
-      const newTotal = newSubtotal + Number(order.shipping_cost) - Number(order.discount_amount || 0);
-
-      const { error: updateError } = await supabase
-        .from('orders')
-        .update({
-          subtotal: newSubtotal,
-          total: Math.max(0, newTotal),
-        })
-        .eq('id', order.id);
-
-      if (updateError) throw updateError;
+      // The server puts the unit back (logged) and recalculates the totals; only Pending/Confirmed, not-yet-booked orders can change.
+      const { error: rpcError } = await (supabase.rpc as any)('admin_remove_order_item', { _order_id: order.id, _item_id: item.id });
+      if (rpcError) throw rpcError;
 
       toast({
         title: 'Item removed',
@@ -436,7 +408,7 @@ const OrderDetails = ({ order, onClose, layout = 'dialog' }: OrderDetailsProps) 
       console.error('Error removing item:', error);
       toast({
         title: 'Error',
-        description: 'Failed to remove item. Please try again.',
+        description: error instanceof Error && error.message ? error.message : (error as { message?: string })?.message || 'Failed to remove item. Please try again.',
         variant: 'destructive',
       });
     } finally {

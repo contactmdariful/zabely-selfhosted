@@ -124,4 +124,51 @@ class OrderStockTest extends TestCase
         // REST delete stays refused
         $this->deleteJson("/rest/v1/orders?id=eq.$notTrash", [], $this->staff('super_admin'))->assertStatus(403);
     }
+
+    public function test_staff_item_edits_move_stock_with_a_history_row(): void
+    {
+        $h = $this->staff('staff');
+        $id = $this->order(['status' => 'confirmed'], 1); // 8 in stock, as if 1 already taken
+        $this->postJson('/rest/v1/rpc/admin_add_order_item', ['_order_id' => $id, '_product_id' => $this->prod, '_size' => '', '_color' => '', '_quantity' => 2], $h)->assertOk();
+        $this->assertSame(6, $this->stock());
+        $this->assertSame('order_item_added', DB::table('stock_adjustments')->where('variant_id', $this->variant)->value('reason'));
+        $this->assertSame(1, DB::table('order_items')->where('order_id', $id)->where('quantity', 2)->count());
+
+        $this->postJson('/rest/v1/rpc/admin_add_order_item', ['_order_id' => $id, '_product_id' => $this->prod, '_quantity' => 50], $h)->assertStatus(400);
+        $this->assertSame(6, $this->stock());
+
+        $item = DB::table('order_items')->where('order_id', $id)->where('quantity', 2)->value('id');
+        $this->postJson('/rest/v1/rpc/admin_remove_order_item', ['_order_id' => $id, '_item_id' => $item], $h)->assertOk();
+        $this->assertSame(8, $this->stock());
+        $this->assertSame(['order_item_added', 'order_item_removed'], DB::table('stock_adjustments')->orderBy('created_at')->pluck('reason')->all());
+
+        // a booked order cannot be edited any more
+        DB::table('orders')->where('id', $id)->update(['consignment_id' => 'X1']);
+        $this->postJson('/rest/v1/rpc/admin_add_order_item', ['_order_id' => $id, '_product_id' => $this->prod, '_quantity' => 1], $h)->assertStatus(400);
+    }
+
+    public function test_staff_made_order_reserves_stock_once_and_refuses_when_short(): void
+    {
+        $h = $this->staff('staff');
+        $id = $this->order(['status' => 'confirmed'], 3);
+        $this->postJson('/rest/v1/rpc/admin_reserve_order_stock', ['_order_id' => $id], $h)->assertOk()->assertJson(['units' => 3]);
+        $this->assertSame(5, $this->stock());
+        $this->postJson('/rest/v1/rpc/admin_reserve_order_stock', ['_order_id' => $id], $h)->assertStatus(400);
+        $this->assertSame(5, $this->stock());
+
+        $big = $this->order(['status' => 'confirmed'], 9);
+        $this->postJson('/rest/v1/rpc/admin_reserve_order_stock', ['_order_id' => $big], $h)->assertStatus(400);
+        $this->assertSame(5, $this->stock());
+    }
+
+    public function test_stock_flow_counts_in_transit_and_returns_not_yet_received(): void
+    {
+        $h = $this->staff('staff');
+        $this->order(['status' => 'shipped', 'stock_out_at' => now()], 2);
+        $this->order(['status' => 'returned', 'stock_out_at' => now()], 1);
+        $this->order(['status' => 'returned', 'stock_out_at' => now(), 'return_status' => 'inspected'], 4);
+        $this->order(['status' => 'cancelled', 'stock_out_at' => now(), 'consignment_id' => 'C1'], 1);
+        $this->order(['status' => 'delivered', 'stock_out_at' => now()], 5);
+        $this->postJson('/rest/v1/rpc/admin_stock_flow', [], $h)->assertExactJson([['variant_id' => $this->variant, 'held' => 0, 'in_transit' => 2, 'awaiting_return' => 2]]);
+    }
 }
