@@ -23,7 +23,13 @@ class CourierTest extends TestCase
         parent::setUp();
         TableMeta::flush();
         foreach ([['steadfast', 'SF-KEY', 'SF-SECRET'], ['pathao', 'client-id', 'client-secret'], ['redx', 'RX-TOKEN', null]] as [$code, $key, $secret]) {
-            DB::table('couriers')->insert(['id' => (string) Str::uuid(), 'name' => ucfirst($code), 'code' => $code, 'api_key' => $key, 'api_secret' => $secret, 'is_active' => 1]);
+            $config = match ($code) {
+                'pathao' => ['username' => 'shop@example.com', 'password' => 'pw', 'store_id' => 99],
+                'redx' => ['default_area_id' => 1, 'default_area_name' => 'Dhaka'],
+                default => null,
+            };
+            DB::table('couriers')->insert(['id' => (string) Str::uuid(), 'name' => ucfirst($code), 'code' => $code, 'api_key' => $key, 'api_secret' => $secret,
+                'is_active' => 1, 'config' => $config ? json_encode($config) : null]);
         }
         $customer = (string) Str::uuid();
         DB::table('customers')->insert(['id' => $customer, 'name' => 'Rahim', 'phone' => '8801712345678']);
@@ -99,14 +105,14 @@ class CourierTest extends TestCase
             'api-hermes.pathao.com/aladdin/api/v1/orders' => Http::response(['data' => ['consignment_id' => 'DL2511PA']]),
             'openapi.redx.com.bd/*' => Http::response(['tracking_id' => 25115566]),
         ]);
-        $this->book(['courier_code' => 'pathao', 'store_id' => 99])->assertOk()->assertJson(['consignment_id' => 'DL2511PA', 'tracking_code' => 'DL2511PA']);
+        $this->book(['courier_code' => 'pathao'])->assertOk()->assertJson(['consignment_id' => 'DL2511PA', 'tracking_code' => 'DL2511PA']);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/orders') && $r->hasHeader('Authorization', 'Bearer PT')
-            && $r['recipient_city'] === 1 && $r['delivery_type'] === 48 && $r['item_weight'] === 0.5 && $r['store_id'] === 99
+            && ! isset($r['recipient_city']) && $r['delivery_type'] === 48 && $r['item_weight'] === 0.5 && $r['store_id'] === 99
             && $r['merchant_order_id'] === $this->order);
         $this->book(['courier_code' => 'redx'])->assertOk()->assertJson(['consignment_id' => '25115566']);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'redx') && $r->hasHeader('API-ACCESS-TOKEN', 'Bearer RX-TOKEN')
-            && $r['cash_collection_amount'] === '1060' && $r['parcel_weight'] === '500' && $r['delivery_area'] === 'Dhaka'
-            && json_decode($r['parcel_details_json'], true) === [['name' => 'Zabely.com Items', 'category' => 'Fashion', 'value' => 1060]]);
+            && $r['cash_collection_amount'] === '1060' && $r['parcel_weight'] === 500 && $r['delivery_area'] === 'Dhaka'
+            && $r['parcel_details_json'] === [['name' => 'Order items', 'category' => 'General', 'value' => 1060]]);
     }
 
     public function test_tracking(): void
@@ -137,5 +143,33 @@ class CourierTest extends TestCase
         $this->assertSame('01712345678', CourierApi::normalizeBDPhone('+880 1712-345678'));
         $this->assertSame('01712345678', CourierApi::normalizeBDPhone('01712345678'));
         $this->assertSame('1712345678', CourierApi::normalizeBDPhone('1712345678'));
+    }
+
+    public function test_pathao_login_uses_username_and_password_and_reports_failures(): void
+    {
+        Http::fake(['api-hermes.pathao.com/aladdin/api/v1/issue-token' => Http::response(['message' => 'Invalid credentials'], 401)]);
+        $this->book(['courier_code' => 'pathao'])->assertStatus(500);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/issue-token') && $r['grant_type'] === 'password'
+            && $r['username'] === 'shop@example.com' && $r['password'] === 'pw' && $r['client_id'] === 'client-id');
+        $this->assertSame('confirmed', DB::table('orders')->where('id', $this->order)->value('status'));
+    }
+
+    public function test_ecourier_booking(): void
+    {
+        DB::table('couriers')->insert(['id' => (string) Str::uuid(), 'name' => 'eCourier', 'code' => 'ecourier', 'api_key' => 'EK', 'api_secret' => 'ES', 'is_active' => 1,
+            'config' => json_encode(['user_id' => 'U1', 'default_city' => 'Dhaka', 'default_thana' => 'Mirpur', 'default_area' => 'Mirpur 10', 'default_zip' => '1216', 'package_code' => '0001'])]);
+        Http::fake(['backoffice.ecourier.com.bd/api/order-place' => Http::response(['errors' => [], 'response_code' => 200, 'message' => 'Order Submitted', 'ID' => 'ECR55'])]);
+        $this->book(['courier_code' => 'ecourier'])->assertOk()->assertJson(['consignment_id' => 'ECR55']);
+        Http::assertSent(fn (HttpRequest $r) => $r->hasHeader('API-KEY', 'EK') && $r->hasHeader('USER-ID', 'U1') && $r['payment_method'] === 'COD'
+            && $r['product_price'] === 1060 && $r['recipient_mobile'] === '01712345678' && $r['package_code'] === '0001');
+    }
+
+    public function test_ecourier_without_required_settings_says_what_is_missing(): void
+    {
+        DB::table('couriers')->insert(['id' => (string) Str::uuid(), 'name' => 'eCourier', 'code' => 'ecourier', 'api_key' => 'EK', 'api_secret' => 'ES', 'is_active' => 1,
+            'config' => json_encode(['user_id' => 'U1'])]);
+        Http::fake();
+        $this->book(['courier_code' => 'ecourier'])->assertStatus(500);
+        Http::assertNothingSent();
     }
 }

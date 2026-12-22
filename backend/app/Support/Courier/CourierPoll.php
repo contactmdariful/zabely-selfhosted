@@ -175,50 +175,59 @@ final class CourierPoll
         return $results;
     }
 
-    /** @return ?array{url: string, headers: array<string, string>} */
+    /** @return ?array{url: string, headers: array<string, string>, method?: string, body?: array} */
     private function request(array $order, string $code): ?array
     {
         $c = $this->couriers[$order['courier_id']] ?? null;
-        if (! $c || ! $c->api_key || ($code !== 'redx' && ! $c->api_secret)) {
+        if (! $c || ! $c->api_key) {
             return null;
         }
+        $cfg = CourierConfig::fromRow($c);
         if ($code === 'pathao') {
-            $token = $this->pathaoToken($c);
+            $token = $this->pathaoToken($c->id, $cfg);
             if (! $token) {
-                unset($this->pathaoTokens[$c->id]);
-
                 return null;
             }
 
-            return ['url' => CourierApi::PATHAO.'/aladdin/api/v1/orders/'.rawurlencode($order['consignment_id']),
+            return ['url' => CourierApi::pathaoBase($cfg).'/aladdin/api/v1/orders/'.rawurlencode($order['consignment_id']).'/info',
                 'headers' => ['Authorization' => "Bearer $token", 'Accept' => 'application/json']];
         }
         if ($code === 'steadfast') {
+            if (! $c->api_secret) {
+                return null;
+            }
             $url = $order['tracking_code']
                 ? CourierApi::STEADFAST.'/status_by_trackingcode/'.rawurlencode($order['tracking_code'])
                 : CourierApi::STEADFAST.'/status_by_cid/'.rawurlencode($order['consignment_id']);
 
             return ['url' => $url, 'headers' => ['Api-Key' => $c->api_key, 'Secret-Key' => $c->api_secret]];
         }
+        if ($code === 'ecourier') {
+            try {
+                $h = CourierApi::ecourierHeaders($cfg);
+            } catch (\Throwable) {
+                return null;
+            }
 
-        return ['url' => CourierApi::REDX.'/parcel/track/'.rawurlencode($order['consignment_id']),
+            return ['url' => CourierApi::ecourierBase($cfg).'/track', 'headers' => $h + ['Accept' => 'application/json'],
+                'method' => 'POST', 'body' => ['ecr' => $order['consignment_id']]];
+        }
+
+        return ['url' => CourierApi::redxBase($cfg).'/parcel/info/'.rawurlencode($order['consignment_id']),
             'headers' => ['API-ACCESS-TOKEN' => 'Bearer '.$c->api_key]];
     }
 
-    private function pathaoToken(object $c): ?string
+    private function pathaoToken(string $id, array $cfg): ?string
     {
-        if (! array_key_exists($c->id, $this->pathaoTokens)) {
+        if (! array_key_exists($id, $this->pathaoTokens)) {
             try {
-                $r = Http::timeout($this->opts['timeoutMs'] / 1000)->asJson()->post(CourierApi::PATHAO.'/aladdin/api/v1/issue-token',
-                    ['client_id' => $c->api_key, 'client_secret' => $c->api_secret, 'grant_type' => 'client_credentials']);
-                $t = $r->successful() ? ($r->json('access_token') ?? '') : '';
-                $this->pathaoTokens[$c->id] = is_scalar($t) && (string) $t !== '' ? (string) $t : null;
+                $this->pathaoTokens[$id] = CourierApi::pathaoToken($cfg);
             } catch (\Throwable) {
-                $this->pathaoTokens[$c->id] = null;
+                $this->pathaoTokens[$id] = null;
             }
         }
 
-        return $this->pathaoTokens[$c->id];
+        return $this->pathaoTokens[$id];
     }
 
     /** @param array<int, array{url: string, headers: array}> $requests @return array<int, HttpResponse|\Throwable> */
@@ -230,7 +239,13 @@ final class CourierPoll
         $timeout = $this->opts['timeoutMs'] / 1000;
         $keys = array_keys($requests);
         $responses = Http::pool(function (Pool $pool) use ($requests, $keys, $timeout) {
-            return array_map(fn ($k) => $pool->as((string) $k)->timeout($timeout)->withHeaders($requests[$k]['headers'])->get($requests[$k]['url']), $keys);
+            return array_map(function ($k) use ($pool, $requests, $timeout) {
+                $r = $pool->as((string) $k)->timeout($timeout)->withHeaders($requests[$k]['headers']);
+
+                return ($requests[$k]['method'] ?? 'GET') === 'POST'
+                    ? $r->asJson()->post($requests[$k]['url'], $requests[$k]['body'] ?? [])
+                    : $r->get($requests[$k]['url']);
+            }, $keys);
         });
         $out = [];
         foreach ($keys as $k) {
@@ -257,6 +272,7 @@ final class CourierPoll
         $raw = match ($code) {
             'pathao' => is_array($data) && is_array($data['data'] ?? null) ? ($data['data']['order_status'] ?? null) : null,
             'steadfast' => is_array($data) ? ($data['delivery_status'] ?? null) : null,
+            'ecourier' => CourierApi::ecourierStatus($data),
             default => is_array($data) && is_array($data['parcel'] ?? null) ? ($data['parcel']['status'] ?? null) : null,
         };
 

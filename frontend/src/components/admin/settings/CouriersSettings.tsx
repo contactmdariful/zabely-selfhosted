@@ -28,6 +28,7 @@ interface Courier {
   code: string;
   api_key: string | null;
   api_secret: string | null;
+  config?: unknown;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -37,12 +38,14 @@ const COURIER_LOGOS: Record<string, { color: string; description: string }> = {
   pathao: { color: 'bg-red-500', description: 'Fast delivery within Dhaka' },
   steadfast: { color: 'bg-blue-600', description: 'Nationwide coverage' },
   redx: { color: 'bg-orange-500', description: 'Reliable delivery service' },
+  ecourier: { color: 'bg-green-600', description: 'Nationwide coverage' },
 };
 
 const COURIER_GUIDES: Record<string, string> = {
   steadfast: 'Go to Steadfast Dashboard → Settings → Webhook → Paste Callback URL and Auth Token',
-  pathao: 'Go to Pathao Merchant Panel → Settings → Webhook → Paste Callback URL',
+  pathao: 'Pathao Merchant Panel → Developers API → Webhook → Callback URL বসান, আর Webhook Secret-এ এই ফর্মে দেওয়া Webhook Secret-ই দিন',
   redx: 'Go to RedX Merchant Dashboard → API Settings → Webhook URL → Paste Callback URL',
+  ecourier: 'eCourier-তে webhook নেই — অর্ডারের স্ট্যাটাস প্রতি কয়েক মিনিটে নিজে থেকে চেক হয় (অটো আপডেট)',
 };
 
 const WEBHOOK_URL = `${BACKEND_URL}/functions/v1/courier-webhook`;

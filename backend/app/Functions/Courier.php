@@ -3,6 +3,7 @@
 namespace App\Functions;
 
 use App\Support\Courier\CourierApi;
+use App\Support\Courier\CourierConfig;
 use App\Support\Db\Rows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,10 @@ final class Courier extends EdgeFunction
                     return $this->json(['error' => "Courier $code not found or inactive"], 404);
                 }
 
-                return $this->json(['success' => true, 'areas' => [], 'message' => 'Area fetching for specific courier not yet implemented']);
+                return $this->json($this->lists($courier, (string) $request->query('what', ''), (string) $request->query('parent', ''), $request->query()));
+            }
+            if ($action === 'test' && $request->isMethod('POST')) {
+                return $this->test($this->body($request));
             }
 
             return $this->json(['error' => 'Invalid action'], 400);
@@ -98,11 +102,12 @@ final class Courier extends EdgeFunction
         if (! $courier) {
             return $this->json(['error' => "Courier $code not found or inactive"], 404);
         }
-        $config = ['api_key' => $courier->api_key, 'api_secret' => $courier->api_secret];
+        $config = CourierConfig::fromRow($courier);
         $result = match (strtolower($code)) {
             'pathao' => CourierApi::createPathao($config, $body),
             'steadfast' => CourierApi::createSteadfast($config, $body),
             'redx' => CourierApi::createRedx($config, $body),
+            'ecourier' => CourierApi::createEcourier($config, $body),
             default => null,
         };
         if ($result === null) {
@@ -127,7 +132,7 @@ final class Courier extends EdgeFunction
         if (! $courier) {
             return $this->json(['error' => "Courier $code not found"], 404);
         }
-        $config = ['api_key' => $courier->api_key, 'api_secret' => $courier->api_secret];
+        $config = CourierConfig::fromRow($courier);
         $consignmentId = $body['consignment_id'] ?? null;
         $trackingCode = $body['tracking_code'] ?? null;
         $id = (string) ($consignmentId ?: ($trackingCode ?: ''));
@@ -135,6 +140,7 @@ final class Courier extends EdgeFunction
             'pathao' => CourierApi::trackPathao($config, $id),
             'steadfast' => CourierApi::trackSteadfast($config, $id, $trackingCode ?: null),
             'redx' => CourierApi::trackRedx($config, $id),
+            'ecourier' => CourierApi::trackEcourier($config, $id),
             default => null,
         };
         if ($result === null) {
@@ -142,6 +148,59 @@ final class Courier extends EdgeFunction
         }
 
         return $this->json(['success' => true, 'status' => $result['status'], 'details' => $result['details'], 'courier' => $code]);
+    }
+
+    /** Lookup lists the admin settings page needs (stores, cities, zones, areas, packages). */
+    private function lists(object $courier, string $what, string $parent, array $q): array
+    {
+        $config = CourierConfig::fromRow($courier);
+        $code = strtolower((string) $courier->code);
+        try {
+            $items = match ($code) {
+                'pathao' => CourierApi::pathaoList($config, $what ?: 'stores', $parent ?: null),
+                'redx' => CourierApi::redxAreas($config),
+                'ecourier' => CourierApi::ecourierList($config, $what ?: 'cities', array_filter([
+                    'city' => $q['city'] ?? null, 'thana' => $q['thana'] ?? null, 'postcode' => $q['postcode'] ?? null,
+                ])),
+                default => null,
+            };
+        } catch (\Throwable $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+        if ($items === null) {
+            return ['success' => true, 'areas' => [], 'message' => 'এই কুরিয়ারের জন্য তালিকা নেই'];
+        }
+
+        return ['success' => true, 'areas' => $items];
+    }
+
+    /** "Test connection": logs in / calls a read-only endpoint with the saved credentials. */
+    private function test(array $body): Response
+    {
+        $code = strtolower($this->code($body));
+        $courier = DB::table('couriers')->where('code', $code)->first();
+        if (! $courier) {
+            return $this->json(['success' => false, 'error' => "Courier $code not found"]);
+        }
+        $config = CourierConfig::fromRow($courier);
+        try {
+            $msg = match ($code) {
+                'pathao' => (function () use ($config) {
+                    CourierApi::pathaoToken($config, true);
+                    $n = count(CourierApi::pathaoList($config, 'stores'));
+
+                    return "Pathao লগইন সফল — $n টি Store পাওয়া গেছে";
+                })(),
+                'redx' => count(CourierApi::redxAreas($config)).' টি delivery area পাওয়া গেছে — RedX সংযোগ ঠিক আছে',
+                'ecourier' => count(CourierApi::ecourierList($config, 'packages')).' টি package পাওয়া গেছে — eCourier সংযোগ ঠিক আছে',
+                'steadfast' => CourierApi::steadfastBalance($config),
+                default => throw new \RuntimeException('এই কুরিয়ারের টেস্ট নেই'),
+            };
+        } catch (\Throwable $e) {
+            return $this->json(['success' => false, 'error' => $e->getMessage()]);
+        }
+
+        return $this->json(['success' => true, 'message' => $msg]);
     }
 
     private function body(Request $request): array

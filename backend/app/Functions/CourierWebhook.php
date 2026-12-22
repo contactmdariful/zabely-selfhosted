@@ -3,6 +3,7 @@
 namespace App\Functions;
 
 use App\Support\Courier\CourierApi;
+use App\Support\Courier\CourierConfig;
 use App\Support\Courier\CourierDb;
 use App\Support\Courier\CourierReturn;
 use App\Support\Courier\CourierStatus;
@@ -46,6 +47,29 @@ final class CourierWebhook extends EdgeFunction
 
     public function handle(Request $request, string $subpath): Response
     {
+        $res = $this->process($request, $subpath);
+        // Pathao's integration check wants its secret echoed back in this header on every answer.
+        $parts = explode('/', trim($subpath, '/'));
+        if ($request->header('x-pathao-signature') || end($parts) === 'pathao') {
+            $secret = $this->pathaoSecrets()[0] ?? null;
+            if ($secret && $request->header('x-pathao-signature') && $this->verify($request, $request->getContent(), 'pathao', $this->pathaoSecrets())) {
+                $res->headers->set('X-Pathao-Merchant-Webhook-Integration-Secret', $secret);
+            }
+        }
+
+        return $res;
+    }
+
+    /** @return list<string> webhook secrets saved for Pathao: the dedicated one first, then the API secret */
+    private function pathaoSecrets(): array
+    {
+        $row = DB::table('couriers')->where('code', 'pathao')->where('is_active', 1)->first(['api_secret', 'config']);
+
+        return $row ? array_values(array_filter([CourierConfig::str(CourierConfig::fromRow($row)['x'], 'webhook_secret'), (string) $row->api_secret])) : [];
+    }
+
+    private function process(Request $request, string $subpath): Response
+    {
         if (! $request->isMethod('POST')) {
             return $this->json(['error' => 'Method not allowed'], 405);
         }
@@ -74,7 +98,7 @@ final class CourierWebhook extends EdgeFunction
                 return $this->json(['error' => 'Unable to determine courier source'], 400);
             }
             $config = DB::table('couriers')->where('code', $courier)->where('is_active', 1)->first(['api_key', 'api_secret']);
-            $valid = $this->verify($request, $text, $courier, $config->api_secret ?? null);
+            $valid = $this->verify($request, $text, $courier, $courier === 'pathao' ? $this->pathaoSecrets() : ($config->api_secret ?? null));
             $this->log = $valid && CourierStatus::isProvider($courier)
                 ? ['source' => $courier, 'auth' => 'verified']
                 : ['source' => 'unknown', 'auth' => $valid ? 'not_established' : 'failed'];
@@ -87,6 +111,10 @@ final class CourierWebhook extends EdgeFunction
                 return $this->json(['error' => 'Invalid signature'], 401);
             }
 
+            // Pathao's "set up integration" ping: acknowledged with 202 once the secret checked out.
+            if ($courier === 'pathao' && ($body['event'] ?? null) === 'webhook_integration') {
+                return $this->json(['success' => true, 'message' => 'Pathao webhook integration verified'], 202);
+            }
             $payload = match ($courier) {
                 'pathao' => $this->pathao($body),
                 'steadfast' => $this->steadfast($body),
@@ -225,8 +253,27 @@ final class CourierWebhook extends EdgeFunction
         return null;
     }
 
-    private function verify(Request $request, string $body, string $courier, ?string $secret): bool
+    /** @param string|list<string>|null $secret */
+    private function verify(Request $request, string $body, string $courier, string|array|null $secret): bool
     {
+        if ($courier === 'pathao' && is_array($secret)) {
+            // Pathao puts the configured integration secret in X-PATHAO-Signature verbatim; an HMAC of the body is accepted too.
+            foreach ($secret as $one) {
+                $sig = (string) $request->header('x-pathao-signature');
+                if ($sig !== '' && (self::safeEqual($sig, $one) || $this->verify($request, $body, 'pathao-hmac', $one))) {
+                    return true;
+                }
+            }
+            Log::error('COURIER_WEBHOOK_E03');
+
+            return false;
+        }
+        if ($courier === 'pathao-hmac') {
+            $courier = 'pathao';
+        }
+        if (is_array($secret)) {
+            $secret = $secret[0] ?? null;
+        }
         if (! $secret) {
             Log::error('COURIER_WEBHOOK_E01');
 
@@ -339,7 +386,7 @@ final class CourierWebhook extends EdgeFunction
     {
         return ['consignment_id' => self::first($b['consignment_id'] ?? null, $b['order_id'] ?? null),
             'tracking_code' => self::first($b['tracking_code'] ?? null, $b['invoice'] ?? null),
-            'status' => self::first($b['status'] ?? null, $b['delivery_status'] ?? null)];
+            'status' => self::first($b['status'] ?? null, $b['delivery_status'] ?? null, $b['order_status'] ?? null)];
     }
 
     private function steadfast(array $b): array
