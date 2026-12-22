@@ -386,6 +386,36 @@ class MetaTest extends TestCase
         $this->assertCount(1, $this->sentEvents());
     }
 
+    public function test_purchase_mode_on_place_sends_at_placement_and_the_confirmation_separately(): void
+    {
+        $this->configure(['purchase_mode' => 'on_place']);
+        $id = $this->order('pending');
+
+        [$code, $out] = \App\Functions\FbPurchaseEvent::deliver($id, false, true);
+        $this->assertSame([200, 'sent', "purchase_$id"], [$code, $out['status'], $out['event_id']]);
+        $this->assertSame(['Purchase'], array_column($this->sentEvents(), 'event_name'));
+        // the same order is never sent twice, and a pending order is only sent when placement asks for it
+        \App\Functions\FbPurchaseEvent::deliver($id, false, true);
+        $this->assertCount(1, $this->sentEvents());
+
+        DB::table('orders')->where('id', $id)->update(['status' => 'confirmed']);
+        [, $out] = \App\Functions\FbPurchaseEvent::deliver($id);
+        $this->assertSame('already_sent', $out['status']);
+        \App\Functions\FbPurchaseEvent::deliver($id);
+        $names = array_column($this->sentEvents(), 'event_name');
+        $this->assertSame(['Purchase', 'OrderConfirmed'], $names);
+        $this->assertSame("confirmed_$id", $this->sentEvents()[1]['event_id']);
+    }
+
+    public function test_default_mode_still_refuses_a_pending_order(): void
+    {
+        $this->configure();
+        $id = $this->order('pending');
+        [, $out] = \App\Functions\FbPurchaseEvent::deliver($id, false, true);
+        $this->assertSame('skipped', $out['status']);
+        $this->assertCount(0, $this->sentEvents());
+    }
+
     public function test_purchase_skips_and_failures(): void
     {
         $this->configure();

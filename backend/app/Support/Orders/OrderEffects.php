@@ -130,6 +130,14 @@ final class OrderEffects
             'user_data' => $visitor, 'matching_fields' => $matching !== [] ? $matching : null,
             'custom_data' => ['value' => $result['total'], 'currency' => 'BDT', 'order_id' => $result['orderNumber']],
         ], null, null, $orderId);
+        // Settings → Meta "Purchase mode: on place": the Purchase goes out now, with the id the page's own Pixel uses.
+        try {
+            if (\App\Functions\FbPurchaseEvent::mode() === 'on_place') {
+                \App\Functions\FbPurchaseEvent::deliver($orderId, false, true);
+            }
+        } catch (\Throwable) {
+            Log::error('META_PURCHASE_PLACE_E01');
+        }
     }
 
     /** True when this checkout request owns the single server OrderPlaced copy (same for its retry). */

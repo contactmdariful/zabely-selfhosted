@@ -25,6 +25,15 @@ final class FbPurchaseEvent extends EdgeFunction
 
     public const ELIGIBLE = ['confirmed', 'shipped', 'delivered'];
 
+    /** Settings → Meta "Purchase mode": 'on_confirm' (default, a Purchase only after staff confirm) or 'on_place' (at order placement). */
+    public static function mode(): string
+    {
+        $raw = DB::table('site_settings')->where('key', 'meta_tracking_config')->value('value');
+        $c = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($c) && ($c['purchase_mode'] ?? null) === 'on_place' ? 'on_place' : 'on_confirm';
+    }
+
     public function handle(Request $request, string $subpath): Response
     {
         try {
@@ -60,7 +69,41 @@ final class FbPurchaseEvent extends EdgeFunction
      *
      * @return array{0: int, 1: array}
      */
-    public static function deliver(string $orderId, bool $withDetails = false): array
+    public static function deliver(string $orderId, bool $withDetails = false, bool $atPlace = false): array
+    {
+        $result = self::deliverPurchase($orderId, $withDetails, $atPlace);
+        // Purchase mode "on place": the confirmation itself goes to Meta as its own custom event, once.
+        if (! $atPlace && in_array($result[1]['status'] ?? null, ['sent', 'already_sent'], true) && self::mode() === 'on_place') {
+            self::sendConfirmed($orderId);
+        }
+
+        return $result;
+    }
+
+    /** OrderConfirmed (custom event): one per order, only for an order whose Purchase Meta already has. */
+    private static function sendConfirmed(string $orderId): void
+    {
+        try {
+            $order = DB::table('orders')->where('id', $orderId)->first(['status', 'is_deleted', 'total', 'order_number', 'meta_checkout_url']);
+            if (! $order || (int) $order->is_deleted || ! in_array($order->status, self::ELIGIBLE, true)) {
+                return;
+            }
+            $id = 'confirmed_'.$orderId;
+            if (DB::table('meta_event_log')->where('event_id', $id)->where('success', 1)->exists()) {
+                return;
+            }
+            MetaCapi::send([
+                'event_name' => 'OrderConfirmed', 'event_id' => $id, 'event_time' => time(),
+                'event_source_url' => OrderEffects::sourceUrl($order->meta_checkout_url),
+                'user_data' => [],
+                'custom_data' => ['value' => Values::number((string) $order->total), 'currency' => 'BDT', 'order_id' => $order->order_number ?: $orderId],
+            ], null, null, $orderId);
+        } catch (\Throwable) {
+            // best-effort: never affects the Purchase or the order
+        }
+    }
+
+    private static function deliverPurchase(string $orderId, bool $withDetails, bool $atPlace): array
     {
         try {
             $existing = DB::table('fb_purchase_events')->where('order_id', $orderId)->first(['id', 'status', 'retry_count', 'event_id', 'payload']);
@@ -81,7 +124,9 @@ final class FbPurchaseEvent extends EdgeFunction
                 return [404, ['error' => 'Order not found']];
             }
             // Never report cancelled, pending, incomplete, returned or trashed orders as purchases.
-            if ((int) $order->is_deleted || ! in_array($order->status, self::ELIGIBLE, true)) {
+            $placeMode = self::mode() === 'on_place';
+            $eligible = in_array($order->status, self::ELIGIBLE, true) || ($atPlace && $placeMode && $order->status === 'pending');
+            if ((int) $order->is_deleted || ! $eligible) {
                 return [200, ['success' => false, 'status' => 'skipped', 'reason' => 'Order status "'.$order->status.'" is not a purchase']];
             }
             $items = DB::table('order_items')->where('order_id', $orderId)->orderBy('created_at')->orderBy('id')
@@ -117,7 +162,7 @@ final class FbPurchaseEvent extends EdgeFunction
 
             $eventId = $detailsResend || str_ends_with((string) ($existing->event_id ?? ''), '_cd') ? "purchase_{$orderId}_cd" : "purchase_$orderId";
             // Event time = when the order was really confirmed (staff recovery included), else when placed.
-            $confirmed = DB::table('order_events')->where('order_id', $orderId)->where('field', 'status')->where('new_value', 'confirmed')
+            $confirmed = $placeMode ? null : DB::table('order_events')->where('order_id', $orderId)->where('field', 'status')->where('new_value', 'confirmed')
                 ->orderBy('created_at')->value('created_at');
             $confirmedMs = (int) floor((float) Carbon::parse($confirmed ?? $order->created_at, 'UTC')->format('U.u') * 1000);
             $nowMs = (int) floor(microtime(true) * 1000);

@@ -6,7 +6,7 @@ import {normalizeCustomer,readStoredMatching,hashFields,storeMatching,clearStore
 import {visitorContext,clearVisitorContext} from './metaVisitorContext';
 import {clientIpHint,knownClientIpHint} from './clientIpHint';
 export const META_STANDARD_EVENTS=['PageView','ViewContent','Search','AddToCart','InitiateCheckout'] as const;
-export interface MetaTrackingPublicConfig {pixel_id:string;browser_pixel_enabled:boolean;server_capi_enabled:boolean;debug_enabled:boolean;site_url?:string;phase2_enabled?:boolean;}
+export interface MetaTrackingPublicConfig {pixel_id:string;browser_pixel_enabled:boolean;server_capi_enabled:boolean;debug_enabled:boolean;site_url?:string;phase2_enabled?:boolean;purchase_mode?:'on_confirm'|'on_place';}
 export interface TrackEventOptions {eventSourceUrl?:string;eventId?:string;serverOnly?:boolean;customer?:CheckoutCustomer;}
 type Fbq=((...args:unknown[])=>void)&{callMethod?:(...args:unknown[])=>void;queue:unknown[][];push?:Fbq;loaded:boolean;version:string};
 declare global {interface Window {fbq:Fbq;_fbq:Fbq;}}
@@ -168,6 +168,8 @@ export async function trackSavedOrder(order:{orderId:string;orderNumber?:string;
   initializeMatching();
   const custom={order_id:order.orderNumber||order.orderId,value:order.total,currency:'BDT',content_ids:order.contentIds||[],num_items:order.numItems||0,content_type:'product'};
   if(config.browser_pixel_enabled&&initialized&&!browserMatchingRevoked)window.fbq('trackCustom','OrderPlaced',custom,{eventID:id});
+  // Purchase mode "on place" (Settings → Meta): the browser Purchase shares purchase_<order id> with the server copy, so Meta counts it once.
+  if(config.purchase_mode==='on_place'&&config.browser_pixel_enabled&&initialized&&!browserMatchingRevoked)window.fbq('track','Purchase',custom,{eventID:`purchase_${order.orderId}`});
   // One server copy only: Phase 2's outbox or place-order (serverOwned) sends it; the page is the fallback.
   if(config.server_capi_enabled&&!config.phase2_enabled&&!order.serverOwned)await supabase.functions.invoke('meta-capi',{body:{event_name:'OrderPlaced',event_id:id,event_time:Math.floor(Date.now()/1000),event_source_url:source,client_user_agent:navigator.userAgent,user_data:{...browserIds(),...(matchingChoice()?submittedMatching||{}:{})},...eventMatching(),custom_data:custom}}).catch(()=>{console.warn('Meta order event delivery unavailable');});
  }catch{console.warn('Meta order event unavailable');}

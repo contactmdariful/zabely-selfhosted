@@ -18,5 +18,6 @@ export const useMetaTrackingConfig = () =>
       debug_enabled: r.debug_enabled ?? false,
       phase2_enabled: r.phase2_enabled === true,
       site_url: r.site_url || '',
+      purchase_mode: r.purchase_mode === 'on_place' ? 'on_place' : 'on_confirm',
     };
   });
