@@ -5,6 +5,7 @@ namespace App\Support\Courier;
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Courier HTTP calls of supabase/functions/courier/index.ts: Pathao, Steadfast, RedX.
@@ -201,18 +202,26 @@ final class CourierApi
         if (! $config['api_key'] || ! $config['api_secret']) {
             throw new \RuntimeException('Steadfast API credentials not configured');
         }
-        $r = Http::withHeaders(['Api-Key' => $config['api_key'], 'Secret-Key' => $config['api_secret']])->asJson()
-            ->post(self::STEADFAST.'/create_order', [
-                'invoice' => $req['order_id'] ?? null,
-                'recipient_name' => $req['recipient_name'] ?? null,
-                'recipient_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
-                'recipient_address' => $req['recipient_address'] ?? null,
-                'cod_amount' => $req['amount_to_collect'] ?? null,
-                'note' => self::or($req['special_instruction'] ?? null, ''),
-            ]);
+        // Steadfast answers malformed input with an HTML HTTP 500, so send exactly what its docs allow:
+        // invoice = letters/digits/-/_ only, 11-digit phone, whole-taka COD, address <= 250 chars.
+        $payload = [
+            'invoice' => preg_replace('/[^A-Za-z0-9_\-]/', '', (string) ($req['order_id'] ?? '')) ?: null,
+            'recipient_name' => mb_substr(trim((string) ($req['recipient_name'] ?? '')), 0, 100),
+            'recipient_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
+            'recipient_address' => mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($req['recipient_address'] ?? ''))), 0, 250),
+            'cod_amount' => (int) round((float) ($req['amount_to_collect'] ?? 0)),
+            'note' => mb_substr((string) self::or($req['special_instruction'] ?? null, ''), 0, 250),
+        ];
+        $r = Http::timeout(30)->withHeaders(['Api-Key' => $config['api_key'], 'Secret-Key' => $config['api_secret']])->asJson()
+            ->post(self::STEADFAST.'/create_order', $payload);
         if (! $r->successful()) {
+            Log::warning('STEADFAST_CREATE_FAILED', [
+                'status' => $r->status(), 'body' => mb_substr(strip_tags($r->body()), 0, 300),
+                'phone_len' => strlen($payload['recipient_phone']), 'address_len' => mb_strlen($payload['recipient_address']),
+                'cod' => $payload['cod_amount'], 'invoice' => $payload['invoice'],
+            ]);
             throw new \RuntimeException(self::isHtml($r)
-                ? 'Steadfast server error (HTTP '.$r->status().'). সার্ভার সাময়িকভাবে অনুপলব্ধ — কিছুক্ষণ পরে আবার চেষ্টা করুন।'
+                ? 'Steadfast server error (HTTP '.$r->status().'). Steadfast-এর সার্ভার সমস্যা বা ডাটা সমস্যা — ফোন ১১ ডিজিট ও ঠিকানা ঠিক আছে কিনা দেখে কিছুক্ষণ পরে আবার চেষ্টা করুন।'
                 : 'Steadfast order creation failed: '.$r->body());
         }
         $c = self::data($r)['consignment'] ?? [];
