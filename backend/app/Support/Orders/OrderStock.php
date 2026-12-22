@@ -47,6 +47,49 @@ final class OrderStock
         }
     }
 
+    /**
+     * Change a variant's sellable stock by $delta and write the stock history row (one place, so nothing moves unlogged).
+     * Caller holds the row lock. Never goes below zero.
+     */
+    public static function move(object $v, int $delta, string $reason, ?string $productId, ?string $size = null, ?string $note = null, ?string $actorId = null): void
+    {
+        $new = max(0, (int) $v->stock + $delta);
+        DB::table('stock_adjustments')->insert(['id' => (string) Str::uuid(), 'variant_id' => $v->id, 'product_id' => $productId,
+            'size' => ($size ?? '') !== '' ? $size : null, 'previous_stock' => (int) $v->stock, 'new_stock' => $new,
+            'adjustment' => $new - (int) $v->stock, 'reason' => $reason, 'notes' => $note, 'adjusted_by' => $actorId,
+            'created_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
+        DB::table('product_variants')->where('id', $v->id)->update(['stock' => $new]);
+        WriteHooks::afterWrite('product_variants');
+    }
+
+    /**
+     * Per variant, units that are neither on the shelf nor sold yet:
+     *  in_transit       parcel with the courier (Shipped);
+     *  awaiting_return  parcel coming back (Returned, or cancelled after pickup) and not yet received/inspected.
+     *  A Partial Delivered order is left out: the courier data does not say which units came back.
+     *
+     * @return array<string, array{in_transit: int, awaiting_return: int}>
+     */
+    public static function flowByVariant(): array
+    {
+        $out = [];
+        $items = DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
+            ->where(fn ($q) => $q->where('o.status', 'shipped')
+                ->orWhere(fn ($x) => $x->where('o.status', 'returned')->where(fn ($y) => $y->whereNull('o.return_status')->orWhere('o.return_status', '!=', 'inspected')))
+                ->orWhere(fn ($x) => $x->where('o.status', 'cancelled')->whereNotNull('o.stock_out_at')->where(fn ($y) => $y->whereNull('o.return_status')->orWhere('o.return_status', '!=', 'inspected'))))
+            ->get(['o.status', 'oi.product_id', 'oi.size', 'oi.color', 'oi.quantity']);
+        foreach ($items as $item) {
+            $v = self::variantFor($item);
+            if ($v) {
+                $k = $item->status === 'shipped' ? 'in_transit' : 'awaiting_return';
+                $out[$v->id] ??= ['in_transit' => 0, 'awaiting_return' => 0];
+                $out[$v->id][$k] += max(0, (int) $item->quantity);
+            }
+        }
+
+        return $out;
+    }
+
     /** Put an order's held quantities back on its variants (caller checked isHeld, inside a transaction). Returns units. */
     public static function release(string $orderId, string $reason, ?string $actorId = null): int
     {

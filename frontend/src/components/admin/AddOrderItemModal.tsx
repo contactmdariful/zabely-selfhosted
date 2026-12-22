@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useToast } from '@/hooks/use-toast';
 import { adminThumbUrl } from '@/lib/adminThumb';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -47,6 +48,7 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
   const [selectedSizeId, setSelectedSizeId] = useState<string | null>(null);
   const [selectedColorId, setSelectedColorId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const { toast } = useToast();
   const [isAdding, setIsAdding] = useState(false);
 
   const { data: products, isLoading } = useQuery({
@@ -132,57 +134,20 @@ const AddOrderItemModal = ({ open, onOpenChange, orderId, onItemAdded }: AddOrde
 
     setIsAdding(true);
     try {
-      const itemTotal = selectedProduct.price * quantity;
-      
-      // Get size and color names for display
       const sizeName = selectedVariant?.sizes?.name || '';
       const colorName = selectedVariant?.colors?.name || null;
 
-      // Insert new order item
-      const { error: insertError } = await supabase
-        .from('order_items')
-        .insert({
-          order_id: orderId,
-          product_id: selectedProduct.id,
-          product_name: selectedProduct.name_en,
-          product_price: selectedProduct.price,
-          cost_price: selectedProduct.cost_price || 0,
-          size: sizeName as any, // Size name stored in size field
-          color: colorName,
-          quantity,
-          total: itemTotal,
-        });
-
-      if (insertError) throw insertError;
-
-      // Get current order to recalculate totals
-      const { data: currentOrder, error: orderError } = await supabase
-        .from('orders')
-        .select('subtotal, shipping_cost, discount_amount')
-        .eq('id', orderId)
-        .single();
-
-      if (orderError) throw orderError;
-
-      const newSubtotal = Number(currentOrder.subtotal) + itemTotal;
-      const discountAmount = Number(currentOrder.discount_amount) || 0;
-      const newTotal = newSubtotal + Number(currentOrder.shipping_cost) - discountAmount;
-
-      // Update order totals
-      const { error: updateError } = await supabase
-        .from('orders')
-        .update({
-          subtotal: newSubtotal,
-          total: newTotal,
-        })
-        .eq('id', orderId);
-
-      if (updateError) throw updateError;
+      // Server adds the item, takes the stock (logged) and recalculates the totals in one step.
+      const { error: rpcError } = await (supabase.rpc as any)('admin_add_order_item', {
+        _order_id: orderId, _product_id: selectedProduct.id, _size: sizeName, _color: colorName ?? '', _quantity: quantity,
+      });
+      if (rpcError) throw rpcError;
 
       onItemAdded();
       handleClose();
     } catch (error) {
       console.error('Error adding item:', error);
+      toast({ title: 'Item যোগ হয়নি', description: (error as { message?: string })?.message || 'Please try again', variant: 'destructive' });
     } finally {
       setIsAdding(false);
     }

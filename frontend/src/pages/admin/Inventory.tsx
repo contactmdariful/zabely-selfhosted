@@ -161,14 +161,18 @@ const Inventory = () => {
   });
 
   // Units still on the shelf but promised to orders the courier has not picked up yet (stock = what can still be sold).
-  const { data: heldByVariant } = useQuery({
+  const { data: flowByVariant } = useQuery({
     queryKey: ['admin-stock-held'],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('admin_stock_held' as never);
+      const { data, error } = await supabase.rpc('admin_stock_flow' as never);
       if (error) throw error;
-      return new Map(((data ?? []) as unknown as { variant_id: string; held: number }[]).map((r) => [r.variant_id, r.held]));
+      return new Map(
+        ((data ?? []) as unknown as { variant_id: string; held: number; in_transit: number; awaiting_return: number }[]).map((r) => [r.variant_id, r]),
+      );
     },
   });
+  const heldByVariant = flowByVariant && new Map([...flowByVariant].map(([k, v]) => [k, v.held]));
+  const flowOf = (variantId?: string) => (variantId && flowByVariant?.get(variantId)) || { held: 0, in_transit: 0, awaiting_return: 0 };
   const heldOf = (variantId?: string) => (variantId && heldByVariant?.get(variantId)) || 0;
 
   // Fetch stock adjustment history
@@ -532,9 +536,11 @@ const Inventory = () => {
                         </TableCell>
                         <TableCell>
                           {getStockBadge(pv.stock)}
-                          {heldOf(pv.id) > 0 && (
-                            <div className="mt-1 text-[11px] leading-tight text-muted-foreground">
-                              অর্ডারে আটকে {heldOf(pv.id)} · গুদামে {pv.stock + heldOf(pv.id)}
+                          {(heldOf(pv.id) > 0 || flowOf(pv.id).in_transit > 0 || flowOf(pv.id).awaiting_return > 0) && (
+                            <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                              <div>বিক্রির জন্য আছে {pv.stock} · অর্ডারে আটকে {heldOf(pv.id)} · গুদামে {pv.stock + heldOf(pv.id)}</div>
+                              {flowOf(pv.id).in_transit > 0 && <div>কুরিয়ারের কাছে (পথে) {flowOf(pv.id).in_transit}</div>}
+                              {flowOf(pv.id).awaiting_return > 0 && <div className="text-amber-600">রিটার্ন আসছে, রিসিভ বাকি {flowOf(pv.id).awaiting_return}</div>}
                             </div>
                           )}
                         </TableCell>

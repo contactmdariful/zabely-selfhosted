@@ -220,13 +220,14 @@ const CreateOrderModal = ({ open, onOpenChange }: CreateOrderModalProps) => {
             cost_price: item.product.cost_price || null,
           });
         if (itemError) throw itemError;
+      }
 
-        // Decrement variant stock
-        const newStock = Math.max(0, item.variant.stock - item.quantity);
-        await supabase
-          .from('product_variants')
-          .update({ stock: newStock })
-          .eq('id', item.variant.id);
+      // Stock comes off the sellable count on the server (logged, locked). If an item is short, nothing is taken and the order is discarded.
+      const { error: stockError } = await (supabase.rpc as any)('admin_reserve_order_stock', { _order_id: order.id });
+      if (stockError) {
+        await supabase.from('order_items').delete().eq('order_id', order.id);
+        await supabase.from('orders').delete().eq('id', order.id);
+        throw new Error(stockError.message || 'Not enough stock');
       }
 
       await supabase
