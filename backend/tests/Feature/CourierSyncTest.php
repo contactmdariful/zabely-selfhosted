@@ -36,7 +36,8 @@ class CourierSyncTest extends TestCase
         $this->steadfast = (string) Str::uuid();
         $this->pathao = (string) Str::uuid();
         DB::table('couriers')->insert(['id' => $this->steadfast, 'name' => 'Steadfast', 'code' => 'steadfast', 'api_key' => 'SF-KEY', 'api_secret' => 'SF-SECRET', 'is_active' => 1]);
-        DB::table('couriers')->insert(['id' => $this->pathao, 'name' => 'Pathao', 'code' => 'pathao', 'api_key' => 'P-ID', 'api_secret' => 'P-SECRET', 'is_active' => 1]);
+        DB::table('couriers')->insert(['id' => $this->pathao, 'name' => 'Pathao', 'code' => 'pathao', 'api_key' => 'P-ID', 'api_secret' => 'P-SECRET', 'is_active' => 1,
+            'config' => json_encode(['username' => 'shop@example.com', 'password' => 'pw'])]);
         $this->product = (string) Str::uuid();
         $this->variant = (string) Str::uuid();
         DB::table('products')->insert(['id' => $this->product, 'name_en' => 'Rack', 'slug' => 'rack', 'price' => 500]);
@@ -241,5 +242,44 @@ class CourierSyncTest extends TestCase
         $send('sha256='.hash_hmac('sha256', $body, 'wrong'))->assertStatus(401);
         $send('sha256='.hash_hmac('sha256', $body, 'P-SECRET'))->assertOk()->assertJson(['new_status' => 'delivered', 'status_result' => 'applied']);
         $this->assertSame('delivered', $this->orderStatus($id));
+    }
+
+    public function test_pathao_webhook_accepts_the_verbatim_integration_secret_and_echoes_it(): void
+    {
+        DB::table('couriers')->where('id', $this->pathao)->update(['config' => json_encode(['username' => 'u', 'password' => 'p', 'webhook_secret' => 'MY-HOOK'])]);
+        $id = $this->order('shipped', ['courier_id' => $this->pathao, 'consignment_id' => 'DL9']);
+        $send = fn (string $body, string $sig) => $this->call('POST', '/functions/v1/courier-webhook/pathao', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_PATHAO_SIGNATURE' => $sig], $body);
+
+        $ping = $send(json_encode(['event' => 'webhook_integration']), 'MY-HOOK');
+        $ping->assertStatus(202);
+        $this->assertSame('MY-HOOK', $ping->headers->get('X-Pathao-Merchant-Webhook-Integration-Secret'));
+
+        $send(json_encode(['event' => 'webhook_integration']), 'nope')->assertStatus(401);
+
+        $ok = $send(json_encode(['consignment_id' => 'DL9', 'merchant_order_id' => $id, 'order_status' => 'Delivered']), 'MY-HOOK');
+        $ok->assertOk()->assertJson(['new_status' => 'delivered']);
+        $this->assertSame('delivered', $this->orderStatus($id));
+    }
+
+    public function test_status_names_match_ignoring_case_and_underscores(): void
+    {
+        $this->assertSame('final_delivered', CourierStatus::classify('pathao', 'Delivered')['outcome']);
+        $this->assertSame('intermediate', CourierStatus::classify('pathao', 'At_the_Sorting_HUB')['outcome']);
+        $this->assertSame('final_delivered', CourierStatus::classify('ecourier', 'Delivered')['outcome']);
+        $this->assertSame('intermediate', CourierStatus::classify('ecourier', 'On the way to Delivery')['outcome']);
+        $this->assertSame('unknown', CourierStatus::classify('ecourier', 'Something New')['outcome']);
+    }
+
+    public function test_ecourier_is_polled_with_post_and_the_newest_status_wins(): void
+    {
+        DB::table('couriers')->insert(['id' => $ec = (string) Str::uuid(), 'name' => 'eCourier', 'code' => 'ecourier', 'api_key' => 'EK', 'api_secret' => 'ES',
+            'is_active' => 1, 'config' => json_encode(['user_id' => 'U1'])]);
+        $a = $this->order('shipped', ['courier_id' => $ec, 'consignment_id' => 'ECR123']);
+        $this->replies = ['ecourier.com.bd/api/track' => Http::response(['query_data' => [
+            ['status' => 'Initiated', 'time' => 'a'], ['status' => 'Picked Up', 'time' => 'b'], ['status' => 'Delivered', 'time' => 'c']]])];
+        $this->artisan('zabely:sync-courier-status')->assertSuccessful();
+        $this->assertSame('delivered', $this->orderStatus($a));
+        Http::assertSent(fn ($req) => $req->method() === 'POST' && $req->hasHeader('USER-ID', 'U1') && $req['ecr'] === 'ECR123');
     }
 }

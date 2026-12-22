@@ -33,6 +33,11 @@ final class CourierStatus
                 'Delivered' => self::DELIVERED, 'Partial Delivery' => self::PARTIAL,
                 'Return In Transit' => self::PROVISIONAL, 'Returned' => self::RETURNED, 'Returned to Merchant' => self::RETURNED,
                 'Cancelled' => self::CANCELLED,
+                // Pathao's order_status / webhook names (underscore form; matching ignores case and _ - spacing).
+                'Pickup Requested' => self::WAITING, 'Assigned For Pickup' => self::WAITING, 'Pickup Failed' => self::WAITING, 'Pickup Cancelled' => self::CANCELLED,
+                'At the Sorting HUB' => self::TRANSIT, 'Received at Last Mile HUB' => self::TRANSIT, 'Assigned for Delivery' => self::TRANSIT,
+                'On Hold' => self::TRANSIT, 'Delivery Failed' => self::TRANSIT,
+                'Return' => self::PROVISIONAL, 'Paid Return' => self::PROVISIONAL, 'Exchange' => self::UNKNOWN,
             ],
             'steadfast' => [
                 'pending' => self::WAITING, 'in_review' => self::WAITING, 'hold' => self::TRANSIT, 'in_transit' => self::TRANSIT,
@@ -47,13 +52,21 @@ final class CourierStatus
                 // Existing integration names these without documenting final merchant receipt: keep provisional.
                 'Return' => self::PROVISIONAL, 'Return In Transit' => self::PROVISIONAL,
                 'Cancelled' => self::CANCELLED,
+                // RedX lower-case statuses.
+                'ready-for-delivery' => self::TRANSIT, 'delivery-in-progress' => self::TRANSIT, 'agent-hold' => self::TRANSIT,
+                'agent-area-change' => self::TRANSIT, 'agent-returning' => self::PROVISIONAL, 'returned' => self::RETURNED,
+            ],
+            'ecourier' => [
+                'Initiated' => self::WAITING, 'Initiated API' => self::WAITING, 'Picked Up' => self::TRANSIT, 'In Source Branch' => self::TRANSIT,
+                'In Transit' => self::TRANSIT, 'In Destination Branch' => self::TRANSIT, 'On the way to Delivery' => self::TRANSIT,
+                'Delivered' => self::DELIVERED, 'Returned' => self::RETURNED, 'Cancelled' => self::CANCELLED, 'Canceled' => self::CANCELLED,
             ],
         ];
     }
 
     public static function isProvider(mixed $v): bool
     {
-        return $v === 'pathao' || $v === 'steadfast' || $v === 'redx';
+        return $v === 'pathao' || $v === 'steadfast' || $v === 'redx' || $v === 'ecourier';
     }
 
     public static function isKnown(mixed $provider, mixed $raw): bool
@@ -68,8 +81,9 @@ final class CourierStatus
         $rules = self::rules()[$provider];
         $key = array_key_exists($raw, $rules) ? $raw : null;
         if ($key === null) {
+            $norm = fn (string $v) => preg_replace('/[\s_\-]+/', ' ', mb_strtolower(trim($v)));
             foreach (array_keys($rules) as $k) {
-                if (mb_strtolower($k) === mb_strtolower($raw)) {
+                if ($norm($k) === $norm($raw)) {
                     $key = $k;
                     break;
                 }

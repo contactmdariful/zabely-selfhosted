@@ -3,6 +3,7 @@
 namespace App\Support\Courier;
 
 use Illuminate\Http\Client\Response as HttpResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -15,7 +16,15 @@ final class CourierApi
 
     public const STEADFAST = 'https://portal.packzy.com/api/v1';
 
+    public const PATHAO_SANDBOX = 'https://courier-api-sandbox.pathao.com';
+
     public const REDX = 'https://openapi.redx.com.bd/v1.0.0-beta';
+
+    public const REDX_SANDBOX = 'https://sandbox.redx.com.bd/v1.0.0-beta';
+
+    public const ECOURIER = 'https://backoffice.ecourier.com.bd/api';
+
+    public const ECOURIER_SANDBOX = 'https://staging.ecourier.com.bd/api';
 
     /** 8801XXXXXXXXX / 881XXXXXXXXX → 01XXXXXXXXX; anything else stays digits only. */
     public static function normalizeBDPhone(string $phone): string
@@ -33,62 +42,154 @@ final class CourierApi
 
     // --- Pathao ------------------------------------------------------------------------------------
 
-    public static function pathaoToken(string $clientId, string $clientSecret): mixed
+    public static function pathaoBase(array $config): string
     {
-        $r = Http::asJson()->post(self::PATHAO.'/aladdin/api/v1/issue-token', [
-            'client_id' => $clientId, 'client_secret' => $clientSecret, 'grant_type' => 'client_credentials',
+        return CourierConfig::sandbox($config['x'] ?? []) ? self::PATHAO_SANDBOX : self::PATHAO;
+    }
+
+    /**
+     * Pathao merchant API login: password grant with client id/secret + the merchant's username (email) and
+     * password. The token is cached until shortly before it expires (Pathao tokens last days).
+     */
+    public static function pathaoToken(array $config, bool $fresh = false): string
+    {
+        $x = $config['x'] ?? [];
+        $user = CourierConfig::str($x, 'username');
+        $pass = CourierConfig::str($x, 'password');
+        if (! $config['api_key'] || ! $config['api_secret'] || $user === '' || $pass === '') {
+            throw new \RuntimeException('Pathao: Client ID, Client Secret, Username (email) এবং Password — চারটাই সেটিংসে দিতে হবে');
+        }
+        $base = self::pathaoBase($config);
+        $ck = 'pathao_token_'.md5($base.$config['api_key'].$user.$pass);
+        if (! $fresh && is_string($t = Cache::get($ck)) && $t !== '') {
+            return $t;
+        }
+        $r = Http::timeout(20)->asJson()->acceptJson()->post($base.'/aladdin/api/v1/issue-token', [
+            'client_id' => $config['api_key'], 'client_secret' => $config['api_secret'],
+            'username' => $user, 'password' => $pass, 'grant_type' => 'password',
         ]);
-        if (! $r->successful()) {
-            throw new \RuntimeException('Pathao auth failed: '.$r->body());
+        $d = $r->json();
+        $token = is_array($d) ? ($d['access_token'] ?? null) : null;
+        if (! $r->successful() || ! is_string($token) || $token === '') {
+            $why = is_array($d) ? ($d['message'] ?? $d['error_description'] ?? $d['error'] ?? null) : null;
+            throw new \RuntimeException('Pathao auth failed'.($r->status() ? " (HTTP {$r->status()})" : '').': '.(is_string($why) ? $why : mb_substr($r->body(), 0, 200)));
+        }
+        $ttl = is_numeric($d['expires_in'] ?? null) ? max(60, (int) $d['expires_in'] - 300) : 3600;
+        Cache::put($ck, $token, $ttl);
+
+        return $token;
+    }
+
+    /** GET/POST to Pathao with a cached token; one retry with a fresh token after a 401. */
+    private static function pathaoCall(array $config, string $method, string $path, array $body = []): HttpResponse
+    {
+        for ($try = 0; $try < 2; $try++) {
+            $req = Http::timeout(30)->acceptJson()->withToken(self::pathaoToken($config, $try === 1));
+            $r = $method === 'GET' ? $req->get(self::pathaoBase($config).$path) : $req->asJson()->post(self::pathaoBase($config).$path, $body);
+            if ($r->status() !== 401) {
+                return $r;
+            }
         }
 
-        return self::data($r)['access_token'] ?? null;
+        return $r;
+    }
+
+    private static function pathaoMessage(HttpResponse $r): string
+    {
+        $d = $r->json();
+        if (is_array($d)) {
+            $parts = [];
+            if (is_string($d['message'] ?? null)) {
+                $parts[] = $d['message'];
+            }
+            foreach ((array) ($d['errors'] ?? []) as $k => $v) {
+                $parts[] = $k.': '.(is_array($v) ? implode(', ', array_map('strval', $v)) : (string) $v);
+            }
+            if ($parts) {
+                return implode(' | ', $parts);
+            }
+        }
+
+        return mb_substr($r->body(), 0, 300);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public static function pathaoList(array $config, string $what, ?string $parent = null): array
+    {
+        $path = match ($what) {
+            'stores' => '/aladdin/api/v1/stores',
+            'cities' => '/aladdin/api/v1/countries/1/city-list',
+            'zones' => '/aladdin/api/v1/cities/'.rawurlencode((string) $parent).'/zone-list',
+            'areas' => '/aladdin/api/v1/zones/'.rawurlencode((string) $parent).'/area-list',
+            default => throw new \RuntimeException('Unknown Pathao list'),
+        };
+        $r = self::pathaoCall($config, 'GET', $path);
+        if (! $r->successful()) {
+            throw new \RuntimeException('Pathao '.$what.' failed: '.self::pathaoMessage($r));
+        }
+        $d = $r->json('data.data') ?? $r->json('data') ?? [];
+
+        return is_array($d) && array_is_list($d) ? $d : [];
     }
 
     public static function createPathao(array $config, array $req): array
     {
-        if (! $config['api_key'] || ! $config['api_secret']) {
-            throw new \RuntimeException('Pathao API credentials not configured');
+        $x = $config['x'] ?? [];
+        $store = self::or($req['store_id'] ?? null, CourierConfig::str($x, 'store_id'));
+        if (! $store) { // fall back to the merchant's default store
+            $stores = self::pathaoList($config, 'stores');
+            foreach ($stores as $s) {
+                if (! empty($s['is_default_store']) || $store === '') {
+                    $store = $s['store_id'] ?? '';
+                    if (! empty($s['is_default_store'])) {
+                        break;
+                    }
+                }
+            }
         }
-        $token = self::pathaoToken($config['api_key'], $config['api_secret']);
-        $r = Http::withHeaders(['Authorization' => 'Bearer '.self::js($token), 'Accept' => 'application/json'])->asJson()
-            ->post(self::PATHAO.'/aladdin/api/v1/orders', [
-                'store_id' => self::or($req['store_id'] ?? null, ''),
-                'merchant_order_id' => $req['order_id'] ?? null,
-                'recipient_name' => $req['recipient_name'] ?? null,
-                'recipient_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
-                'recipient_address' => $req['recipient_address'] ?? null,
-                'recipient_city' => self::or($req['recipient_city'] ?? null, 1),
-                'recipient_zone' => self::or($req['recipient_zone'] ?? null, 1),
-                'recipient_area' => self::or($req['recipient_area'] ?? null, 1),
-                'delivery_type' => 48,
-                'item_type' => 2,
-                'special_instruction' => self::or($req['special_instruction'] ?? null, ''),
-                'item_quantity' => 1,
-                'item_weight' => self::or($req['item_weight'] ?? null, 0.5),
-                'amount_to_collect' => $req['amount_to_collect'] ?? null,
-                'item_description' => self::or($req['item_description'] ?? null, 'Zabely.com Items'),
-            ]);
+        if (! $store) {
+            throw new \RuntimeException('Pathao: কোনো Store পাওয়া যায়নি — Pathao merchant panel-এ আগে একটি Store খুলুন');
+        }
+        $body = [
+            'store_id' => (int) $store,
+            'merchant_order_id' => $req['order_id'] ?? null,
+            'recipient_name' => $req['recipient_name'] ?? null,
+            'recipient_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
+            'recipient_address' => $req['recipient_address'] ?? null,
+            'delivery_type' => (int) self::or(CourierConfig::str($x, 'delivery_type'), 48),
+            'item_type' => 2,
+            'special_instruction' => self::or($req['special_instruction'] ?? null, ''),
+            'item_quantity' => 1,
+            'item_weight' => (float) self::or($req['item_weight'] ?? null, self::or(CourierConfig::str($x, 'default_weight'), 0.5)),
+            'amount_to_collect' => (int) round((float) ($req['amount_to_collect'] ?? 0)),
+            'item_description' => self::or($req['item_description'] ?? null, 'Order items'),
+        ];
+        // City / zone / area are optional: Pathao reads them from the address when they are not given.
+        foreach (['city', 'zone', 'area'] as $k) {
+            $v = self::or($req['recipient_'.$k] ?? null, CourierConfig::str($x, 'default_'.$k.'_id'));
+            if ($v) {
+                $body['recipient_'.$k] = (int) $v;
+            }
+        }
+        $r = self::pathaoCall($config, 'POST', '/aladdin/api/v1/orders', $body);
         if (! $r->successful()) {
-            throw new \RuntimeException('Pathao order creation failed: '.$r->body());
+            throw new \RuntimeException('Pathao order creation failed: '.self::pathaoMessage($r));
         }
-        $id = self::str(self::data($r)['data']['consignment_id'] ?? null);
+        $id = self::str($r->json('data.consignment_id'));
+        if ($id === '') {
+            throw new \RuntimeException('Pathao: consignment id পাওয়া যায়নি: '.mb_substr($r->body(), 0, 200));
+        }
 
         return ['consignment_id' => $id, 'tracking_code' => $id];
     }
 
     public static function trackPathao(array $config, string $consignmentId): array
     {
-        if (! $config['api_key'] || ! $config['api_secret']) {
-            throw new \RuntimeException('Pathao API credentials not configured');
-        }
-        $token = self::pathaoToken($config['api_key'], $config['api_secret']);
-        $r = Http::withHeaders(['Authorization' => 'Bearer '.self::js($token), 'Accept' => 'application/json'])
-            ->get(self::PATHAO.'/aladdin/api/v1/orders/'.$consignmentId);
+        $r = self::pathaoCall($config, 'GET', '/aladdin/api/v1/orders/'.rawurlencode($consignmentId).'/info');
         if (! $r->successful()) {
-            throw new \RuntimeException('Pathao tracking failed: '.$r->body());
+            throw new \RuntimeException('Pathao tracking failed: '.self::pathaoMessage($r));
         }
-        $data = self::data($r)['data'] ?? null;
+        $data = $r->json('data');
 
         return ['status' => self::or(is_array($data) ? ($data['order_status'] ?? null) : null, 'unknown'), 'details' => $data];
     }
@@ -136,52 +237,226 @@ final class CourierApi
         return ['status' => self::or(is_array($data) ? ($data['delivery_status'] ?? null) : null, 'unknown'), 'details' => $data];
     }
 
+    public static function steadfastBalance(array $config): string
+    {
+        if (! $config['api_key'] || ! $config['api_secret']) {
+            throw new \RuntimeException('Steadfast API credentials not configured');
+        }
+        $r = Http::timeout(20)->withHeaders(['Api-Key' => $config['api_key'], 'Secret-Key' => $config['api_secret']])->get(self::STEADFAST.'/get_balance');
+        if (! $r->successful()) {
+            throw new \RuntimeException('Steadfast সংযোগ ব্যর্থ (HTTP '.$r->status().')');
+        }
+
+        return 'Steadfast সংযোগ ঠিক আছে — ব্যালেন্স: '.self::str($r->json('current_balance'));
+    }
+
     // --- RedX --------------------------------------------------------------------------------------
 
-    public static function createRedx(array $config, array $req): array
+    public static function redxBase(array $config): string
+    {
+        return CourierConfig::sandbox($config['x'] ?? []) ? self::REDX_SANDBOX : self::REDX;
+    }
+
+    private static function redx(array $config)
     {
         if (! $config['api_key']) {
             throw new \RuntimeException('RedX API credentials not configured');
         }
-        $amount = $req['amount_to_collect'] ?? null;
-        $r = Http::withHeaders(['API-ACCESS-TOKEN' => 'Bearer '.$config['api_key']])->asJson()
-            ->post(self::REDX.'/parcel', [
-                'customer_name' => $req['recipient_name'] ?? null,
-                'customer_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
-                'delivery_area' => self::or($req['recipient_area'] ?? null, 'Dhaka'),
-                'delivery_area_id' => self::or($req['recipient_zone'] ?? null, 1),
-                'customer_address' => $req['recipient_address'] ?? null,
-                'merchant_invoice_id' => $req['order_id'] ?? null,
-                'cash_collection_amount' => self::js($amount),
-                'parcel_weight' => self::js(self::or($req['item_weight'] ?? null, 500)),
-                'instruction' => self::or($req['special_instruction'] ?? null, ''),
-                'value' => self::js($amount),
-                'pickup_store_id' => self::or($req['store_id'] ?? null, ''),
-                'parcel_details_json' => json_encode([[
-                    'name' => self::or($req['item_description'] ?? null, 'Zabely.com Items'),
-                    'category' => 'Fashion', 'value' => $amount,
-                ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ]);
+
+        return Http::timeout(30)->acceptJson()->withHeaders(['API-ACCESS-TOKEN' => 'Bearer '.$config['api_key']]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public static function redxAreas(array $config): array
+    {
+        $r = self::redx($config)->get(self::redxBase($config).'/areas');
         if (! $r->successful()) {
-            throw new \RuntimeException('RedX order creation failed: '.$r->body());
+            throw new \RuntimeException('RedX areas failed: '.mb_substr($r->body(), 0, 300));
         }
-        $id = self::str(self::data($r)['tracking_id'] ?? null);
+        $d = $r->json('areas') ?? $r->json();
+
+        return is_array($d) && array_is_list($d) ? $d : [];
+    }
+
+    public static function createRedx(array $config, array $req): array
+    {
+        $x = $config['x'] ?? [];
+        $address = (string) ($req['recipient_address'] ?? '');
+        $areaId = (int) self::or($req['recipient_zone'] ?? null, 0);
+        $areaName = (string) self::or($req['recipient_area'] ?? null, '');
+        if (! $areaId) {
+            // Match one of RedX's delivery areas by name inside the customer's address; else use the configured default.
+            $best = null;
+            foreach (self::redxAreas($config) as $a) {
+                $n = trim((string) ($a['name'] ?? ''));
+                if (mb_strlen($n) >= 3 && mb_stripos($address, $n) !== false && ($best === null || mb_strlen($n) > mb_strlen($best['name']))) {
+                    $best = ['id' => (int) ($a['id'] ?? 0), 'name' => $n];
+                }
+            }
+            if ($best && $best['id']) {
+                [$areaId, $areaName] = [$best['id'], $best['name']];
+            } else {
+                $areaId = (int) CourierConfig::str($x, 'default_area_id');
+                $areaName = CourierConfig::str($x, 'default_area_name');
+            }
+        }
+        if (! $areaId || $areaName === '') {
+            throw new \RuntimeException('RedX: ঠিকানা থেকে delivery area মেলেনি — সেটিংসে Default Area ID ও Default Area Name দিন');
+        }
+        $amount = (int) round((float) ($req['amount_to_collect'] ?? 0));
+        $body = [
+            'customer_name' => $req['recipient_name'] ?? null,
+            'customer_phone' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
+            'delivery_area' => $areaName,
+            'delivery_area_id' => $areaId,
+            'customer_address' => $address,
+            'merchant_invoice_id' => (string) ($req['order_id'] ?? ''),
+            'cash_collection_amount' => (string) $amount,
+            'parcel_weight' => (int) self::or($req['item_weight'] ?? null, 500),
+            'instruction' => self::or($req['special_instruction'] ?? null, ''),
+            'value' => $amount,
+            'parcel_details_json' => [[
+                'name' => self::or($req['item_description'] ?? null, 'Order items'), 'category' => 'General', 'value' => $amount,
+            ]],
+        ];
+        $store = self::or($req['store_id'] ?? null, CourierConfig::str($x, 'pickup_store_id'));
+        if ($store) {
+            $body['pickup_store_id'] = (int) $store;
+        }
+        $r = self::redx($config)->asJson()->post(self::redxBase($config).'/parcel', $body);
+        if (! $r->successful()) {
+            throw new \RuntimeException('RedX order creation failed: '.mb_substr($r->body(), 0, 300));
+        }
+        $id = self::str($r->json('tracking_id'));
+        if ($id === '') {
+            throw new \RuntimeException('RedX: tracking id পাওয়া যায়নি: '.mb_substr($r->body(), 0, 200));
+        }
 
         return ['consignment_id' => $id, 'tracking_code' => $id];
     }
 
     public static function trackRedx(array $config, string $trackingId): array
     {
-        if (! $config['api_key']) {
-            throw new \RuntimeException('RedX API credentials not configured');
+        // /parcel/info carries the parcel's current status; /parcel/track is only the timeline (fallback).
+        $r = self::redx($config)->get(self::redxBase($config).'/parcel/info/'.rawurlencode($trackingId));
+        if ($r->successful() && is_string($s = $r->json('parcel.status')) && $s !== '') {
+            return ['status' => $s, 'details' => $r->json()];
         }
-        $r = Http::withHeaders(['API-ACCESS-TOKEN' => 'Bearer '.$config['api_key']])->get(self::REDX.'/parcel/track/'.$trackingId);
-        if (! $r->successful()) {
-            throw new \RuntimeException('RedX tracking failed: '.$r->body());
+        $t = self::redx($config)->get(self::redxBase($config).'/parcel/track/'.rawurlencode($trackingId));
+        if (! $t->successful()) {
+            throw new \RuntimeException('RedX tracking failed: '.mb_substr($t->body(), 0, 300));
         }
-        $data = self::data($r);
+        $events = $t->json('tracking');
+        $last = is_array($events) && $events ? end($events) : null;
+        $msg = is_array($last) ? ($last['message_en'] ?? null) : null;
 
-        return ['status' => self::or(is_array($data) ? ($data['parcel']['status'] ?? null) : null, 'unknown'), 'details' => $data];
+        return ['status' => self::or($msg, 'unknown'), 'details' => $t->json()];
+    }
+
+    // --- eCourier ----------------------------------------------------------------------------------
+
+    public static function ecourierBase(array $config): string
+    {
+        return CourierConfig::sandbox($config['x'] ?? []) ? self::ECOURIER_SANDBOX : self::ECOURIER;
+    }
+
+    /** @return array<string, string> */
+    public static function ecourierHeaders(array $config): array
+    {
+        $uid = CourierConfig::str($config['x'] ?? [], 'user_id');
+        if (! $config['api_key'] || ! $config['api_secret'] || $uid === '') {
+            throw new \RuntimeException('eCourier: API Key, API Secret এবং User ID — তিনটাই সেটিংসে দিতে হবে');
+        }
+
+        return ['API-KEY' => $config['api_key'], 'API-SECRET' => $config['api_secret'], 'USER-ID' => $uid];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public static function ecourierList(array $config, string $what, array $body = []): array
+    {
+        $path = match ($what) {
+            'cities' => '/city-list', 'thanas' => '/thana-list', 'postcodes' => '/postcode-list',
+            'areas' => '/area-list', 'packages' => '/packages',
+            default => throw new \RuntimeException('Unknown eCourier list'),
+        };
+        $r = Http::timeout(30)->acceptJson()->withHeaders(self::ecourierHeaders($config))->asJson()->post(self::ecourierBase($config).$path, $body ?: new \stdClass);
+        if (! $r->successful()) {
+            throw new \RuntimeException('eCourier '.$what.' failed: '.mb_substr($r->body(), 0, 300));
+        }
+        $d = $r->json('message') ?? $r->json('data') ?? $r->json();
+
+        return is_array($d) && array_is_list($d) ? $d : [];
+    }
+
+    public static function createEcourier(array $config, array $req): array
+    {
+        $x = $config['x'] ?? [];
+        $need = [];
+        $f = fn (string $k) => CourierConfig::str($x, $k);
+        foreach (['default_city' => 'City', 'default_thana' => 'Thana', 'default_area' => 'Area', 'default_zip' => 'Zip', 'package_code' => 'Package Code'] as $k => $label) {
+            if ($f($k) === '') {
+                $need[] = $label;
+            }
+        }
+        if ($need) {
+            throw new \RuntimeException('eCourier: সেটিংসে এগুলো দিন — '.implode(', ', $need));
+        }
+        $amount = (int) round((float) ($req['amount_to_collect'] ?? 0));
+        $address = (string) ($req['recipient_address'] ?? '');
+        $body = [
+            'recipient_name' => mb_substr((string) ($req['recipient_name'] ?? ''), 0, 250),
+            'recipient_mobile' => self::normalizeBDPhone((string) ($req['recipient_phone'] ?? '')),
+            'recipient_city' => mb_substr((string) self::or($req['recipient_city'] ?? null, $f('default_city')), 0, 40),
+            'recipient_thana' => mb_substr((string) self::or($req['recipient_zone'] ?? null, $f('default_thana')), 0, 40),
+            'recipient_area' => mb_substr((string) self::or($req['recipient_area'] ?? null, $f('default_area')), 0, 40),
+            'recipient_zip' => $f('default_zip'),
+            'recipient_address' => mb_substr($address, 0, 40),
+            'comments' => mb_substr(trim($address.' '.(string) ($req['special_instruction'] ?? '')), 0, 250),
+            'package_code' => $f('package_code'),
+            'product_id' => (string) ($req['order_id'] ?? ''),
+            'product_price' => $amount,
+            'payment_method' => $amount > 0 ? 'COD' : 'MPAY',
+            'number_of_item' => 1,
+            'parcel_type' => 'BOX',
+        ];
+        $r = Http::timeout(30)->acceptJson()->withHeaders(self::ecourierHeaders($config))->asJson()->post(self::ecourierBase($config).'/order-place', $body);
+        $id = self::str($r->json('ID'));
+        if (! $r->successful() || $id === '') {
+            $errs = $r->json('errors');
+            $why = is_array($errs) && $errs ? json_encode($errs, JSON_UNESCAPED_UNICODE) : ($r->json('message') ?? mb_substr($r->body(), 0, 300));
+            throw new \RuntimeException('eCourier order creation failed: '.(is_string($why) ? $why : json_encode($why)));
+        }
+
+        return ['consignment_id' => $id, 'tracking_code' => $id];
+    }
+
+    public static function trackEcourier(array $config, string $ecr): array
+    {
+        $r = Http::timeout(30)->acceptJson()->withHeaders(self::ecourierHeaders($config))->asJson()->post(self::ecourierBase($config).'/track', ['ecr' => $ecr]);
+        if (! $r->successful()) {
+            throw new \RuntimeException('eCourier tracking failed: '.mb_substr($r->body(), 0, 300));
+        }
+
+        return ['status' => self::ecourierStatus($r->json()), 'details' => $r->json()];
+    }
+
+    /** Newest status name of an eCourier /track answer (`query_data` is oldest → newest). */
+    public static function ecourierStatus(mixed $data): string
+    {
+        $q = is_array($data) ? ($data['query_data'] ?? null) : null;
+        if (is_array($q) && isset($q['status']) && is_array($q['status'])) {
+            $q = $q['status'];
+        }
+        if (is_array($q) && $q !== [] && array_is_list($q)) {
+            $last = end($q);
+            if (is_array($last)) {
+                $s = $last['status'] ?? $last['status_name'] ?? $last['name'] ?? null;
+
+                return is_string($s) && $s !== '' ? $s : 'unknown';
+            }
+        }
+
+        return 'unknown';
     }
 
     // --- helpers -----------------------------------------------------------------------------------

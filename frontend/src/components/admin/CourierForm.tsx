@@ -21,7 +21,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Eye, EyeOff, PlugZap } from 'lucide-react';
+import { BACKEND_URL } from '@/integrations/supabase/backend';
+import { buildCourierConfig, parseCourierConfig, specFor } from '@/lib/courierFields';
 
 interface Courier {
   id: string;
@@ -29,6 +31,7 @@ interface Courier {
   code: string;
   api_key: string | null;
   api_secret: string | null;
+  config?: unknown;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -44,6 +47,7 @@ const COURIER_PRESETS = [
   { code: 'pathao', name: 'Pathao' },
   { code: 'steadfast', name: 'Steadfast' },
   { code: 'redx', name: 'RedX' },
+  { code: 'ecourier', name: 'eCourier' },
   { code: 'custom', name: 'Custom' },
 ];
 
@@ -59,6 +63,10 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
   const [isActive, setIsActive] = useState(true);
   const [showApiKey, setShowApiKey] = useState(false);
   const [showApiSecret, setShowApiSecret] = useState(false);
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const [sandbox, setSandbox] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const spec = specFor(code || selectedPreset);
 
   useEffect(() => {
     if (courier) {
@@ -67,7 +75,10 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
       setApiKey(courier.api_key || '');
       setApiSecret(courier.api_secret || '');
       setIsActive(courier.is_active);
-      
+      const cfg = parseCourierConfig(courier.config);
+      setExtra(cfg.values);
+      setSandbox(cfg.sandbox);
+
       const preset = COURIER_PRESETS.find(p => p.code === courier.code.toLowerCase());
       setSelectedPreset(preset ? preset.code : 'custom');
     } else {
@@ -76,6 +87,8 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
       setApiKey('');
       setApiSecret('');
       setIsActive(true);
+      setExtra({});
+      setSandbox(false);
       setSelectedPreset('');
     }
     setShowApiKey(false);
@@ -105,6 +118,7 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
         code: code.toLowerCase(),
         api_key: apiKey || null,
         api_secret: apiSecret || null,
+        config: buildCourierConfig(extra, sandbox),
         is_active: isActive,
       };
 
@@ -140,6 +154,26 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
     },
   });
 
+  const testConnection = async () => {
+    if (!courier) return;
+    setTesting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`${BACKEND_URL}/functions/v1/courier/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({ courier_code: courier.code }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok && out.success) toast({ title: 'সংযোগ ঠিক আছে', description: out.message });
+      else toast({ title: 'সংযোগ হয়নি', description: out.error || out.message || `Error ${res.status}`, variant: 'destructive' });
+    } catch (e) {
+      toast({ title: 'সংযোগ হয়নি', description: e instanceof Error ? e.message : 'Network error', variant: 'destructive' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !code.trim()) {
@@ -151,7 +185,7 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{courier ? 'Edit Courier' : 'Add Courier'}</DialogTitle>
           <DialogDescription>
@@ -202,7 +236,7 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="api-key">API Key</Label>
+            <Label htmlFor="api-key">{spec.keyLabel}</Label>
             <div className="relative">
               <Input
                 id="api-key"
@@ -224,8 +258,9 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
             </div>
           </div>
 
+          {spec.secretLabel !== null && (
           <div className="space-y-2">
-            <Label htmlFor="api-secret">API Secret</Label>
+            <Label htmlFor="api-secret">{spec.secretLabel}</Label>
             <div className="relative">
               <Input
                 id="api-secret"
@@ -246,6 +281,32 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
               </Button>
             </div>
           </div>
+          )}
+
+          {spec.extra.map((f) => (
+            <div key={f.key} className="space-y-2">
+              <Label htmlFor={`x-${f.key}`}>{f.label}</Label>
+              <Input
+                id={`x-${f.key}`}
+                type={f.secret ? 'password' : 'text'}
+                autoComplete="off"
+                value={extra[f.key] ?? ''}
+                onChange={(e) => setExtra((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                placeholder={f.placeholder}
+              />
+              {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
+            </div>
+          ))}
+
+          {spec.sandbox && (
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <div>
+                <Label htmlFor="sandbox" className="font-medium">Sandbox (টেস্ট মোড)</Label>
+                <p className="text-sm text-muted-foreground">অন করলে কুরিয়ারের টেস্ট সার্ভারে যাবে, আসল পার্সেল হবে না</p>
+              </div>
+              <Switch id="sandbox" checked={sandbox} onCheckedChange={setSandbox} />
+            </div>
+          )}
 
           <div className="flex items-center justify-between rounded-lg border p-4">
             <div>
@@ -264,6 +325,12 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
           </div>
 
           <DialogFooter>
+            {courier && (
+              <Button type="button" variant="secondary" onClick={testConnection} disabled={testing}>
+                {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
+                Test Connection
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>

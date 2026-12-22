@@ -421,6 +421,7 @@ export type Database = {
         Row: {
           api_key: string | null
           api_secret: string | null
+          config: Json | null
           code: string
           created_at: string
           id: string
@@ -431,6 +432,7 @@ export type Database = {
         Insert: {
           api_key?: string | null
           api_secret?: string | null
+          config?: Json | null
           code: string
           created_at?: string
           id?: string
@@ -441,6 +443,7 @@ export type Database = {
         Update: {
           api_key?: string | null
           api_secret?: string | null
+          config?: Json | null
           code?: string
           created_at?: string
           id?: string
