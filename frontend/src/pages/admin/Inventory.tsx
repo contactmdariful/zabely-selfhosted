@@ -52,6 +52,9 @@ import {
   Bell,
   BarChart3,
   Palette,
+  PackageCheck,
+  Truck,
+  Undo2,
 } from 'lucide-react';
 import { format } from '@/lib/bdDate';
 import InventoryAnalytics from '@/components/admin/InventoryAnalytics';
@@ -348,20 +351,6 @@ const Inventory = () => {
     critical: productVariants?.filter((pv) => pv.stock > 0 && pv.stock <= CRITICAL_STOCK_THRESHOLD).length || 0,
   };
 
-  // The big number is what is physically in the warehouse (free + held for orders not yet shipped); the colour follows what can still be sold.
-  const getStockBadge = (stock: number, warehouse: number = stock) => {
-    if (stock === 0) {
-      return <Badge variant="destructive">{warehouse > 0 ? `স্টকে ${warehouse} · নতুন অর্ডারের জন্য শেষ` : 'স্টক শেষ'}</Badge>;
-    }
-    if (stock <= CRITICAL_STOCK_THRESHOLD) {
-      return <Badge variant="destructive" className="bg-orange-500">স্টকে {warehouse} · কম</Badge>;
-    }
-    if (stock <= LOW_STOCK_THRESHOLD) {
-      return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">স্টকে {warehouse} · কম</Badge>;
-    }
-    return <Badge variant="secondary" className="bg-green-100 text-green-800">স্টকে আছে {warehouse}</Badge>;
-  };
-
   const handleSendLowStockAlert = async () => {
     setIsSendingAlert(true);
     try {
@@ -393,6 +382,81 @@ const Inventory = () => {
     }
   };
 
+  // ---- shared pieces for the desktop table and the mobile cards ----
+  const variantLabel = (pv: ProductVariant) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {pv.sizes && <Badge variant="outline">{pv.sizes.name}</Badge>}
+      {pv.colors && (
+        <div className="flex items-center gap-1">
+          <span className="h-4 w-4 rounded-full border border-border" style={{ backgroundColor: pv.colors.hex_code }} />
+          <span className="text-xs text-muted-foreground">{pv.colors.name}</span>
+        </div>
+      )}
+      {!pv.sizes && !pv.colors && <span className="text-muted-foreground">-</span>}
+    </div>
+  );
+
+  const stockNumber = (pv: { id: string; stock: number }) => {
+    const total = pv.stock + heldOf(pv.id);
+    const level = pv.stock === 0 ? 'out' : pv.stock <= CRITICAL_STOCK_THRESHOLD ? 'critical' : pv.stock <= LOW_STOCK_THRESHOLD ? 'low' : 'ok';
+    const color = level === 'out' ? 'text-destructive' : level === 'critical' ? 'text-orange-600' : level === 'low' ? 'text-yellow-600' : 'text-green-700';
+    return (
+      <div className="flex flex-col items-end md:items-start">
+        <span className={`text-2xl font-semibold leading-none ${color}`}>{total}</span>
+        <span className="mt-1 text-xs text-muted-foreground">স্টকে আছে</span>
+        {level === 'out' && <span className="mt-1 text-[11px] font-medium text-destructive">নতুন অর্ডারের জন্য শেষ</span>}
+        {(level === 'low' || level === 'critical') && <span className={`mt-1 text-[11px] font-medium ${color}`}>স্টক কম</span>}
+      </div>
+    );
+  };
+
+  const flowChips = (pv: { id: string }) => {
+    const f = flowOf(pv.id);
+    const chip = 'inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground hover:bg-muted/70';
+    const open = (kind: 'held' | 'in_transit' | 'returning', title: string) => setOrdersView({ variantId: pv.id, kind, title });
+    if (heldOf(pv.id) === 0 && f.in_transit === 0 && f.awaiting_return === 0) return <span className="text-xs text-muted-foreground">-</span>;
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {heldOf(pv.id) > 0 && (
+          <button type="button" className={chip} onClick={() => open('held', 'শিপ বাকি অর্ডার (স্টকের ভেতরেই আছে)')}>
+            <PackageCheck className="h-3.5 w-3.5" />শিপ বাকি <b className="font-medium text-foreground">{heldOf(pv.id)}</b>
+            <span className="text-[10px]">(কনফার্ম {f.held_confirmed} · পেন্ডিং {f.held_pending})</span>
+          </button>
+        )}
+        {f.in_transit > 0 && (
+          <button type="button" className={chip} onClick={() => open('in_transit', 'ইন ট্রানজিট অর্ডার')}>
+            <Truck className="h-3.5 w-3.5" />ইন ট্রানজিট <b className="font-medium text-foreground">{f.in_transit}</b>
+          </button>
+        )}
+        {f.awaiting_return > 0 && (
+          <button type="button" className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-800 hover:bg-amber-200" onClick={() => open('returning', 'রিটার্ন আসছে, রিসিভ বাকি')}>
+            <Undo2 className="h-3.5 w-3.5" />রিটার্ন আসছে <b className="font-medium">{f.awaiting_return}</b>
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const actionButtons = (pv: ProductVariant, big: boolean) => {
+    const cls = big ? 'h-11 w-full' : '';
+    return (
+      <>
+        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'add')} title="Add Stock" aria-label="Add stock">
+          <Plus className="h-4 w-4 text-green-600" />
+        </Button>
+        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'subtract')} title="Subtract Stock" aria-label="Subtract stock" disabled={pv.stock === 0}>
+          <Minus className="h-4 w-4 text-red-600" />
+        </Button>
+        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'set')} title="Set Stock" aria-label="Set stock">
+          <RefreshCw className="h-4 w-4" />
+        </Button>
+        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openHistoryModal(pv)} title="View History" aria-label="View history">
+          <History className="h-4 w-4" />
+        </Button>
+      </>
+    );
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -419,40 +483,40 @@ const Inventory = () => {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
+        <div className="grid gap-3 sm:gap-4 grid-cols-2 md:grid-cols-4">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total SKUs</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1 sm:p-6 sm:pb-2">
+              <CardTitle className="text-xs font-medium sm:text-sm">Total SKUs</CardTitle>
               <Package className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
               <div className="text-2xl font-bold">{stockStats.total}</div>
             </CardContent>
           </Card>
           <Card className="border-red-200">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Out of Stock</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1 sm:p-6 sm:pb-2">
+              <CardTitle className="text-xs font-medium sm:text-sm">Out of Stock</CardTitle>
               <AlertTriangle className="h-4 w-4 text-destructive" />
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
               <div className="text-2xl font-bold text-destructive">{stockStats.outOfStock}</div>
             </CardContent>
           </Card>
           <Card className="border-yellow-200">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1 sm:p-6 sm:pb-2">
+              <CardTitle className="text-xs font-medium sm:text-sm">Low Stock</CardTitle>
               <AlertTriangle className="h-4 w-4 text-yellow-600" />
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
               <div className="text-2xl font-bold text-yellow-600">{stockStats.lowStock}</div>
             </CardContent>
           </Card>
           <Card className="border-orange-200">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Critical</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1 sm:p-6 sm:pb-2">
+              <CardTitle className="text-xs font-medium sm:text-sm">Critical</CardTitle>
               <AlertTriangle className="h-4 w-4 text-orange-600" />
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
               <div className="text-2xl font-bold text-orange-600">{stockStats.critical}</div>
             </CardContent>
           </Card>
@@ -471,7 +535,7 @@ const Inventory = () => {
           <TabsContent value="inventory" className="space-y-4">
             {/* Filters */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
-              <div className="relative flex-1 max-w-sm">
+              <div className="relative w-full sm:flex-1 sm:max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search products..."
@@ -481,7 +545,7 @@ const Inventory = () => {
                 />
               </div>
               <Select value={stockFilter} onValueChange={(v) => setStockFilter(v as typeof stockFilter)}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-full sm:w-40">
                   <SelectValue placeholder="Stock Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -492,125 +556,64 @@ const Inventory = () => {
               </Select>
             </div>
 
-            {/* Inventory Table */}
-            <div className="rounded-md border overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead className="hidden sm:table-cell">SKU</TableHead>
-                    <TableHead>Variant</TableHead>
-                    <TableHead>Stock Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {isLoading ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8">
-                        <Loader2 className="h-6 w-6 animate-spin mx-auto" />
-                      </TableCell>
-                    </TableRow>
-                  ) : filteredProducts?.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                        No products found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredProducts?.map((pv) => (
-                      <TableRow key={pv.id}>
-                        <TableCell className="font-medium">
-                          {pv.products.name_en}
-                        </TableCell>
-                        <TableCell className="hidden sm:table-cell text-muted-foreground">
-                          {pv.products.sku || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            {pv.sizes && (
-                              <Badge variant="outline">{pv.sizes.name}</Badge>
-                            )}
-                            {pv.colors && (
-                              <div className="flex items-center gap-1">
-                                <span 
-                                  className="w-4 h-4 rounded-full border border-border" 
-                                  style={{ backgroundColor: pv.colors.hex_code }}
-                                />
-                                <span className="text-xs text-muted-foreground">{pv.colors.name}</span>
-                              </div>
-                            )}
-                            {!pv.sizes && !pv.colors && (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {getStockBadge(pv.stock, pv.stock + heldOf(pv.id))}
-                          <div className="mt-1 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
-                            {heldOf(pv.id) > 0 && (
-                              <div>
-                                📦 অর্ডার হয়েছে, শিপ বাকি: {heldOf(pv.id)} (কনফার্ম {flowOf(pv.id).held_confirmed} · পেন্ডিং {flowOf(pv.id).held_pending}){' '}
-                                <button type="button" className="text-primary underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'held', title: 'শিপ বাকি অর্ডার (স্টকের ভেতরেই আছে)' })}>দেখুন</button>
-                              </div>
-                            )}
-                            {flowOf(pv.id).in_transit > 0 && (
-                              <div>
-                                🚚 ইন ট্রানজিট (শিপ হয়েছে): {flowOf(pv.id).in_transit}{' '}
-                                <button type="button" className="text-primary underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'in_transit', title: 'ইন ট্রানজিট অর্ডার' })}>দেখুন</button>
-                              </div>
-                            )}
-                            {flowOf(pv.id).awaiting_return > 0 && (
-                              <div className="text-amber-600">
-                                ↩️ রিটার্ন আসছে (রিসিভ বাকি): {flowOf(pv.id).awaiting_return}{' '}
-                                <button type="button" className="underline" onClick={() => setOrdersView({ variantId: pv.id, kind: 'returning', title: 'রিটার্ন আসছে, রিসিভ বাকি' })}>দেখুন</button>
-                              </div>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openAdjustModal(pv, 'add')}
-                              title="Add Stock"
-                            >
-                              <Plus className="h-4 w-4 text-green-600" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openAdjustModal(pv, 'subtract')}
-                              title="Subtract Stock"
-                              disabled={pv.stock === 0}
-                            >
-                              <Minus className="h-4 w-4 text-red-600" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openAdjustModal(pv, 'set')}
-                              title="Set Stock"
-                            >
-                              <RefreshCw className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openHistoryModal(pv)}
-                              title="View History"
-                            >
-                              <History className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
+            {isLoading ? (
+              <div className="rounded-md border py-10"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></div>
+            ) : filteredProducts?.length === 0 ? (
+              <div className="rounded-md border py-10 text-center text-muted-foreground">No products found</div>
+            ) : (
+              <>
+                {/* Desktop / tablet: table */}
+                <div className="hidden md:block rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead>Variant</TableHead>
+                        <TableHead className="w-28">স্টকে আছে</TableHead>
+                        <TableHead>স্টক প্রবাহ</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredProducts?.map((pv) => (
+                        <TableRow key={pv.id}>
+                          <TableCell>
+                            <div className="font-medium">{pv.products.name_en}</div>
+                            {pv.products.sku && <div className="text-xs text-muted-foreground">{pv.products.sku}</div>}
+                          </TableCell>
+                          <TableCell>{variantLabel(pv)}</TableCell>
+                          <TableCell>{stockNumber(pv)}</TableCell>
+                          <TableCell>{flowChips(pv)}</TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">{actionButtons(pv, false)}</div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {/* Phone: one card per item */}
+                <div className="space-y-3 md:hidden">
+                  {filteredProducts?.map((pv) => (
+                    <div key={pv.id} className="rounded-xl border bg-card p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="break-words font-medium leading-snug">{pv.products.name_en}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            {pv.products.sku && <span>{pv.products.sku}</span>}
+                            {variantLabel(pv)}
+                          </div>
+                        </div>
+                        <div className="shrink-0">{stockNumber(pv)}</div>
+                      </div>
+                      <div className="mt-3">{flowChips(pv)}</div>
+                      <div className="mt-3 grid grid-cols-4 gap-2">{actionButtons(pv, true)}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </TabsContent>
 
           <TabsContent value="analytics" className="space-y-4">
