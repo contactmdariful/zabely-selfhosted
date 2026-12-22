@@ -97,8 +97,9 @@ final class CourierWebhook extends EdgeFunction
 
                 return $this->json(['error' => 'Unable to determine courier source'], 400);
             }
-            $config = DB::table('couriers')->where('code', $courier)->where('is_active', 1)->first(['api_key', 'api_secret']);
-            $valid = $this->verify($request, $text, $courier, $courier === 'pathao' ? $this->pathaoSecrets() : ($config->api_secret ?? null));
+            $config = DB::table('couriers')->where('code', $courier)->where('is_active', 1)->first(['api_key', 'api_secret', 'config']);
+            $hook = $config ? CourierConfig::str(CourierConfig::fromRow($config)['x'], 'webhook_secret') : '';
+            $valid = $this->verify($request, $text, $courier, $courier === 'pathao' ? $this->pathaoSecrets() : ($hook !== '' ? $hook : ($config->api_secret ?? null)));
             $this->log = $valid && CourierStatus::isProvider($courier)
                 ? ['source' => $courier, 'auth' => 'verified']
                 : ['source' => 'unknown', 'auth' => $valid ? 'not_established' : 'failed'];

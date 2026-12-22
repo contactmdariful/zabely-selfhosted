@@ -22,8 +22,8 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Eye, EyeOff, PlugZap } from 'lucide-react';
-import { BACKEND_URL } from '@/integrations/supabase/backend';
-import { buildCourierConfig, parseCourierConfig, specFor } from '@/lib/courierFields';
+import { COURIER_CATALOG, buildCourierConfig, parseCourierConfig, randomSecret, specFor } from '@/lib/courierFields';
+import { testCourierConnection } from '@/lib/courierTest';
 
 interface Courier {
   id: string;
@@ -41,17 +41,12 @@ interface CourierFormProps {
   open: boolean;
   onClose: () => void;
   courier: Courier | null;
+  presetCode?: string;
 }
 
-const COURIER_PRESETS = [
-  { code: 'pathao', name: 'Pathao' },
-  { code: 'steadfast', name: 'Steadfast' },
-  { code: 'redx', name: 'RedX' },
-  { code: 'ecourier', name: 'eCourier' },
-  { code: 'custom', name: 'Custom' },
-];
+const COURIER_PRESETS = [...COURIER_CATALOG.map(({ code, name }) => ({ code, name })), { code: 'custom', name: 'Custom' }];
 
-const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
+const CourierForm = ({ open, onClose, courier, presetCode }: CourierFormProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -90,10 +85,16 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
       setExtra({});
       setSandbox(false);
       setSelectedPreset('');
+      const pre = presetCode ? COURIER_PRESETS.find((p) => p.code === presetCode) : undefined;
+      if (pre) {
+        setSelectedPreset(pre.code);
+        setName(pre.name);
+        setCode(pre.code);
+      }
     }
     setShowApiKey(false);
     setShowApiSecret(false);
-  }, [courier, open]);
+  }, [courier, open, presetCode]);
 
   const handlePresetChange = (presetCode: string) => {
     setSelectedPreset(presetCode);
@@ -157,21 +158,9 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
   const testConnection = async () => {
     if (!courier) return;
     setTesting(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch(`${BACKEND_URL}/functions/v1/courier/test`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-        body: JSON.stringify({ courier_code: courier.code }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (res.ok && out.success) toast({ title: 'সংযোগ ঠিক আছে', description: out.message });
-      else toast({ title: 'সংযোগ হয়নি', description: out.error || out.message || `Error ${res.status}`, variant: 'destructive' });
-    } catch (e) {
-      toast({ title: 'সংযোগ হয়নি', description: e instanceof Error ? e.message : 'Network error', variant: 'destructive' });
-    } finally {
-      setTesting(false);
-    }
+    const r = await testCourierConnection(courier.code);
+    toast(r.ok ? { title: 'সংযোগ ঠিক আছে', description: r.message } : { title: 'সংযোগ হয়নি', description: r.message, variant: 'destructive' });
+    setTesting(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -288,12 +277,31 @@ const CourierForm = ({ open, onClose, courier }: CourierFormProps) => {
               <Label htmlFor={`x-${f.key}`}>{f.label}</Label>
               <Input
                 id={`x-${f.key}`}
-                type={f.secret ? 'password' : 'text'}
+                type={f.secret && f.key !== 'webhook_secret' ? 'password' : 'text'}
                 autoComplete="off"
                 value={extra[f.key] ?? ''}
                 onChange={(e) => setExtra((prev) => ({ ...prev, [f.key]: e.target.value }))}
                 placeholder={f.placeholder}
               />
+              {f.key === 'webhook_secret' && (
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setExtra((prev) => ({ ...prev, webhook_secret: randomSecret() }))}>
+                    Generate
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!extra.webhook_secret}
+                    onClick={() => {
+                      navigator.clipboard.writeText(extra.webhook_secret ?? '');
+                      toast({ title: 'Secret copied' });
+                    }}
+                  >
+                    Copy
+                  </Button>
+                </div>
+              )}
               {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
             </div>
           ))}
