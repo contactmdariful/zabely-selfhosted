@@ -35,6 +35,23 @@ final class OrderStock
     /** orders BEFORE UPDATE: mark out on pickup; give held stock back on a cancel before pickup. */
     public static function beforeUpdate(array $old, array &$changes): void
     {
+        // Trash: a trashed order is no longer a sale, so what it held goes back at once (restoring it takes it again).
+        if (array_key_exists('is_deleted', $changes) && (bool) $changes['is_deleted'] !== (bool) ($old['is_deleted'] ?? false)
+            && array_key_exists('stock_out_at', $old) && array_key_exists('stock_released_at', $old)) {
+            $now = now('UTC')->format('Y-m-d H:i:s.u');
+            if ($changes['is_deleted']) {
+                if (self::isHeld($old)) {
+                    self::release((string) $old['id'], 'order_trashed');
+                    $changes['stock_released_at'] = $now;
+                }
+
+                return;
+            }
+            if (! empty($old['stock_released_at']) && empty($old['stock_out_at']) && ! in_array($old['status'] ?? null, ['cancelled', 'abandoned', ...self::OUT], true)) {
+                self::retake((string) $old['id'], 'order_restored');
+                $changes['stock_released_at'] = null;
+            }
+        }
         if (! array_key_exists('status', $changes) || $changes['status'] === ($old['status'] ?? null) || ! self::isHeld($old)) {
             return;
         }
@@ -88,6 +105,33 @@ final class OrderStock
         }
 
         return $out;
+    }
+
+    /** Take an order's quantities off the sellable stock again (a trashed order restored). Refuses, changing nothing, when any item is short. */
+    public static function retake(string $orderId, string $reason, ?string $actorId = null): void
+    {
+        $number = DB::table('orders')->where('id', $orderId)->value('order_number');
+        $plan = [];
+        foreach (DB::table('order_items')->where('order_id', $orderId)->get() as $item) {
+            $v = self::variantFor($item, true);
+            $qty = max(0, (int) $item->quantity);
+            if ($v && $qty > 0) {
+                $plan[] = [$v, $qty, $item];
+            }
+        }
+        $need = [];
+        foreach ($plan as [$v, $qty]) {
+            $need[$v->id] = ($need[$v->id] ?? 0) + $qty;
+        }
+        foreach ($plan as [$v]) {
+            if ((int) $v->stock < $need[$v->id]) {
+                throw new \App\Support\Rest\RestError(400, 'P0001', "Not enough stock to restore this order (only {$v->stock} left)");
+            }
+        }
+        foreach ($plan as [$v, $qty, $item]) {
+            $fresh = DB::table('product_variants')->where('id', $v->id)->first();
+            self::move($fresh, -$qty, $reason, $item->product_id, $item->size, $number ? "Order #$number" : null, $actorId);
+        }
     }
 
     /** Put an order's held quantities back on its variants (caller checked isHeld, inside a transaction). Returns units. */
