@@ -189,24 +189,24 @@ class OrderStockTest extends TestCase
     public function test_trashing_gives_stock_back_and_restoring_takes_it_again(): void
     {
         $h = $this->staff('staff');
+        // the helper inserts orders directly (stock untouched): the 3 units are "held" out of the 8 on the books
         $a = $this->order(['status' => 'pending'], 3);
-        $this->assertSame(7, $this->stock());
 
         $this->patchJson("/rest/v1/orders?id=eq.$a", ['is_deleted' => true], $h)->assertNoContent();
-        $this->assertSame(10, $this->stock());
+        $this->assertSame(11, $this->stock());
         $this->assertSame('order_trashed', DB::table('stock_adjustments')->where('variant_id', $this->variant)->orderByDesc('created_at')->value('reason'));
         $this->postJson('/rest/v1/rpc/admin_stock_held', [], $h)->assertExactJson([]);
 
-        // someone else takes the stock meanwhile: restore is refused and nothing changes
-        $this->order(['status' => 'pending'], 9);
+        // not enough left: restore is refused and nothing changes
+        DB::table('product_variants')->where('id', $this->variant)->update(['stock' => 2]);
         $this->patchJson("/rest/v1/orders?id=eq.$a", ['is_deleted' => false], $h)->assertStatus(400);
-        $this->assertSame(1, $this->stock());
+        $this->assertSame(2, $this->stock());
         $this->assertSame(1, (int) DB::table('orders')->where('id', $a)->value('is_deleted'));
 
-        DB::table('orders')->where('status', 'pending')->where('id', '!=', $a)->update(['status' => 'cancelled', 'stock_released_at' => now()]);
         DB::table('product_variants')->where('id', $this->variant)->update(['stock' => 10]);
         $this->patchJson("/rest/v1/orders?id=eq.$a", ['is_deleted' => false], $h)->assertNoContent();
         $this->assertSame(7, $this->stock());
         $this->assertNull(DB::table('orders')->where('id', $a)->value('stock_released_at'));
+        $this->postJson('/rest/v1/rpc/admin_stock_held', [], $h)->assertExactJson([['variant_id' => $this->variant, 'held' => 3]]);
     }
 }
