@@ -35,8 +35,9 @@ const PALETTE: { group: string; types: WidgetType[] }[] = [
   { group: 'Product', types: ['price', 'checkout', 'countdown', 'gallery', 'compare'] },
   { group: 'Content', types: ['icon-box', 'icon-list', 'review', 'faq', 'video', 'html'] },
   { group: 'Slider, proof & more', types: ['slider', 'reviews', 'marquee', 'stockbar', 'table', 'matrix', 'pricetiles', 'cards'] },
+  { group: 'Conversion & motion', types: ['counter', 'steps', 'tabs', 'popup'] },
 ];
-const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', image: 'Camera', video: 'Tv', button: 'Hand', 'icon-box': 'Gem', 'icon-list': 'CheckCircle2', gallery: 'Boxes', review: 'Star', faq: 'MessageCircle', price: 'Tag', countdown: 'Timer', badge: 'BadgeCheck', spacer: 'Ruler', divider: 'Scissors', compare: 'Eye', checkout: 'ShoppingCart', html: 'Cog', slider: 'Boxes', reviews: 'Star', marquee: 'Wind', stockbar: 'Battery', table: 'Scale', pricetiles: 'Tag', cards: 'Boxes', matrix: 'Scale' };
+const WICON: Record<WidgetType, string> = { heading: 'Award', text: 'Feather', image: 'Camera', video: 'Tv', button: 'Hand', 'icon-box': 'Gem', 'icon-list': 'CheckCircle2', gallery: 'Boxes', review: 'Star', faq: 'MessageCircle', price: 'Tag', countdown: 'Timer', badge: 'BadgeCheck', spacer: 'Ruler', divider: 'Scissors', compare: 'Eye', checkout: 'ShoppingCart', html: 'Cog', slider: 'Boxes', reviews: 'Star', marquee: 'Wind', stockbar: 'Battery', table: 'Scale', pricetiles: 'Tag', cards: 'Boxes', matrix: 'Scale', counter: 'Trophy', steps: 'Rocket', tabs: 'Box', popup: 'Gift' };
 const SECTION_LAYOUTS: number[][] = [[12], [6, 6], [4, 4, 4], [8, 4], [4, 8], [3, 3, 3, 3]];
 const DEVICES = { desktop: { w: 1200, icon: Monitor, label: 'Desktop' }, tablet: { w: 768, icon: Tablet, label: 'Tablet' }, mobile: { w: 390, icon: Smartphone, label: 'Mobile' } } as const;
 
