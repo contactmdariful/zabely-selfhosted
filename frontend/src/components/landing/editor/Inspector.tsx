@@ -111,6 +111,28 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
       <p className="text-xs text-muted-foreground">Cards per row: Style tab, per device.</p></>;
     case 'marquee': return <><Row label="Items"><List label="Item" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ text: 'New text' }} render={(it, set) => <Text v={it.text} on={(v) => set({ text: v })} />} /></Row>
       <Row label="Separator"><Text v={p.sep ?? '✦'} on={(v) => setProp('sep', v)} /></Row><Row label="Seconds for one loop (smaller = faster)"><NumField value={p.speed} onChange={(v) => setProp('speed', v ?? 24)} min={4} max={120} placeholder="24" /></Row></>;
+    case 'counter': return <>
+      <Row label="Numbers"><List label="Number" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ value: 100, suffix: '+', label: 'Label' }} render={(it, set) => <>
+        <Row label="Number"><NumField value={it.value} onChange={(v) => set({ value: v ?? 0 })} min={0} max={100000000} placeholder="5000" /></Row>
+        <div className="grid grid-cols-2 gap-1"><Text v={it.prefix ?? ''} on={(v) => set({ prefix: v })} ph="Before (৳)" /><Text v={it.suffix ?? ''} on={(v) => set({ suffix: v })} ph="After (+, %)" /></div>
+        <Text v={it.label} on={(v) => set({ label: v })} ph="Label" /></>} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">English digits (1,2,3)</span><Switch checked={!!p.en} onCheckedChange={(v) => setProp('en', v)} /></div>
+      <p className="text-xs text-muted-foreground">Counts up once when it scrolls into view on the live page.</p></>;
+    case 'steps': return <>
+      <Row label="Direction"><Seg value={p.dir || 'row'} onChange={(v) => setProp('dir', v || 'row')} options={[{ v: 'row', label: 'Side by side' }, { v: 'stack', label: 'Vertical timeline' }]} /></Row>
+      <Row label="Steps"><List label="Step" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ icon: '', title: 'Step title', text: 'Short description.' }} render={(it, set) => <>
+        <Text v={it.title} on={(v) => set({ title: v })} ph="Title" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Description" /><Row label="Icon (empty = number)"><IconField value={it.icon} onChange={(v) => set({ icon: v })} /></Row></>} /></Row></>;
+    case 'tabs': return <Row label="Tabs"><List label="Tab" items={p.items || []} onChange={(a) => setProp('items', a)} blank={{ label: 'Tab', title: 'Title', text: 'Text', image: '' }} render={(it, set) => <>
+      <Text v={it.label} on={(v) => set({ label: v })} ph="Tab name" /><Text v={it.title} on={(v) => set({ title: v })} ph="Title" /><Text v={it.text} on={(v) => set({ text: v })} long ph="Text" />
+      <Row label="Picture (optional)"><ImageField value={it.image || ''} onChange={(v) => set({ image: v })} /></Row></>} /></Row>;
+    case 'popup': return <>
+      <Row label="Shows"><SEL value={p.trigger || 'time'} onChange={(v) => setProp('trigger', v)} options={[['time', 'After a few seconds'], ['scroll', 'When the visitor scrolled 60%'], ['exit', 'When the mouse leaves the page (phones: after the delay)']]} /></Row>
+      {(p.trigger || 'time') === 'time' && <Row label="Seconds"><NumField value={p.delay} onChange={(v) => setProp('delay', v ?? 12)} min={1} max={300} placeholder="12" /></Row>}
+      <Row label="Title"><Text v={p.title} on={(v) => setProp('title', v)} /></Row><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row>
+      <Row label="Button label (goes to the order form)"><Text v={p.button} on={(v) => setProp('button', v)} /></Row>
+      <Row label="Picture (optional)"><ImageField value={p.image || ''} onChange={(v) => setProp('image', v)} /></Row>
+      <div className="flex items-center justify-between"><span className="text-xs">Show only once per visit</span><Switch checked={p.once !== false} onCheckedChange={(v) => setProp('once', v)} /></div>
+      <p className="text-xs text-muted-foreground">Shows on the live page only. Closes with × , Esc, or the dark area.</p></>;
     case 'stockbar': return <><Row label="Text"><Text v={p.text} on={(v) => setProp('text', v)} /></Row><div className="flex items-center justify-between"><span className="text-xs">Animated gauge with end labels</span><Switch checked={p.variant === 'gauge'} onCheckedChange={(v) => setProp('variant', v ? 'gauge' : undefined)} /></div>{p.variant === 'gauge' && <><Row label="Left label"><Text v={p.left ?? ''} on={(v) => setProp('left', v)} /></Row><Row label="Right label"><Text v={p.right ?? ''} on={(v) => setProp('right', v)} /></Row></>}<Row label="Bar fill (%)"><NumField value={p.percent} onChange={(v) => setProp('percent', v ?? 70)} min={3} max={100} placeholder="70" /></Row></>;
     case 'table': return <Row label="Rows"><List label="Row" items={p.rows || []} onChange={(a) => setProp('rows', a)} blank={{ a: 'Label', b: 'Value' }} render={(it, set) => <><Text v={it.a} on={(v) => set({ a: v })} ph="Label" /><Text v={it.b} on={(v) => set({ b: v })} ph="Value" /></>} /></Row>;
     case 'review': return <><Row label="Review"><Text v={p.text} on={(v) => setProp('text', v)} long /></Row><Row label="Name"><Text v={p.name} on={(v) => setProp('name', v)} /></Row><Row label="Place"><Text v={p.place} on={(v) => setProp('place', v)} /></Row>
@@ -178,7 +200,7 @@ function WidgetContent({ w, theme, setProp }: { w: Widget; theme: LandingTheme; 
   }
 }
 
-const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'pricetiles', 'cards', 'matrix', 'countdown', 'marquee', 'stockbar', 'table']);
+const TEXTY = new Set(['heading', 'text', 'button', 'badge', 'icon-box', 'icon-list', 'review', 'reviews', 'faq', 'price', 'pricetiles', 'cards', 'matrix', 'countdown', 'marquee', 'stockbar', 'table', 'counter', 'steps', 'tabs']);
 
 function BoxStyle({ s, theme, setStyle, layout }: { s: Style; theme: LandingTheme; setStyle: (p: Partial<Style>) => void; layout?: 'section' | 'column' | 'widget' }) {
   const [link, setLink] = useState(true);

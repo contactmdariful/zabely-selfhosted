@@ -263,6 +263,7 @@ const CSS = `
 .lp-card.ov.bl .lp-ck{font-size:13px}
 @container (max-width:719px){.lp-mx-c{padding:11px 5px;font-size:.88em}.lp-mx-c:first-child{padding-left:11px}.lp-mx-r{grid-template-columns:1.2fr 1fr 1fr 1fr}.lp-mx-y,.lp-mx-n{width:22px;height:22px;font-size:13px}.lp-card.ov.bl .lp-cb{padding:13px 15px 15px}}
 .lp-note{color:var(--lp-muted)}
+@container (max-width:719px){.lp-steps-row{grid-template-columns:1fr!important}.lp-counter{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @container (max-width:719px){.lp-note{flex-basis:100%!important;text-align:center!important}}
 .lp-edit [data-lp]{cursor:pointer}
 .lp-edit [data-lp]:hover{outline:1px dashed #60a5fa;outline-offset:-1px}
@@ -783,6 +784,117 @@ function Cards({ w, ctx }: { w: Widget; ctx: Ctx }) {
   return <div className="lp-cards" data-d={dir} data-t={p.tabDir || dir} data-m={p.mobDir || dir} data-mt={p.mobText === false ? '0' : '1'} data-k={p.bigKicker ? 'num' : undefined} style={vars as CSSProperties}>{out}</div>;
 }
 
+/** Numbers that count up once when they scroll into view (static in the editor and for reduced motion). */
+function CountUp({ value, en, run }: { value: number; en?: boolean; run: boolean }) {
+  const [n, setN] = useState(run ? 0 : value);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!run) { setN(value); return; }
+    const el = ref.current; if (!el) return;
+    if (typeof IntersectionObserver === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(value); return; }
+    let raf = 0;
+    const io = new IntersectionObserver(([en0]) => {
+      if (!en0.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now(), dur = 1400;
+      const tick = (t: number) => { const k = Math.min(1, (t - t0) / dur); setN(Math.round(value * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, [value, run]);
+  return <span ref={ref}>{en ? n.toLocaleString('en-US') : n.toLocaleString('bn-BD')}</span>;
+}
+
+function Steps({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props, t = ctx.theme, items: any[] = p.items || [];
+  const col = p.dir === 'stack';
+  return (
+    <div style={{ display: 'grid', gap: col ? 0 : 18, gridTemplateColumns: col ? '1fr' : `repeat(${Math.max(1, Math.min(items.length, 4))}, minmax(0,1fr))` }} className={col ? undefined : 'lp-steps-row'}>
+      {items.map((it, i) => (
+        <div key={i} style={{ display: 'flex', flexDirection: col ? 'row' : 'column', alignItems: col ? 'flex-start' : 'center', gap: 14, textAlign: col ? 'left' : 'center', position: 'relative', paddingBottom: col && i < items.length - 1 ? 22 : 0 }}>
+          {col && i < items.length - 1 && <span aria-hidden style={{ position: 'absolute', left: 25, top: 52, bottom: 0, width: 2, background: `color-mix(in srgb, ${t.accent} 30%, transparent)` }} />}
+          <span style={{ flex: 'none', width: 52, height: 52, borderRadius: 99, background: t.accent, color: t.accentText, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 20, boxShadow: SHADOWS[1], position: 'relative' }}>
+            {it.icon ? <Icon name={it.icon} size={24} /> : (i + 1).toLocaleString('bn-BD')}
+            {it.icon && <span style={{ position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: 99, background: t.deep, color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(i + 1).toLocaleString('bn-BD')}</span>}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <Txt as="div" w={w} path={`items.${i}.title`} v={it.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 'var(--fs, 18px)' }} />
+            <Txt as="div" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ marginTop: 4, opacity: .8, lineHeight: 1.55, fontSize: 15 }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Tabs({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props, t = ctx.theme, items: any[] = p.items || [];
+  const [a, setA] = useState(0);
+  const cur = items[Math.min(a, Math.max(0, items.length - 1))];
+  if (!cur) return null;
+  return (
+    <div>
+      <div role="tablist" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, justifyContent: 'var(--jc, center)', scrollbarWidth: 'none' }}>
+        {items.map((it, i) => (
+          <button key={i} type="button" role="tab" aria-selected={i === a} onClick={(ev) => { ev.stopPropagation(); setA(i); }}
+            style={{ flex: 'none', cursor: 'pointer', border: `1.5px solid ${i === a ? t.accent : 'color-mix(in srgb, var(--lp-muted) 35%, transparent)'}`, background: i === a ? t.accent : 'transparent', color: i === a ? t.accentText : t.text, borderRadius: 99, padding: '9px 18px', fontWeight: 700, fontSize: 'var(--fs, 15px)', fontFamily: 'inherit' }}>
+            {it.label || `Tab ${i + 1}`}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" key={a} style={{ marginTop: 14, background: t.surface, color: t.text, borderRadius: Math.min(t.radius, 20), padding: 20, boxShadow: SHADOWS[1], display: 'grid', gap: 16, gridTemplateColumns: cur.image ? 'repeat(auto-fit, minmax(240px, 1fr))' : '1fr', alignItems: 'center', animation: ctx.edit ? undefined : 'lp-fade .35s ease-out' }}>
+        {cur.image && <img src={resolveImg(cur.image, ctx.product)} alt={cur.title || ''} loading="lazy" style={{ width: '100%', borderRadius: 14, objectFit: 'cover' }} />}
+        <div>
+          <Txt as="div" w={w} path={`items.${a}.title`} v={cur.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 'var(--fs, 20px)' }} />
+          <Txt as="div" w={w} path={`items.${a}.text`} v={cur.text || ''} ctx={ctx} style={{ marginTop: 8, opacity: .85, lineHeight: 1.65 }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A popup offer: after a delay, on scroll, or when the mouse leaves the top of the window (phones: after the delay). Once per visit. */
+function Popup({ w, ctx }: { w: Widget; ctx: Ctx }) {
+  const p = w.props, t = ctx.theme;
+  const [open, setOpen] = useState(false);
+  const key = `zb:popup:${w.id}`;
+  useEffect(() => {
+    if (ctx.edit || typeof window === 'undefined') return;
+    try { if (p.once !== false && sessionStorage.getItem(key)) return; } catch { /* storage blocked: it may show again */ }
+    const show = () => setOpen(true);
+    const clean: (() => void)[] = [];
+    const delay = Math.max(1, Number(p.delay) || 12) * 1000;
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    if (p.trigger === 'exit' && !touch) {
+      const onOut = (e: MouseEvent) => { if (e.clientY <= 0) show(); };
+      const armed = window.setTimeout(() => document.addEventListener('mouseout', onOut), 5000);
+      clean.push(() => { clearTimeout(armed); document.removeEventListener('mouseout', onOut); });
+    } else if (p.trigger === 'scroll') {
+      const onScroll = () => { const h = document.documentElement; if ((h.scrollTop + innerHeight) / h.scrollHeight > 0.6) show(); };
+      window.addEventListener('scroll', onScroll, { passive: true }); clean.push(() => window.removeEventListener('scroll', onScroll));
+    } else { const id = window.setTimeout(show, delay); clean.push(() => clearTimeout(id)); }
+    return () => clean.forEach((f) => f());
+  }, [ctx.edit, p.trigger, p.delay, p.once, key]);
+  const close = () => { setOpen(false); try { sessionStorage.setItem(key, '1'); } catch { /* ignore */ } };
+  useEffect(() => { if (!open) return; const on = (e: KeyboardEvent) => e.key === 'Escape' && close(); window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const card = (
+    <div role="dialog" aria-modal="true" aria-label={p.title || 'Offer'} onClick={(ev) => ev.stopPropagation()}
+      style={{ position: 'relative', width: 'min(92vw, 420px)', maxHeight: '90dvh', overflowY: 'auto', background: t.surface, color: t.text, borderRadius: Math.min(t.radius + 6, 26), boxShadow: SHADOWS[3], textAlign: 'center', animation: ctx.edit ? undefined : 'lp-zoom .35s ease-out' }}>
+      {!ctx.edit && <button type="button" aria-label="Close" onClick={close} style={{ position: 'absolute', top: 8, right: 8, width: 36, height: 36, borderRadius: 99, border: 0, background: 'rgba(0,0,0,.08)', cursor: 'pointer', fontSize: 20, lineHeight: 1, color: 'inherit' }}>×</button>}
+      {p.image && <img src={resolveImg(p.image, ctx.product)} alt="" style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: `${Math.min(t.radius + 6, 26)}px ${Math.min(t.radius + 6, 26)}px 0 0` }} />}
+      <div style={{ padding: '22px 22px 24px' }}>
+        <Txt as="div" w={w} path="title" v={p.title || ''} ctx={ctx} style={{ fontWeight: 800, fontSize: 24, lineHeight: 1.25 }} />
+        <Txt as="div" w={w} path="text" v={p.text || ''} ctx={ctx} style={{ marginTop: 8, opacity: .85, lineHeight: 1.6 }} />
+        <button type="button" onClick={ctx.edit ? undefined : () => { close(); goOrder(); }} style={{ marginTop: 18, width: '100%', border: 0, cursor: 'pointer', background: t.accent, color: t.accentText, borderRadius: 99, padding: '14px 20px', fontWeight: 800, fontSize: 17, fontFamily: 'inherit' }}>{p.button || 'অর্ডার করুন'}</button>
+      </div>
+    </div>
+  );
+  if (ctx.edit) return <div><div style={{ fontSize: 11, opacity: .6, marginBottom: 6, textAlign: 'center' }}>Popup offer — shows on the live page only</div><div style={{ display: 'flex', justifyContent: 'center' }}>{card}</div></div>;
+  if (!open) return null;
+  return <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>{card}</div>;
+}
+
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const t = ctx.theme, p = w.props, e = ctx.edit;
   const product = ctx.product;
@@ -905,6 +1017,24 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
         </div>
       );
     }
+    case 'counter': {
+      const items: any[] = p.items || [];
+      return (
+        <div style={{ display: 'grid', gap: 14, gridTemplateColumns: `repeat(${Math.max(1, Math.min(items.length, 4))}, minmax(0, 1fr))` }} className="lp-counter">
+          {items.map((it, i) => (
+            <div key={i} style={{ textAlign: 'center', background: t.surface, borderRadius: Math.min(t.radius, 18), padding: '18px 10px', boxShadow: SHADOWS[1] }}>
+              <div style={{ fontWeight: 800, fontSize: 'var(--fs, clamp(28px, 6cqw, 44px))', color: t.accent, lineHeight: 1.1, fontFamily: "'Baloo Da 2','Hind Siliguri',sans-serif" }}>
+                {it.prefix}<CountUp value={Number(it.value) || 0} en={!!p.en} run={!e} />{it.suffix}
+              </div>
+              <Txt as="div" w={w} path={`items.${i}.label`} v={it.label || ''} ctx={ctx} style={{ marginTop: 6, fontSize: 15, opacity: .8 }} />
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'steps': return <Steps w={w} ctx={ctx} />;
+    case 'tabs': return <Tabs w={w} ctx={ctx} />;
+    case 'popup': return <Popup w={w} ctx={ctx} />;
     case 'stockbar': {
       if (p.variant === 'gauge') return (
         <div className="lp-gg">
