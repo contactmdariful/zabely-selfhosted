@@ -69,6 +69,7 @@ export function styleCss(s: Style, t: LandingTheme): CSSProperties & Record<stri
     const layer = grad && !s.textGrad ? `linear-gradient(${s.gradAngle ?? 135}deg,color-mix(in srgb,${tokenColor(s.gradA, t)} ${Math.round((o || 0.55) * 100)}%,transparent),color-mix(in srgb,${tokenColor(s.gradB, t)} ${Math.round((o || 0.55) * 100)}%,transparent))` : o > 0 ? `linear-gradient(rgba(0,0,0,${o}),rgba(0,0,0,${o}))` : '';
     css.backgroundImage = `${layer ? layer + ',' : ''}url("${s.bgImage}")`;
     css.backgroundSize = 'cover'; css.backgroundPosition = 'center';
+    if (s.parallax) css.backgroundAttachment = 'fixed';
   } else if (grad && !s.textGrad) css.backgroundImage = grad;
   if (s.padT !== undefined) css.paddingTop = px(s.padT);
   if (s.padR !== undefined) css.paddingRight = px(s.padR);
@@ -128,6 +129,20 @@ const CSS = `
 @keyframes lp-glow{0%,100%{filter:drop-shadow(0 0 0 transparent)}50%{filter:drop-shadow(0 0 14px var(--lp-accent))}}
 @keyframes lp-swing{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @keyframes lp-spin{to{transform:rotate(360deg)}}
+@keyframes lp-blur{from{opacity:0;filter:blur(14px)}to{opacity:1;filter:none}}
+@keyframes lp-rise{from{opacity:0;transform:translateY(60px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes lp-rotate{from{opacity:0;transform:rotate(-8deg) scale(.9)}to{opacity:1;transform:none}}
+@keyframes lp-heartbeat{0%,40%,100%{transform:scale(1)}10%,30%{transform:scale(1.08)}20%{transform:scale(.97)}}
+@keyframes lp-wobble{0%,70%,100%{transform:none}75%{transform:rotate(-4deg)}80%{transform:rotate(4deg)}85%{transform:rotate(-3deg)}90%{transform:rotate(2deg)}}
+[data-anim=blur].lp-in{animation-name:lp-blur}[data-anim=rise].lp-in{animation-name:lp-rise}[data-anim=rotate].lp-in{animation-name:lp-rotate}
+.lp-l-heartbeat{animation:lp-heartbeat 1.6s ease-in-out infinite}.lp-l-wobble{animation:lp-wobble 3s ease-in-out infinite}
+.lp-h-shine{position:relative;overflow:hidden}.lp-h-shine:after{content:'';position:absolute;top:0;bottom:0;left:-70%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-20deg);transition:left .7s;pointer-events:none}.lp-h-shine:hover:after{left:130%}
+[data-stg]:not(.lp-in)>:last-child>*{opacity:0}
+[data-stg].lp-in>:last-child>*{animation:lp-up .55s ease-out both}
+[data-stg].lp-in>:last-child>:nth-child(2){animation-delay:0.12s}[data-stg].lp-in>:last-child>:nth-child(3){animation-delay:0.24s}[data-stg].lp-in>:last-child>:nth-child(4){animation-delay:0.36s}[data-stg].lp-in>:last-child>:nth-child(5){animation-delay:0.48s}[data-stg].lp-in>:last-child>:nth-child(6){animation-delay:0.60s}[data-stg].lp-in>:last-child>:nth-child(7){animation-delay:0.72s}[data-stg].lp-in>:last-child>:nth-child(8){animation-delay:0.84s}[data-stg].lp-in>:last-child>:nth-child(9){animation-delay:0.96s}[data-stg].lp-in>:last-child>:nth-child(10){animation-delay:1.08s}[data-stg].lp-in>:last-child>:nth-child(11){animation-delay:1.20s}[data-stg].lp-in>:last-child>:nth-child(12){animation-delay:1.32s}
+@media (hover:none){.lp-root [style*="background-attachment: fixed"]{background-attachment:scroll!important}}
+@media (prefers-reduced-motion:reduce){[data-stg]>:last-child>*{opacity:1!important;animation:none!important}.lp-l-heartbeat,.lp-l-wobble{animation:none}}
+.lp-zoomable{cursor:zoom-in}
 @keyframes lp-marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 [data-anim]:not(.lp-in){opacity:0}
 [data-anim].lp-in{animation-duration:var(--ad,.7s);animation-delay:var(--adl,0s);animation-fill-mode:both;animation-timing-function:ease-out}
@@ -895,6 +910,38 @@ function Popup({ w, ctx }: { w: Widget; ctx: Ctx }) {
   return <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>{card}</div>;
 }
 
+/** Full-screen photo viewer: arrows, swipe, Esc. Opened by tapping an image or gallery photo on the live page. */
+function Lightbox({ images, start, onClose }: { images: string[]; start: number; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const n = images.length;
+  const go = (d: number) => setI((x) => (x + d + n) % n);
+  const touch = useRef<number | null>(null);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+    window.addEventListener('keydown', on);
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', on); document.body.style.overflow = prev; };
+  }, [n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const btn: CSSProperties = { position: 'absolute', top: '50%', transform: 'translateY(-50%)', width: 44, height: 44, borderRadius: 99, border: 0, background: 'rgba(255,255,255,.18)', color: '#fff', fontSize: 26, cursor: 'pointer' };
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Photo" onClick={onClose}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => { if (touch.current === null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}
+      style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+      <img src={images[i]} alt="" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '100%', maxHeight: '88dvh', objectFit: 'contain', borderRadius: 8, animation: 'lp-fade .25s' }} />
+      <button type="button" aria-label="Close" onClick={onClose} style={{ ...btn, top: 22, right: 14, transform: 'none' }}>×</button>
+      {n > 1 && <><button type="button" aria-label="Previous" onClick={(e) => { e.stopPropagation(); go(-1); }} style={{ ...btn, left: 10 }}>‹</button>
+        <button type="button" aria-label="Next" onClick={(e) => { e.stopPropagation(); go(1); }} style={{ ...btn, right: 10 }}>›</button>
+        <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, textAlign: 'center', color: '#fff', fontSize: 14 }}>{i + 1} / {n}</div></>}
+    </div>
+  );
+}
+
+function ZoomImages({ images, render }: { images: string[]; render: (open: (i: number) => void) => ReactNode }) {
+  const [at, setAt] = useState<number | null>(null);
+  return <>{render((i) => setAt(i))}{at !== null && <Lightbox images={images} start={at} onClose={() => setAt(null)} />}</>;
+}
+
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const t = ctx.theme, p = w.props, e = ctx.edit;
   const product = ctx.product;
@@ -920,6 +967,7 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           </div>
         </div>
       );
+      if (src && p.zoom && !e) return <ZoomImages images={[src]} render={(open) => <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} className="lp-zoomable" onClick={() => open(0)} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />} />;
       return src
         ? <img src={src} alt={p.alt || ''} loading={p.eager ? 'eager' : 'lazy'} style={{ width: '100%', height: 'auto', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: p.fit || 'cover', borderRadius: 'inherit' }} />
         : <div style={{ aspectRatio: `var(--ratio, ${p.ratio || '4/3'})`, background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0007', fontSize: 14, borderRadius: 12 }}>Choose an image</div>;
@@ -950,13 +998,16 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           ))}
         </ul>
       );
-    case 'gallery':
-      return (
+    case 'gallery': {
+      const imgs: string[] = (p.images || []).map((src: string) => resolveImg(src, product));
+      const zoom = p.zoom !== false && !e;
+      return <ZoomImages images={imgs} render={(open) => (
         <div style={{ display: 'grid', gap: p.gap ?? 10, gridTemplateColumns: `repeat(var(--cols, ${p.cols || 3}),minmax(0,1fr))` }}>
-          {(p.images || []).map((src: string, i: number) => <img key={i} src={resolveImg(src, product)} alt="" loading="lazy" style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: 'cover', borderRadius: 12 }} />)}
-          {(p.images || []).length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
+          {imgs.map((src, i) => <img key={i} src={src} alt="" loading="lazy" className={zoom ? 'lp-zoomable' : undefined} onClick={zoom ? () => open(i) : undefined} style={{ width: '100%', aspectRatio: `var(--ratio, ${p.ratio || 'auto'})`, objectFit: 'cover', borderRadius: 12 }} />)}
+          {imgs.length === 0 && <div style={{ gridColumn: '1/-1', padding: 24, textAlign: 'center', background: '#0001', borderRadius: 12, color: '#0007' }}>Add gallery images</div>}
         </div>
-      );
+      )} />;
+    }
     case 'review':
       return (
         <figure style={{ margin: 0, background: t.surface, color: t.text, borderRadius: t.radius, padding: 20, boxShadow: SHADOWS[1], height: '100%' }}>
@@ -1140,7 +1191,7 @@ function WidgetBox({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const css = styleCss(ctx.product ? { ...w.style, bgImage: resolveImg(w.style.bgImage, ctx.product) || undefined } : w.style, ctx.theme);
   const inline = w.type === 'button' || w.type === 'badge' || (w.type === 'image' && !!w.style.maxW);
   return (
-    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={`${e?.selected === w.id ? 'lp-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim}
+    <div data-lp={e ? 'widget' : undefined} data-id={w.id} className={`${e?.selected === w.id ? 'lp-sel' : ''} ${fx(w.style)}`} data-anim={w.style.anim} data-stg={w.style.stagger ? '' : undefined}
       onClick={e ? (ev) => { ev.stopPropagation(); e.onSelect(w.id); } : undefined}
       style={{ position: 'relative', ...css, ...(inline ? { display: 'flex', justifyContent: 'var(--jc, center)' } : {}) }}>
       {e && e.selected === w.id && <Toolbar id={w.id} label={w.type.replace('-', ' ')} edit={e} grip />}
@@ -1189,7 +1240,7 @@ export default function Render({ content, product, edit, checkout, width }: Rend
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = rootRef.current; if (!root) return;
-    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-anim]'));
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-anim],[data-stg]'));
     if (edit || typeof IntersectionObserver === 'undefined') { targets.forEach((el) => el.classList.add('lp-in')); return; }
     const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('lp-in'); io.unobserve(en.target); } }), { threshold: 0.12 });
     targets.forEach((el) => { if (!el.classList.contains('lp-in')) io.observe(el); });
