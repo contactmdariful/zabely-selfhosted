@@ -85,4 +85,13 @@ describe('landing renderer smoke', () => {
     expect(container.querySelector('[data-stg]')).toBeTruthy();
     expect(container.innerHTML).toContain('background-attachment: fixed');
   });
+
+  it('video reviews load the player only after play is tapped', () => {
+    const w = newWidget('vreviews'); w.props.items = [{ url: 'https://youtu.be/dQw4w9WgXcQ', name: 'Rahim' }];
+    const { container } = render(wrap(<Render content={page([sc([cl(12, [w])])])} product={MOCK_PRODUCT} />));
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('i.ytimg.com/vi/dQw4w9WgXcQ');
+    fireEvent.click(screen.getByLabelText('Play video review by Rahim'));
+    expect(container.querySelector('iframe')?.getAttribute('src')).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  });
 });
