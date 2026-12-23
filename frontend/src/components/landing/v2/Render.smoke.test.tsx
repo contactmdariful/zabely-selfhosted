@@ -67,4 +67,22 @@ describe('landing renderer smoke', () => {
     expect(again.queryByRole('dialog')).toBeNull();
     vi.useRealTimers();
   });
+
+  it('gallery photos open full screen and arrows move between them', () => {
+    const c = page([sc([cl(12, [newWidget('gallery')])])]);
+    const { container } = render(wrap(<Render content={c} product={MOCK_PRODUCT} />));
+    fireEvent.click(container.querySelectorAll('img.lp-zoomable')[0]);
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Next'));
+    expect(screen.getByText('2 / 3')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('2 / 3')).toBeNull();
+  });
+  it('stagger and parallax reach the page', () => {
+    const g = newWidget('icon-list'); g.style.stagger = true;
+    const s = sc([cl(12, [g])], { bgImage: 'https://x/y.jpg', parallax: true });
+    const { container } = render(wrap(<Render content={page([s])} product={MOCK_PRODUCT} />));
+    expect(container.querySelector('[data-stg]')).toBeTruthy();
+    expect(container.innerHTML).toContain('background-attachment: fixed');
+  });
 });
