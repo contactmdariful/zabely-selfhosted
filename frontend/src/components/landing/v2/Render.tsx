@@ -6,6 +6,7 @@ import type { LandingTheme, PageContent, Section, Column, Widget, Style } from '
 import { bnTaka, enTaka } from '@/lib/bnNumber';
 import CustomHtmlFrame from '../CustomHtmlFrame';
 import { goOrder } from '@/lib/lp/goOrder';
+import { FONT_STACKS, fontFaces, usedFonts } from '@/lib/lp/fonts';
 import { endOfDay, fromBdWall } from '@/lib/bdDate';
 
 export interface EditHooks {
@@ -25,12 +26,7 @@ export interface RenderProps {
   width?: number;
 }
 
-const FONTS: Record<string, string> = {
-  hind: "'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif",
-  serif: "'Noto Serif Bengali','Playfair Display',Georgia,serif",
-  sans: "Inter,system-ui,-apple-system,'Noto Sans Bengali',sans-serif",
-  display: "'Baloo Da 2','Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif",
-};
+const FONTS = FONT_STACKS;
 
 export function tokenColor(v: string | undefined, t: LandingTheme): string | undefined {
   if (!v) return undefined;
@@ -942,6 +938,42 @@ function ZoomImages({ images, render }: { images: string[]; render: (open: (i: n
   return <>{render((i) => setAt(i))}{at !== null && <Lightbox images={images} start={at} onClose={() => setAt(null)} />}</>;
 }
 
+/** One video review: a still picture with a play button; the player loads only when tapped (keeps the page fast). */
+function VideoReviewCard({ it, w, i, ctx, shape }: { it: any; w: Widget; i: number; ctx: Ctx; shape: string }) {
+  const [play, setPlay] = useState(false);
+  const t = ctx.theme;
+  const v = videoEmbed(it.url || '');
+  const yt = (it.url || '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/)?.[1];
+  const poster = it.poster ? resolveImg(it.poster, ctx.product) : yt ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : '';
+  const frame: CSSProperties = { position: 'relative', width: '100%', aspectRatio: shape, borderRadius: 16, overflow: 'hidden', background: '#111' };
+  return (
+    <div style={{ background: t.surface, color: t.text, borderRadius: Math.min(t.radius + 4, 22), padding: 10, boxShadow: SHADOWS[1], height: '100%' }}>
+      <div style={frame}>
+        {play && v && !ctx.edit ? (
+          v.kind === 'file'
+            ? <video src={v.src} controls autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : <iframe src={`${v.src}${v.src.includes('?') ? '&' : '?'}autoplay=1`} title={it.name || 'Video review'} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
+        ) : (
+          <button type="button" aria-label={`Play video review${it.name ? ` by ${it.name}` : ''}`} onClick={ctx.edit ? undefined : () => setPlay(true)} disabled={!v}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0, padding: 0, cursor: v ? 'pointer' : 'default', background: '#1f1f1f' }}>
+            {poster ? <img src={poster} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: .9 }} />
+              : v?.kind === 'file' ? <video src={`${v.src}#t=0.5`} preload="metadata" muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+            <span aria-hidden style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 62, height: 62, borderRadius: 99, background: t.accent, color: t.accentText, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+            </span>
+            {!v && <span style={{ position: 'absolute', bottom: 10, left: 0, right: 0, color: '#fff', fontSize: 12, opacity: .8 }}>Add a video link</span>}
+          </button>
+        )}
+      </div>
+      {(it.name || it.text || ctx.edit) && <div style={{ padding: '10px 6px 4px' }}>
+        <div style={{ color: '#f59e0b', fontSize: 14, letterSpacing: 2 }} aria-label="5 stars">★★★★★</div>
+        <Txt as="div" w={w} path={`items.${i}.name`} v={it.name || ''} ctx={ctx} style={{ fontWeight: 800, marginTop: 2 }} />
+        {(it.text || ctx.edit) && <Txt as="div" w={w} path={`items.${i}.text`} v={it.text || ''} ctx={ctx} style={{ marginTop: 4, opacity: .8, fontSize: 14, lineHeight: 1.5 }} />}
+      </div>}
+    </div>
+  );
+}
+
 function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
   const t = ctx.theme, p = w.props, e = ctx.edit;
   const product = ctx.product;
@@ -1053,6 +1085,12 @@ function WidgetView({ w, ctx }: { w: Widget; ctx: Ctx }) {
           })}
         </Carousel>
       );
+    }
+    case 'vreviews': {
+      const items: any[] = p.items || [];
+      const shape = p.shape || '9/16';
+      if (p.layout === 'grid') return <div style={{ display: 'grid', gap: p.gap ?? 16, gridTemplateColumns: 'repeat(var(--cols, 3),minmax(0,1fr))' }}>{items.map((it, i) => <VideoReviewCard key={i} it={it} w={w} i={i} ctx={ctx} shape={shape} />)}</div>;
+      return <Carousel arrows={p.arrows !== false} dots={p.dots !== false} gap={p.gap ?? 16} edit={!!e}>{items.map((it, i) => <div key={i}><VideoReviewCard it={it} w={w} i={i} ctx={ctx} shape={shape} /></div>)}</Carousel>;
     }
     case 'reviews': {
       const items: any[] = p.items || [];
@@ -1236,6 +1274,7 @@ export default function Render({ content, product, edit, checkout, width }: Rend
   const vt = useMemo<LandingTheme>(() => ({ ...t, bg: 'var(--lp-bg)', surface: 'var(--lp-surface)', text: 'var(--lp-text)', muted: 'var(--lp-muted)', accent: 'var(--lp-accent)', accentText: 'var(--lp-accentText)', deep: 'var(--lp-deep)' }), [t]);
   const ctx = useMemo<Ctx>(() => ({ theme: vt, product, edit, checkout }), [vt, product, edit, checkout]);
   const rules = useMemo(() => deviceRules(content, vt, !!edit), [content, vt, edit]);
+  const faces = useMemo(() => fontFaces(usedFonts(content)), [content]);
   const vars: Record<string, string> = { '--lp-bg': t.bg, '--lp-surface': t.surface, '--lp-text': t.text, '--lp-muted': t.muted, '--lp-accent': t.accent, '--lp-accentText': t.accentText, '--lp-deep': t.deep };
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1249,7 +1288,7 @@ export default function Render({ content, product, edit, checkout, width }: Rend
   const page = content.pageStyle ? styleCss(content.pageStyle, vt) : {};
   return (
     <div ref={rootRef} className={`lp-root ${edit ? 'lp-edit' : ''}`} style={{ ...vars, background: t.bg, ...page, color: t.text, fontFamily: FONTS[t.font], width: width || '100%', maxWidth: '100%' } as CSSProperties}>
-      <style>{CSS}{rules}</style>
+      <style>{faces}{CSS}{rules}</style>
       {content.sections.map((s) => <SectionView key={s.id} s={s} ctx={ctx} />)}
     </div>
   );

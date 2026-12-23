@@ -332,6 +332,7 @@ export function newWidget(type: WidgetType): Widget {
     case 'steps': return wd('steps', { items: [{ icon: 'ShoppingCart', title: 'অর্ডার করুন', text: 'ফর্মটি পূরণ করে অর্ডার দিন।' }, { icon: 'Phone', title: 'কনফার্মেশন কল', text: 'আমরা কল করে অর্ডার কনফার্ম করব।' }, { icon: 'Truck', title: 'হোম ডেলিভারি', text: 'পণ্য হাতে পেয়ে টাকা দিন।' }], dir: 'row' });
     case 'tabs': return wd('tabs', { items: [{ label: 'বিবরণ', title: 'পণ্যের বিবরণ', text: 'এখানে পণ্যের বিস্তারিত লিখুন।', image: '' }, { label: 'সুবিধা', title: 'মূল সুবিধা', text: 'এখানে সুবিধাগুলো লিখুন।', image: '' }, { label: 'ডেলিভারি', title: 'ডেলিভারি তথ্য', text: 'এখানে ডেলিভারির তথ্য লিখুন।', image: '' }] });
     case 'popup': return wd('popup', { trigger: 'time', delay: 12, title: 'বিশেষ অফার!', text: 'আজই অর্ডার করলে ফ্রি ডেলিভারি।', button: 'অফারটি নিন', image: '', once: true });
+    case 'vreviews': return wd('vreviews', { layout: 'slider', shape: '9/16', items: [{ url: '', name: 'কাস্টমারের নাম', text: 'পণ্যটি হাতে পেয়ে খুব ভালো লেগেছে।', poster: '' }, { url: '', name: 'কাস্টমারের নাম', text: '', poster: '' }, { url: '', name: 'কাস্টমারের নাম', text: '', poster: '' }] }, { cols: 3, m: { cols: 1 } });
     case 'html': return wd('html', { code: '<p style="text-align:center">Custom HTML</p>' });
   }
 }

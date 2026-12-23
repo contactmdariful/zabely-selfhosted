@@ -3,12 +3,12 @@ export type WidgetType =
   | 'heading' | 'text' | 'image' | 'video' | 'button' | 'icon-box' | 'icon-list' | 'gallery' | 'review' | 'faq'
   | 'price' | 'countdown' | 'badge' | 'spacer' | 'divider' | 'compare' | 'checkout' | 'html'
   | 'slider' | 'reviews' | 'marquee' | 'stockbar' | 'table' | 'pricetiles' | 'cards' | 'matrix'
-  | 'counter' | 'steps' | 'tabs' | 'popup';
+  | 'counter' | 'steps' | 'tabs' | 'popup' | 'vreviews';
 
 /** Colour value: a hex / rgba string, or a theme token (see TOKENS). */
 export interface Style {
   color?: string; size?: number; weight?: number; align?: 'left' | 'center' | 'right'; italic?: boolean;
-  lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans' | 'display';
+  lineHeight?: number; letterSpacing?: number; font?: 'inherit' | 'hind' | 'serif' | 'sans' | 'display' | 'anek' | 'tiro' | 'galada' | 'mina';
   bg?: string; bgImage?: string; bgBlur?: number; gap?: number; overlay?: number; // overlay 0-90 (% black) over a background image
   padT?: number; padR?: number; padB?: number; padL?: number; marT?: number; marB?: number;
   radius?: number; borderW?: number; borderColor?: string; shadow?: 0 | 1 | 2 | 3;
@@ -45,7 +45,7 @@ export interface Section {
 
 export interface LandingTheme {
   bg: string; surface: string; text: string; muted: string; accent: string; accentText: string; deep: string;
-  font: 'hind' | 'serif' | 'sans'; radius: number; dark?: boolean;
+  font: 'hind' | 'serif' | 'sans' | 'display' | 'anek' | 'tiro' | 'galada' | 'mina'; radius: number; dark?: boolean;
 }
 
 export interface PageContent { v: 2; theme: LandingTheme; sections: Section[]; /** Whole-page background (colour, gradient or image). */ pageStyle?: Style }
@@ -60,7 +60,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   gallery: 'Gallery', review: 'Review', faq: 'FAQ', price: 'Price', countdown: 'Countdown', badge: 'Badge', spacer: 'Spacer',
   divider: 'Divider', compare: 'Before / After', checkout: 'Order form', html: 'Custom HTML',
   slider: 'Image slider', reviews: 'Reviews', marquee: 'Scrolling text', stockbar: 'Stock bar', table: 'Table', pricetiles: 'Price tiles', cards: 'Photo cards', matrix: 'Comparison table',
-  counter: 'Number counter', steps: 'Steps / timeline', tabs: 'Tabs', popup: 'Popup offer',
+  counter: 'Number counter', steps: 'Steps / timeline', tabs: 'Tabs', popup: 'Popup offer', vreviews: 'Video reviews',
 };
 
 export const isV2 = (c: any): c is PageContent => !!c && c.v === 2 && Array.isArray(c.sections);
