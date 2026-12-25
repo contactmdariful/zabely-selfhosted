@@ -102,7 +102,11 @@ jobs:
             $ev = $evM->invoke(null, $b, $q->ip, $q->user_agent, null, $cfg);
             $r = Illuminate\Support\Facades\Http::timeout(15)->withBody(json_encode(["data" => [$ev], "test_event_code" => "TEST_DIAG1"]), "application/json")->post(App\Support\Meta\MetaCapi::GRAPH."/".$cfg["endpoint"]."/events?access_token=".$cfg["token"]);
             echo $b["event_name"], " q", $q->id, " -> HTTP ", $r->status(), " ", mb_substr(json_encode($r->json("error")), 0, 400), "\n";
-            echo "  user_data keys: ", json_encode(array_keys($ev["user_data"] ?? [])), " custom keys: ", json_encode(array_keys($ev["custom_data"] ?? [])), " time: ", $ev["event_time"] ?? "", " age_h: ", round((time() - (int) ($ev["event_time"] ?? 0)) / 3600, 1), "\n";
+            foreach ($cfg["extras"] ?? [] as $t) {
+              $x = Illuminate\Support\Facades\Http::timeout(15)->withBody(json_encode(["data" => [$ev], "test_event_code" => "TEST_DIAG1"]), "application/json")->post(App\Support\Meta\MetaCapi::GRAPH."/".$t["endpoint"]."/events?access_token=".$t["token"]);
+              echo "  extra ", substr($t["endpoint"], 0, 4), "…", substr($t["endpoint"], -3), " -> HTTP ", $x->status(), " ", $x->successful() ? json_encode($x->json()) : mb_substr(json_encode($x->json("error")), 0, 300), "\n";
+            }
+            break;
           }
           PHP
           /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$(cat /tmp/md.php)" 2>&1 | cut -c1-700 | head -12; rm -f /tmp/md.php
