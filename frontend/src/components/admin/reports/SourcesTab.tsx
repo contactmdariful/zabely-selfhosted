@@ -25,8 +25,9 @@ const day = (iso: string) => iso.slice(0, 10);
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('ad-report', { body });
-  if (error) throw new Error((data as any)?.error || error.message);
-  if ((data as any)?.error) throw new Error((data as any).error);
+  const err = (data as { error?: string } | null)?.error;
+  if (error) throw new Error(err || error.message);
+  if (err) throw new Error(err);
   return data as T;
 }
 
@@ -39,8 +40,8 @@ function MetaConnection() {
   const [acct, setAcct] = useState<string | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['ad-report-settings'] }); qc.invalidateQueries({ queryKey: ['ad-spend'] }); };
   const save = useMutation({ mutationFn: () => call({ action: 'settings_save', account_id: acct ?? data?.account_id ?? '', ...(token ? { token } : {}) }), onSuccess: () => { setToken(''); toast.success('Saved'); refresh(); }, onError: (e: Error) => toast.error(e.message) });
-  const test = useMutation({ mutationFn: () => call<{ ok: boolean; name?: string; currency?: string; error?: string }>({ action: 'test' }), onSuccess: (r) => { r.ok ? toast.success(`Connected: ${r.name} (${r.currency})`) : toast.error(r.error || 'Failed'); refresh(); } });
-  const sync = useMutation({ mutationFn: () => call<{ ok: boolean; rows?: number; error?: string }>({ action: 'sync', days: 90 }), onSuccess: (r) => { r.ok ? toast.success(`Ad spend updated (${r.rows} rows)`) : toast.error(r.error || 'Failed'); refresh(); } });
+  const test = useMutation({ mutationFn: () => call<{ ok: boolean; name?: string; currency?: string; error?: string }>({ action: 'test' }), onSuccess: (r) => { if (r.ok) toast.success(`Connected: ${r.name} (${r.currency})`); else toast.error(r.error || 'Failed'); refresh(); } });
+  const sync = useMutation({ mutationFn: () => call<{ ok: boolean; rows?: number; error?: string }>({ action: 'sync', days: 90 }), onSuccess: (r) => { if (r.ok) toast.success(`Ad spend updated (${r.rows} rows)`); else toast.error(r.error || 'Failed'); refresh(); } });
   return (
     <Card><CardContent className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
