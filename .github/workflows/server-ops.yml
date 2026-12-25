@@ -108,7 +108,15 @@ jobs:
           rm -f /tmp/mx.php
           echo "== META_EXTRA_PIXEL_FAILED in today's log:"; grep -c "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null
           grep -h "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -n 3 | sed -E 's/access_token=[^ &"]+/access_token=***/g' | cut -c1-300
-          echo "== meta_event_log columns + last 10 min:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo json_encode(Schema::getColumnListing("meta_event_log")), "\n", DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subMinutes(10))->count(), " rows; queue oldest: ", DB::table("meta_event_queue")->min("created_at"), " newest: ", DB::table("meta_event_queue")->max("created_at"), " max attempts: ", DB::table("meta_event_queue")->max("attempts");' 2>&1 | tail -3
+          cat > /tmp/mq.php <<'PHP'
+          echo "log last 10 min by success/http: ", json_encode(DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subMinutes(10))->groupBy("success", "http_status", "source")->selectRaw("success, http_status, source, count(*) n")->get()), "\n";
+          echo "log last 6h by hour/success: ", json_encode(DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subHours(8))->groupByRaw("substr(created_at,1,13), success")->selectRaw("substr(created_at,1,13) h, success, count(*) n")->orderBy("h")->get()), "\n";
+          $f = DB::table("meta_event_log")->where("success", false)->orderByDesc("id")->first(["event_name", "http_status", "meta_response", "created_at"]);
+          echo "last failure: ", $f ? json_encode(["e" => $f->event_name, "h" => $f->http_status, "at" => $f->created_at, "r" => mb_substr((string) $f->meta_response, 0, 300)]) : "none", "\n";
+          echo "queue by attempts: ", json_encode(DB::table("meta_event_queue")->groupByRaw("attempts > 5")->selectRaw("attempts > 5 stuck, count(*) n, min(created_at) oldest")->get()), "\n";
+          $q = DB::table("meta_event_queue")->orderBy("id")->first(); if ($q) { $b = json_decode($q->body, true) ?: []; echo "oldest queued: ", json_encode(["e" => $b["event_name"] ?? null, "keys" => array_keys($b), "url" => mb_substr((string) ($b["event_source_url"] ?? ""), 0, 80), "attempts" => $q->attempts]), "\n"; }
+          PHP
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$(cat /tmp/mq.php)" 2>&1 | cut -c1-900 | head -12; rm -f /tmp/mq.php
           echo "== send-meta-events lines in today's log:"; grep -hE "Meta CAPI|send-meta|META_" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -n 5 | sed -E 's/access_token=[^ &"]+/access_token=***/g' | cut -c1-250
           echo; echo "queue waiting: "; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("meta_event_queue")->count();' 2>&1 | tail -1
           SH
