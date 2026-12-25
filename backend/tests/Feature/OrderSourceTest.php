@@ -71,7 +71,9 @@ class OrderSourceTest extends TestCase
 
     public function test_staff_order_gets_the_picked_channel_or_manual(): void
     {
-        $base = ['customer_name' => 'A', 'customer_phone' => '8801722442313', 'customer_address' => 'X', 'shipping_zone' => 'inside_dhaka', 'subtotal' => 1, 'total' => 1, 'shipping_cost' => 0, 'status' => 'pending'];
+        $cid = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $cid, 'name' => 'A', 'phone' => '8801722442313']);
+        $base = ['customer_id' => $cid, 'customer_name' => 'A', 'customer_phone' => '8801722442313', 'customer_address' => 'X', 'shipping_zone' => 'inside_dhaka', 'subtotal' => 1, 'total' => 1, 'shipping_cost' => 0, 'status' => 'pending'];
         \App\Support\Db\Rows::insert('orders', $base + ['src_channel' => 'whatsapp']);
         \App\Support\Db\Rows::insert('orders', ['customer_phone' => '8801722442314'] + $base + ['src_channel' => 'facebook_ad']);
         $this->assertSame(['whatsapp', 'manual'], DB::table('orders')->whereIn('customer_phone', ['8801722442313', '8801722442314'])->orderBy('customer_phone')->pluck('src_channel')->all());
@@ -107,6 +109,7 @@ class OrderSourceTest extends TestCase
         $this->assertTrue($r['ok']);
         $this->assertSame(['333444'], DB::table('ad_spend_daily')->pluck('ad_id')->all());
         $this->assertEquals(812.40, (float) DB::table('ad_spend_daily')->value('spend'));
+        $this->assertSame(['ad_spend_daily', 'contact_clicks', 'ad_report_settings'], array_values(array_filter(['ad_spend_daily', 'contact_clicks', 'ad_report_settings'], fn ($t) => ! array_key_exists($t, \App\Support\Rest\Policy::rules()))));
         Http::assertSent(fn ($req) => str_contains($req->url(), '/act_123456789/insights') && $req->hasHeader('Authorization', 'Bearer '.str_repeat('E', 60)));
     }
 }

@@ -109,27 +109,12 @@ const SourcesTab = ({ dateRange, onDateChange }: Props) => {
       return (data ?? []) as any[];
     },
   });
-  const { data: spend } = useQuery({
+  const { data: extra } = useQuery({
     queryKey: ['ad-spend', dateRange.from, dateRange.to],
-    queryFn: async () => {
-      let q = (supabase.from as any)('ad_spend_daily').select('ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend').limit(20000);
-      if (dateRange.from) q = q.gte('day', day(dateRange.from));
-      if (dateRange.to) q = q.lte('day', day(dateRange.to));
-      const { data, error } = await q;
-      if (error) return [] as Spend[];
-      return (data ?? []) as Spend[];
-    },
+    queryFn: () => call<{ spend: Spend[]; clicks: { channel: string; page: string; src_channel: string; ad_key: string; clicks: number }[] }>({ action: 'data', from: dateRange.from ? day(dateRange.from) : '', to: dateRange.to ? day(dateRange.to) : '' })
+      .catch(() => ({ spend: [], clicks: [] })),
   });
-  const { data: clicks } = useQuery({
-    queryKey: ['contact-clicks', dateRange.from, dateRange.to],
-    queryFn: async () => {
-      let q = (supabase.from as any)('contact_clicks').select('channel,page,src_channel,ad_key,clicks').limit(5000);
-      if (dateRange.from) q = q.gte('day', day(dateRange.from));
-      if (dateRange.to) q = q.lte('day', day(dateRange.to));
-      const { data, error } = await q;
-      return error ? [] : (data ?? []) as { channel: string; page: string; src_channel: string; ad_key: string; clicks: number }[];
-    },
-  });
+  const spend = extra?.spend, clicks = extra?.clicks;
   const channels = byChannel(data ?? []);
   const ads = byAd(data ?? [], spend ?? []);
   const totalSpend = (spend ?? []).reduce((s, x) => s + Number(x.spend || 0), 0);

@@ -13,6 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * /functions/v1/ad-report
  *  - contact (anyone): count a click on the site's WhatsApp / Call / Messenger button, with the visit's source tags.
+ *  - data (admin): ad spend per ad and contact clicks for a date range (YYYY-MM-DD, Bangladesh days).
  *  - settings_get, settings_save, test, sync (admin): the read-only Meta token and ad account used to fetch ad spend.
  *    The token is stored encrypted and never sent back to the browser.
  */
@@ -42,6 +43,7 @@ final class AdReport extends EdgeFunction
                 'settings_save' => $this->save($b),
                 'test' => $this->json(AdSpend::test()),
                 'sync' => $this->json(AdSpend::sync((int) ($b['days'] ?? 30))),
+                'data' => $this->data((string) ($b['from'] ?? ''), (string) ($b['to'] ?? '')),
                 default => $this->json(['error' => 'Invalid action'], 400),
             };
         } catch (\JsonException) {
@@ -78,6 +80,19 @@ final class AdReport extends EdgeFunction
         }
 
         return $this->json(['settings' => $this->settings()]);
+    }
+
+    private function data(string $from, string $to): Response
+    {
+        $ok = fn (string $d) => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
+        $spend = DB::table('ad_spend_daily')->when($ok($from), fn ($q) => $q->where('day', '>=', $from))->when($ok($to), fn ($q) => $q->where('day', '<=', $to))
+            ->groupBy('ad_id')->selectRaw('ad_id, MAX(ad_name) ad_name, MAX(adset_id) adset_id, MAX(adset_name) adset_name, MAX(campaign_id) campaign_id, MAX(campaign_name) campaign_name, SUM(spend) spend, SUM(impressions) impressions, SUM(link_clicks) link_clicks')
+            ->limit(5000)->get()->map(fn ($r) => (array) $r + ['spend' => (float) $r->spend])->all();
+        $clicks = DB::table('contact_clicks')->when($ok($from), fn ($q) => $q->where('day', '>=', $from))->when($ok($to), fn ($q) => $q->where('day', '<=', $to))
+            ->groupBy('channel', 'page', 'src_channel', 'ad_key')->selectRaw('channel, page, src_channel, ad_key, SUM(clicks) clicks')->limit(5000)->get()
+            ->map(fn ($r) => (array) $r + ['clicks' => (int) $r->clicks])->all();
+
+        return $this->json(['spend' => $spend, 'clicks' => $clicks]);
     }
 
     private function contact(array $b): Response
