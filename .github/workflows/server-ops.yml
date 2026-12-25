@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks, meta-extra-check]
 
 jobs:
   run:
@@ -87,6 +87,29 @@ jobs:
           done
           rm -f $CNF
           echo "== uapi databases:"; uapi --output=json Mysql list_databases 2>/dev/null | grep -o '"database":"[^"]*"' | head
+          SH
+              ;;
+            meta-extra-check)
+              # Read-only: are the additional Pixels' CAPI tokens stored, do they open their Pixel, and did server copies fail?
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          cat > /tmp/mx.php <<'PHP'
+          $c = json_decode((string) DB::table('site_settings')->where('key', 'meta_tracking_config')->value('value'), true) ?: [];
+          echo "extra_pixels: ", json_encode(array_map(fn ($p) => ['id' => substr((string) ($p['id'] ?? ''), 0, 4).'…'.substr((string) ($p['id'] ?? ''), -3), 'browser' => $p['browser'] ?? null, 'server' => $p['server'] ?? null], $c['extra_pixels'] ?? [])), "\n";
+          foreach (DB::table('site_settings')->where('key', 'like', 'meta_extra_capi_%')->get(['key', 'value', 'updated_at']) as $r) {
+            $id = substr($r->key, 16); $t = (json_decode($r->value, true) ?: [])['token'] ?? '';
+            echo "token row for ", substr($id, 0, 4), "…", substr($id, -3), ": length ", strlen($t), ", saved ", $r->updated_at, "\n";
+            $g = Illuminate\Support\Facades\Http::timeout(15)->get(App\Support\Meta\MetaCapi::GRAPH."/$id", ['fields' => 'id,name', 'access_token' => $t]);
+            echo "  Graph check of the Pixel with this token: HTTP ", $g->status(), " ", $g->successful() ? "OK (".$g->json('name').")" : mb_substr((string) $g->json('error.message'), 0, 200), "\n";
+            echo "  targets used by the server: ", count(App\Support\Meta\MetaCapi::extraTargets($c, [$c['pixel_id'] ?? null, $c['dataset_id'] ?? null])), "\n";
+          }
+          PHP
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$(cat /tmp/mx.php)" 2>&1 | cut -c1-300 | head -20
+          rm -f /tmp/mx.php
+          echo "== META_EXTRA_PIXEL_FAILED in today's log:"; grep -c "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null
+          grep -h "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -n 3 | sed -E 's/access_token=[^ &"]+/access_token=***/g' | cut -c1-300
+          echo "== meta events sent in the last 30 min:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo json_encode(DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subMinutes(30))->groupBy("ok")->selectRaw("ok, count(*) n")->get());' 2>&1 | tail -2
+          echo; echo "queue waiting: "; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("meta_event_queue")->count();' 2>&1 | tail -1
           SH
               ;;
             steadfast-hooks)
