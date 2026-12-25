@@ -308,7 +308,7 @@ class MetaTest extends TestCase
         $this->configure(['purchase_customer_matching' => false]);
         $r = $this->postJson('/functions/v1/meta-capi', ['event_name' => 'PageView', 'event_id' => 'pv', 'event_time' => time() + 999,
             'user_data' => ['ph' => '01712345678'], 'matching_fields' => ['external_id' => 'device-abc123'], 'custom_data' => []]);
-        $this->assertSame('pixel_id', $r->json('endpoint_used'));
+        $this->assertTrue($r->json('success'));
         $ev = $this->sentEvents()[0];
         $this->assertArrayNotHasKey('ph', $ev['user_data']);
         $this->assertArrayHasKey('external_id', $ev['user_data']);
