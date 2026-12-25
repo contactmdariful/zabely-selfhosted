@@ -47,6 +47,10 @@ jobs:
           echo "== memory limit for processes (ulimit -v): $(ulimit -v) nproc: $(ulimit -u)"
           echo "== long-lived user processes now:"; ps -u "$(id -un)" -o pid,etime,rss,cmd --no-headers 2>/dev/null | grep -v "ps -u\|bash -s\|sshd" | cut -c1-140 | head -10
           echo "== test background spawn:"; setsid nohup sleep 120 >/dev/null 2>&1 < /dev/null & sleep 2; pgrep -u "$(id -un)" -f "sleep 120" >/dev/null && echo "   background process survives" || echo "   background process was killed"
+          echo "== zabely connector files:"; ls -la ~/zabely-app/current/whatsapp/dist 2>&1 | head -5; readlink -f ~/zabely-app/current
+          echo "== zabely whatsapp data dir:"; ls -la ~/zabely-app/shared/storage/app/private/whatsapp 2>&1 | awk '{print $1, $5, $9}' | head
+          echo "== connector log tail:"; tail -n 15 ~/zabely-app/shared/storage/app/private/whatsapp/connector.log 2>/dev/null | cut -c1-160
+          echo "== laravel whatsapp errors today:"; grep -h "WhatsApp\|WHATSAPP" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -5 | cut -c1-240
           echo "== hatmee on same server? $(ls -d ~/hatmee* ~/*/hatmee* 2>/dev/null | head -2)"
           SH
               ;;
