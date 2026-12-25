@@ -37,6 +37,7 @@ import MetaTrackingSettings from '@/components/admin/settings/MetaTrackingSettin
 import ClaritySettings from '@/components/admin/settings/ClaritySettings';
 import TrackingHubSettings from '@/components/admin/settings/TrackingHubSettings';
 import PurchaseInfoSettings from '@/components/admin/settings/PurchaseInfoSettings';
+import WhatsAppSettings from '@/components/admin/settings/WhatsAppSettings';
 import { Json } from '@/integrations/supabase/types';
 import { useSearchParams } from 'react-router-dom';
 
@@ -943,6 +944,7 @@ const Settings = () => {
       case 'branding': return 'Branding';
       case 'theme': return 'Theme Settings';
       case 'sms': return 'SMS Notifications';
+      case 'whatsapp': return 'WhatsApp';
       case 'admin-notifications': return 'Admin Notifications';
       case 'inventory-alerts': return 'Inventory Alerts';
       case 'payment': return 'Payment Gateway';
@@ -963,6 +965,7 @@ const Settings = () => {
       case 'branding': return 'Customize your store logo and favicon';
       case 'theme': return 'Customize your store appearance';
       case 'sms': return 'Configure SMS notification settings';
+      case 'whatsapp': return 'Order messages, admin alerts and login codes through your own WhatsApp number';
       case 'admin-notifications': return 'Configure admin/team new order SMS alerts';
       case 'inventory-alerts': return 'Set up low stock alerts';
       case 'payment': return 'Configure payment gateway settings';
@@ -1733,6 +1736,7 @@ const Settings = () => {
 
         {/* Admin Notifications Tab */}
         {activeTab === 'admin-notifications' && <AdminNotificationSettings />}
+        {activeTab === 'whatsapp' && <WhatsAppSettings />}
 
         {/* Webhook Logs Tab */}
         {activeTab === 'webhook-logs' && <WebhookLogsSettings />}
