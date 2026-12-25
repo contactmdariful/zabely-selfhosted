@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks, meta-extra-check, meta-diag]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks, meta-extra-check, meta-diag, wa-check]
 
 jobs:
   run:
@@ -36,6 +36,20 @@ jobs:
           ssh-keygen -y -P "" -f ~/.ssh/deploy >/dev/null 2>&1 || ssh-keygen -p -q -P "$PASS" -N "" -f ~/.ssh/deploy
           S="ssh -i $HOME/.ssh/deploy -p ${PORT:-22} -o StrictHostKeyChecking=accept-new -o BatchMode=yes $USER_@$HOST"
           case "$ACTION" in
+            wa-check)
+              $S 'bash -s' <<'SH'
+          echo "== node binaries:"; for p in /opt/alt/alt-nodejs*/root/usr/bin/node /usr/local/bin/node /usr/bin/node; do [ -x "$p" ] && echo "   $p $($p -v 2>&1)"; done
+          echo "== php disable_functions: $(/opt/cpanel/ea-php83/root/usr/bin/php -r 'echo ini_get("disable_functions") ?: "(none)";')"
+          echo "== web php disable_functions: $(grep -h '^disable_functions' /opt/cpanel/ea-php83/root/etc/php.ini ~/public_html/.user.ini ~/public_html/php.ini 2>/dev/null | head -3)"
+          echo "== setsid: $(command -v setsid) nohup: $(command -v nohup)"
+          echo "== curl unix socket: $(/opt/cpanel/ea-php83/root/usr/bin/php -r 'echo defined("CURLOPT_UNIX_SOCKET_PATH")?"yes":"no";')"
+          echo "== cron:"; crontab -l 2>/dev/null | grep -v '^#' | sed 's/[A-Za-z0-9]\{30,\}/***/g' | head -8
+          echo "== memory limit for processes (ulimit -v): $(ulimit -v) nproc: $(ulimit -u)"
+          echo "== long-lived user processes now:"; ps -u "$(id -un)" -o pid,etime,rss,cmd --no-headers 2>/dev/null | grep -v "ps -u\|bash -s\|sshd" | cut -c1-140 | head -10
+          echo "== test background spawn:"; setsid nohup sleep 120 >/dev/null 2>&1 < /dev/null & sleep 2; pgrep -u "$(id -un)" -f "sleep 120" >/dev/null && echo "   background process survives" || echo "   background process was killed"
+          echo "== hatmee on same server? $(ls -d ~/hatmee* ~/*/hatmee* 2>/dev/null | head -2)"
+          SH
+              ;;
             autossl)
               $S 'uapi --output=json SSL start_autossl_check | head -c 600; echo'
               for i in $(seq 1 24); do
