@@ -82,6 +82,9 @@ return [
     'sms_logs' => $staffAll,
     'fb_purchase_events' => $staffAll,
     'meta_event_log' => ['read' => 'staff', 'write' => 'none'],
+    'ad_spend_daily' => ['read' => 'admin', 'write' => 'none'],
+    'ad_report_settings' => ['read' => 'none', 'write' => 'none'],
+    'contact_clicks' => ['read' => 'admin', 'write' => 'none'],
     'meta_outbox' => ['read' => 'staff', 'write' => 'none'],
 
     // ---- team & permissions ----

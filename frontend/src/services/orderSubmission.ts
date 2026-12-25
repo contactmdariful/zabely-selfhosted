@@ -1,3 +1,4 @@
+import { visitSourceForOrder } from '@/lib/orderSource';
 import { supabase } from '@/integrations/supabase/client';
 import type { CartItem } from '@/contexts/CartContext';
 import type { ShippingZone } from '@/types/database';
@@ -134,6 +135,8 @@ const performSubmission = async (input: OrderSubmissionInput): Promise<OrderSubm
     meta_context: meta,
     // Placed on a landing page (/lp/<slug>): the order remembers which one.
     ...(landingSlug ? { landing_slug: landingSlug } : {}),
+    // Which ad / link brought the visitor (tags only, no personal data): the admin sees the order's source.
+    source: visitSourceForOrder(),
   };
 
   // Real measured submission latency, so slow orders can be diagnosed from field
