@@ -29,8 +29,8 @@ return new class extends Migration
             }
         });
         DB::table('orders')->whereNull('src_channel')->whereNotNull('checkout_request_id')
-            ->select(['id', 'meta_checkout_url', 'meta_landing_url', 'fb_click_id'])->orderBy('id')
-            ->chunk(500, function ($rows) {
+            ->select(['id', 'meta_checkout_url', 'meta_landing_url', 'fb_click_id'])
+            ->chunkById(500, function ($rows) { // by id: rows leave the whereNull filter as they are filled in
                 foreach ($rows as $r) {
                     $url = $r->meta_checkout_url && str_contains((string) $r->meta_checkout_url, '?') ? $r->meta_checkout_url : $r->meta_landing_url;
                     DB::table('orders')->where('id', $r->id)->update(OrderSource::fromUrl($url, $r->fb_click_id));
