@@ -1,4 +1,5 @@
 import { bnTaka } from '@/lib/bnNumber';
+import { useReturningPrefill } from '@/hooks/useReturningPrefill';
 import DistrictPicker from '@/components/checkout/DistrictPicker';
 import { withDistrict, zoneForDistrict } from '@/lib/bdDistricts';
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
@@ -207,6 +208,8 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   }, [isCheckoutOpen, form, user, isCustomer]);
 
   const phoneValue = form.watch('phone');
+  // A returning customer's last delivery details, filled in when they type their number (same browser only).
+  const prefilled = useReturningPrefill(form, phoneValue, isCheckoutOpen, (d) => { setDistrict(d); setDistrictError(false); setShippingZone(zoneForDistrict(d)); setShippingZoneError(false); });
   const watchedName = form.watch('name');
   const watchedAddress = form.watch('address');
   const watchedNotes = form.watch('notes');
@@ -480,6 +483,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                             <FormLabel>সম্পূর্ণ ঠিকানা *</FormLabel>
                             <FormControl><Input autoComplete="street-address" className="h-10 rounded-xl bg-muted/40 text-sm" placeholder="বাসা, রোড, এলাকা, জেলা" {...field} /></FormControl>
                             <FormMessage />
+                            {prefilled && <p className="text-xs text-emerald-700 font-bangla" data-testid="returning-prefill-note">আপনার আগের ঠিকানা বসানো হয়েছে। ভুল হলে বদলে নিন।</p>}
                           </FormItem>
                         )} />
 
