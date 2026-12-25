@@ -51,6 +51,13 @@ jobs:
           echo "== zabely whatsapp data dir:"; ls -la ~/zabely-app/shared/storage/app/private/whatsapp 2>&1 | awk '{print $1, $5, $9}' | head
           echo "== connector log tail:"; tail -n 15 ~/zabely-app/shared/storage/app/private/whatsapp/connector.log 2>/dev/null | cut -c1-160
           echo "== laravel whatsapp errors today:"; grep -h "WhatsApp\|WHATSAPP" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -5 | cut -c1-240
+          cd ~/zabely-app/current && /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $rows = DB::table("orders")->where("is_deleted",0)->whereIn("status",["abandoned","pending"])->where("created_at",">=",now()->subDays(3))->orderByDesc("created_at")->get(["status","customer_phone","created_at"]);
+          $n = fn($p) => App\Support\Courier\CourierHistory::normalizePhone((string)$p);
+          $have = DB::table("fraud_check_cache")->whereIn("phone",$rows->map(fn($r)=>$n($r->customer_phone))->unique()->values()->all())->pluck("source","phone");
+          foreach (["abandoned","pending"] as $s) { $x=$rows->where("status",$s); echo "rating coverage $s (3 days): ".$x->filter(fn($r)=>$have->has($n($r->customer_phone)))->count()."/".$x->count().PHP_EOL; }
+          echo "whatsapp messages by kind/status today: ".json_encode(DB::table("whatsapp_messages")->where("created_at",">=",now("Asia/Dhaka")->startOfDay()->utc())->selectRaw("kind,status,count(*) n")->groupBy("kind","status")->get()).PHP_EOL;
+          ' 2>&1 | tail -5
           echo "== hatmee on same server? $(ls -d ~/hatmee* ~/*/hatmee* 2>/dev/null | head -2)"
           SH
               ;;
