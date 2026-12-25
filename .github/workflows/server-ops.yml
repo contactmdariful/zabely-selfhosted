@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks, meta-extra-check]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, steadfast-hooks, meta-extra-check, meta-diag]
 
 jobs:
   run:
@@ -87,6 +87,25 @@ jobs:
           done
           rm -f $CNF
           echo "== uapi databases:"; uapi --output=json Mysql list_databases 2>/dev/null | grep -o '"database":"[^"]*"' | head
+          SH
+              ;;
+            meta-diag)
+              # Diagnose why queued browser events are refused: rebuild the oldest one and the newest one exactly as the
+              # sender does and post each ALONE with a test_event_code (Test Events only, not counted). Prints Meta's error.
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          cat > /tmp/md.php <<'PHP'
+          $rows = DB::table("site_settings")->whereIn("key", ["meta_tracking_config", "meta_tracking_secrets"])->pluck("value", "key");
+          $cfgM = new ReflectionMethod(App\Support\Meta\MetaCapi::class, "precheck"); $evM = new ReflectionMethod(App\Support\Meta\MetaCapi::class, "event");
+          foreach ([DB::table("meta_event_queue")->orderBy("id")->first(), DB::table("meta_event_queue")->orderByDesc("id")->first()] as $q) {
+            $b = json_decode($q->body, true); $cfg = null; $args = [$b, &$cfg]; $cfgM->invokeArgs(null, $args);
+            $ev = $evM->invoke(null, $b, $q->ip, $q->user_agent, null, $cfg);
+            $r = Illuminate\Support\Facades\Http::timeout(15)->withBody(json_encode(["data" => [$ev], "test_event_code" => "TEST_DIAG1"]), "application/json")->post(App\Support\Meta\MetaCapi::GRAPH."/".$cfg["endpoint"]."/events?access_token=".$cfg["token"]);
+            echo $b["event_name"], " q", $q->id, " -> HTTP ", $r->status(), " ", mb_substr(json_encode($r->json("error")), 0, 400), "\n";
+            echo "  user_data keys: ", json_encode(array_keys($ev["user_data"] ?? [])), " custom keys: ", json_encode(array_keys($ev["custom_data"] ?? [])), " time: ", $ev["event_time"] ?? "", " age_h: ", round((time() - (int) ($ev["event_time"] ?? 0)) / 3600, 1), "\n";
+          }
+          PHP
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute="$(cat /tmp/md.php)" 2>&1 | cut -c1-700 | head -12; rm -f /tmp/md.php
           SH
               ;;
             meta-extra-check)
