@@ -323,7 +323,9 @@ final class WhatsApp
 
     public static function buildId(): string
     {
-        return is_file(self::bundlePath()) ? substr((string) md5_file(self::bundlePath()), 0, 12) : 'missing';
+        // The release folder is part of it: each deploy is a new folder (old ones are removed later), so the
+        // connector restarts from the new one; the WhatsApp session itself is kept, no new QR scan.
+        return is_file(self::bundlePath()) ? substr(md5(md5_file(self::bundlePath()).'|'.base_path()), 0, 12) : 'missing';
     }
 
     public static function nodeBinary(): ?string
