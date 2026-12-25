@@ -108,7 +108,8 @@ jobs:
           rm -f /tmp/mx.php
           echo "== META_EXTRA_PIXEL_FAILED in today's log:"; grep -c "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null
           grep -h "META_EXTRA_PIXEL_FAILED" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -n 3 | sed -E 's/access_token=[^ &"]+/access_token=***/g' | cut -c1-300
-          echo "== meta events sent in the last 30 min:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo json_encode(DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subMinutes(30))->groupBy("ok")->selectRaw("ok, count(*) n")->get());' 2>&1 | tail -2
+          echo "== meta_event_log columns + last 10 min:"; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo json_encode(Schema::getColumnListing("meta_event_log")), "\n", DB::table("meta_event_log")->where("created_at", ">", now("UTC")->subMinutes(10))->count(), " rows; queue oldest: ", DB::table("meta_event_queue")->min("created_at"), " newest: ", DB::table("meta_event_queue")->max("created_at"), " max attempts: ", DB::table("meta_event_queue")->max("attempts");' 2>&1 | tail -3
+          echo "== send-meta-events lines in today's log:"; grep -hE "Meta CAPI|send-meta|META_" ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -n 5 | sed -E 's/access_token=[^ &"]+/access_token=***/g' | cut -c1-250
           echo; echo "queue waiting: "; /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("meta_event_queue")->count();' 2>&1 | tail -1
           SH
               ;;
