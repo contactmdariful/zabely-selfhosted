@@ -78,6 +78,10 @@ class ProductPageTest extends TestCase
         $set(['pixel_id' => '1709214137264760', 'browser_pixel_enabled' => true]);
         $this->assertStringContainsString('window.__zbPixel="1709214137264760";', $this->get('/product/shoe-rack')->getContent());
         $this->assertStringContainsString('window.__zbPixel="1709214137264760";', $this->get('/')->getContent());
+        $this->assertStringNotContainsString('__zbPixels', $this->get('/')->getContent());
+        // additional browser Pixels are listed for the early script; the main one, bad IDs and browser-off ones are not
+        $set(['pixel_id' => '1709214137264760', 'browser_pixel_enabled' => true, 'extra_pixels' => [['id' => '2222222'], ['id' => '1709214137264760'], ['id' => 'x9'], ['id' => '3333333', 'browser' => false]]]);
+        $this->assertStringContainsString('window.__zbPixel="1709214137264760";window.__zbPixels=["2222222"];', $this->get('/product/shoe-rack')->getContent());
         // browser Pixel off, or a malformed ID: nothing, so the early script stays silent
         $set(['pixel_id' => '1709214137264760', 'browser_pixel_enabled' => false]);
         $this->assertStringNotContainsString('__zbPixel', $this->get('/product/shoe-rack')->getContent());
