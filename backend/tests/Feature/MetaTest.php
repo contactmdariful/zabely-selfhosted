@@ -111,7 +111,7 @@ class MetaTest extends TestCase
     {
         $row = DB::table('site_settings')->where('key', 'meta_tracking_config')->first();
         $c = json_decode($row->value, true);
-        $c['extra_pixels'] = [['id' => $id, 'browser' => true, 'server' => true] + $flags];
+        $c['extra_pixels'] = [$flags + ['id' => $id, 'browser' => true, 'server' => true]];
         DB::table('site_settings')->where('key', 'meta_tracking_config')->update(['value' => json_encode($c)]);
         if ($token !== null) {
             DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'meta_extra_capi_'.$id, 'value' => json_encode(['token' => $token])]);
