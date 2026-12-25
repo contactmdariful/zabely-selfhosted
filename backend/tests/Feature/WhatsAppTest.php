@@ -132,6 +132,8 @@ class WhatsAppTest extends TestCase
         WhatsApp::queue('admin_new_order', 'k2', '01700000002', 'two');
         WhatsApp::queue('order_confirmed', 'k3', '01700000003', 'three');
         $this->assertFalse(WhatsApp::queue('order_confirmed', 'k1', '01700000001', 'again')); // same event key
+        DB::table('whatsapp_messages')->where('event_key', 'k1')->update(['next_attempt_at' => now()->subMinutes(3)]);
+        DB::table('whatsapp_messages')->where('event_key', 'k3')->update(['next_attempt_at' => now()->subMinute()]);
         $this->assertSame(2, WhatsApp::dispatchDue(5, 0));
         $this->assertSame(['two', 'one'], array_column($this->sends(), 'text'));
         $this->assertSame('queued', DB::table('whatsapp_messages')->where('event_key', 'k3')->value('status')); // limit reached
