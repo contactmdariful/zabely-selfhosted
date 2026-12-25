@@ -289,26 +289,23 @@ final class MetaCapi
         return array_values(array_slice($out, 0, 5));
     }
 
-    /** Best-effort copies to the additional Pixels, in parallel; a failure there is logged and never affects the main Pixel. */
+    /** Best-effort copies to the additional Pixels, one after another; a failure there is logged and never affects the main Pixel. */
     public static function fanOut(array $targets, array $events): void
     {
         if ($targets === []) {
             return;
         }
-        try {
-            $body = json_encode(['data' => array_values($events)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            $responses = Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => array_map(
-                fn ($t) => $pool->as($t['endpoint'])->timeout(8)->withBody($body, 'application/json')->post(self::GRAPH.'/'.$t['endpoint'].'/events?access_token='.$t['token']),
-                $targets));
-            foreach ($targets as $t) {
-                $r = $responses[$t['endpoint']] ?? null;
-                if (! $r instanceof \Illuminate\Http\Client\Response || ! $r->successful()) {
-                    $msg = $r instanceof \Illuminate\Http\Client\Response ? (string) ($r->json('error.message') ?? '') : 'no answer';
-                    logger()->warning('META_EXTRA_PIXEL_FAILED', ['pixel' => $t['endpoint'], 'status' => $r instanceof \Illuminate\Http\Client\Response ? $r->status() : 0, 'error' => mb_substr($msg, 0, 200), 'events' => count($events)]);
+        $body = json_encode(['data' => array_values($events)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        foreach ($targets as $t) {
+            try {
+                $r = Http::timeout(8)->withBody($body, 'application/json')->post(self::GRAPH.'/'.$t['endpoint'].'/events?access_token='.$t['token']);
+                if (! $r->successful()) {
+                    logger()->warning('META_EXTRA_PIXEL_FAILED', ['pixel' => $t['endpoint'], 'status' => $r->status(),
+                        'error' => mb_substr((string) ($r->json('error.message') ?? ''), 0, 200), 'events' => count($events)]);
                 }
+            } catch (\Throwable $e) {
+                logger()->warning('META_EXTRA_PIXEL_FAILED', ['pixel' => $t['endpoint'], 'error' => mb_substr($e->getMessage(), 0, 200)]);
             }
-        } catch (\Throwable $e) {
-            logger()->warning('META_EXTRA_PIXEL_FAILED', ['error' => mb_substr($e->getMessage(), 0, 200)]);
         }
     }
 }
