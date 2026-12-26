@@ -137,6 +137,51 @@ class FinanceTest extends TestCase
         $this->assertEquals(3, $r['ad_spend_unconverted']);
     }
 
+    public function test_products_ads_courier_breakdowns_and_month_close(): void
+    {
+        $today = now('Asia/Dhaka')->toDateString();
+        $now = now('UTC')->format('Y-m-d H:i:s');
+        $this->order(['status' => 'delivered', 'delivered_at' => $now, 'courier_charge' => 175, 'cod_charge' => 29.99, 'ad_id' => 'AD1']);
+        $this->order(['status' => 'returned', 'courier_charge' => 175, 'updated_at' => $now, 'ad_id' => 'AD1']);
+        $this->order(['status' => 'pending']);
+        DB::table('ad_report_settings')->insert([['key' => 'currency', 'value' => 'BDT']]);
+        DB::table('ad_spend_daily')->insert(['day' => $today, 'ad_id' => 'AD1', 'ad_name' => 'Video 1', 'campaign_name' => 'Camp', 'spend' => 100, 'currency' => 'BDT']);
+        $h = $this->admin();
+        $call = fn (string $kind) => $this->postJson('/rest/v1/rpc/admin_finance_breakdown', ['_from' => $today, '_to' => $today, '_kind' => $kind], $h)->assertOk()->json();
+
+        $p = $call('products')['rows'];
+        $this->assertCount(1, $p);
+        $this->assertSame(1, $p[0]['units']);
+        $this->assertEquals(2999 - 2200 - 150, $p[0]['gross_profit']);
+        $this->assertSame(1, $p[0]['returned_units']);
+
+        $ads = collect($call('ads')['rows'])->keyBy('ad_id');
+        $this->assertEquals(100, $ads['AD1']['spend']);
+        $this->assertSame(1, $ads['AD1']['delivered']);
+        $this->assertSame(1, $ads['AD1']['returned']);
+        $this->assertEquals(444.01 - 325 - 100, $ads['AD1']['net_after_ads']);
+        $this->assertSame(1, $ads['']['placed'], 'orders without an ad id are one separate line');
+
+        $c = $call('courier');
+        $this->assertEquals(175, $c['courier_charges']);
+        $this->assertNull($c['waiting'], 'no payouts read yet');
+        $out = collect($c['zones'])->keyBy('zone')['outside_dhaka'];
+        $this->assertSame(1, $out['delivered']);
+        $this->assertSame(1, $out['returned']);
+
+        $this->postJson('/rest/v1/rpc/admin_finance_breakdown', ['_kind' => 'nope'], $h)->assertStatus(400);
+        // A month can be closed only when it is over; a past month keeps its numbers and can be reopened.
+        $prev = now('Asia/Dhaka')->startOfMonth()->subMonth()->format('Y-m');
+        $this->postJson('/rest/v1/rpc/admin_finance_close', ['_month' => substr($today, 0, 7)], $h)->assertStatus(400);
+        $this->postJson('/rest/v1/rpc/admin_finance_close', ['_month' => $prev], $h)->assertOk()->assertJsonPath('closed', true);
+        $list = $this->postJson('/rest/v1/rpc/admin_finance_closings', [], $h)->assertOk()->json();
+        $this->assertSame($prev, $list[0]['month']);
+        $this->assertSame($prev.'-01', $list[0]['snapshot']['from']);
+        $this->assertSame(1, DB::table('activity_logs')->where('action', 'finance_month_closed')->count());
+        $this->postJson('/rest/v1/rpc/admin_finance_close', ['_month' => $prev, '_reopen' => true], $h)->assertOk()->assertJsonPath('closed', false);
+        $this->assertSame(0, DB::table('finance_closings')->count());
+    }
+
     public function test_staff_can_type_the_courier_charge_and_customers_cannot_see_accounts(): void
     {
         $id = $this->order(['status' => 'delivered', 'delivered_at' => now('UTC')->format('Y-m-d H:i:s')]);
