@@ -159,7 +159,7 @@ class FinanceTest extends TestCase
         $this->assertEquals(100, $ads['AD1']['spend']);
         $this->assertSame(1, $ads['AD1']['delivered']);
         $this->assertSame(1, $ads['AD1']['returned']);
-        $this->assertEquals(444.01 - 325 - 100, $ads['AD1']['net_after_ads']);
+        $this->assertEqualsWithDelta(19.01, $ads['AD1']['net_after_ads'], 0.001);
         $this->assertSame(1, $ads['']['placed'], 'orders without an ad id are one separate line');
 
         $c = $call('courier');
