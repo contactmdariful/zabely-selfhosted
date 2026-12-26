@@ -280,3 +280,53 @@ export function fileToBase64(file: File): Promise<string> {
 }
 
 export const taka = (n: number | null | undefined) => `৳${Math.round(Number(n || 0)).toLocaleString('en-US')}`;
+
+export interface ProductProfitRow { product_id: string; name: string; orders: number; units: number; sales: number; cost: number; gross_profit: number; returned_units: number; missing_cost: boolean }
+export interface AdProfitRow {
+  ad_id: string; ad_name: string; adset_name: string; campaign_id: string; campaign_name: string; spend: number; clicks: number;
+  placed: number; delivered: number; returned: number; revenue: number; order_profit: number; return_loss: number; net_after_ads: number;
+}
+export interface CourierZoneRow { zone: 'inside_dhaka' | 'outside_dhaka'; delivered: number; returned: number; courier_charge: number; cod_charge: number; customer_paid: number; estimated: number; avg_charge: number; success_rate: number | null }
+export interface CourierMoney {
+  from: string; to: string; zones: CourierZoneRow[]; cash_collected: number; courier_charges: number; cod_charges: number;
+  received: number; payouts: number; waiting: number | null; in_transit_value: number;
+}
+interface BreakdownMap { products: { rows: ProductProfitRow[] }; ads: { rows: AdProfitRow[]; ad_spend_unconverted: number }; courier: CourierMoney }
+
+/** Products, ads or courier money for a range (accounting staff only). */
+export function useFinanceBreakdown<K extends keyof BreakdownMap>(kind: K, range: FinanceRange) {
+  return useQuery({
+    queryKey: ['finance-report', 'breakdown', kind, range.startDate, range.endDate],
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_finance_breakdown' as never, { _from: range.startDate, _to: range.endDate, _kind: kind } as never);
+      if (error) throw error;
+      return data as unknown as BreakdownMap[K];
+    },
+  });
+}
+
+export interface MonthClosing { month: string; net_profit: number; closed_at: string; closed_by: string | null; snapshot: FinanceReport & { courier?: CourierMoney } }
+
+export function useFinanceClosings() {
+  return useQuery({
+    queryKey: ['finance-report', 'closings'],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_finance_closings' as never, {} as never);
+      if (error) throw error;
+      return (data ?? []) as unknown as MonthClosing[];
+    },
+  });
+}
+
+export function useCloseMonth() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { month: string; reopen?: boolean }) => {
+      const { error } = await supabase.rpc('admin_finance_close' as never, { _month: v.month, ...(v.reopen ? { _reopen: true } : {}) } as never);
+      if (error) throw error;
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['finance-report', 'closings'] }),
+  });
+}

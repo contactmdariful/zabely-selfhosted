@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
-import { LayoutDashboard, BarChart3, ShoppingCart, Package, Users, RotateCcw, Receipt, Copy, Truck, Megaphone } from 'lucide-react';
+import { LayoutDashboard, Lock, TrendingUp, Boxes, BarChart3, ShoppingCart, Package, Users, RotateCcw, Receipt, Copy, Truck, Megaphone } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -16,18 +16,26 @@ import CustomerReportTab from '@/components/admin/reports/CustomerReportTab';
 import ReturnsReportTab from '@/components/admin/reports/ReturnsReportTab';
 import ExpenseReportTab from '@/components/admin/reports/ExpenseReportTab';
 import DuplicateOrderReportTab from '@/components/admin/reports/DuplicateOrderReportTab';
+import ProductsProfitTab from '@/components/admin/reports/ProductsProfitTab';
+import AdsProfitTab from '@/components/admin/reports/AdsProfitTab';
+import CourierMoneyTab from '@/components/admin/reports/CourierMoneyTab';
+import MonthCloseTab from '@/components/admin/reports/MonthCloseTab';
 import CourierOutcomeTab from '@/components/admin/reports/CourierOutcomeTab';
 
 const groups = [
   { title: 'Money', items: [
     { key: 'overview', label: 'Overview', hint: 'How are we doing?', icon: LayoutDashboard },
     { key: 'pnl', label: 'Profit & Loss', hint: 'Every cost, by day / week / month', icon: BarChart3 },
-    { key: 'sources', label: 'Sources & Ads', hint: 'Which ads bring orders', icon: Megaphone },
-    { key: 'couriers', label: 'Courier', hint: 'Delivery results and charges', icon: Truck },
+    { key: 'adsprofit', label: 'Ads profit', hint: 'What each campaign and ad earned after its cost', icon: TrendingUp },
+    { key: 'products', label: 'Products', hint: 'Which products make money', icon: Boxes },
+    { key: 'courier', label: 'Courier & cash', hint: 'Delivery cost and what Steadfast owes you', icon: Truck },
     { key: 'expenses', label: 'Expenses', hint: 'Where money goes', icon: Receipt },
+    { key: 'close', label: 'Month close', hint: 'Check the month and close it', icon: Lock },
   ] },
   { title: 'Orders & stock', items: [
     { key: 'sales', label: 'Sales', hint: 'Orders and products sold', icon: ShoppingCart },
+    { key: 'sources', label: 'Sources & Ads', hint: 'Which ads bring orders, Meta connection', icon: Megaphone },
+    { key: 'couriers', label: 'Courier outcomes', hint: 'Delivered / returned by courier', icon: Truck },
     { key: 'returns', label: 'Returns', hint: 'Parcels that came back', icon: RotateCcw },
     { key: 'stock', label: 'Stock', hint: 'What is on the shelf', icon: Package },
   ] },
@@ -87,6 +95,10 @@ const Reports = () => {
         <main className="min-w-0 flex-1">
           {tab === 'overview' && <OverviewTab />}
           {tab === 'pnl' && <ProfitLossTab dateRange={dateRange} onDateChange={setDateRange} />}
+          {tab === 'adsprofit' && <AdsProfitTab dateRange={dateRange} onDateChange={setDateRange} />}
+          {tab === 'products' && <ProductsProfitTab dateRange={dateRange} onDateChange={setDateRange} />}
+          {tab === 'courier' && <CourierMoneyTab dateRange={dateRange} onDateChange={setDateRange} />}
+          {tab === 'close' && <MonthCloseTab />}
           {tab === 'sources' && <SourcesTab dateRange={dateRange} onDateChange={setDateRange} />}
           {tab === 'sales' && <SalesReportTab dateRange={dateRange} onDateChange={setDateRange} />}
           {tab === 'stock' && <StockReportTab />}

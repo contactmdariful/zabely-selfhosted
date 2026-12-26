@@ -7,8 +7,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { endOfMonth, format, startOfMonth, subDays, subMonths } from '@/lib/bdDate';
-import { taka, useFinanceReport, useFinanceSeries, type FinanceReport } from '@/hooks/useFinance';
-import { change, margin, periodLabel, previousRange } from '@/lib/financePeriod';
+import { taka, useFinanceReport, useFinanceSeries } from '@/hooks/useFinance';
+import { change, margin, needsAttention, periodLabel, previousRange } from '@/lib/financePeriod';
 
 type Preset = 'today' | 'yesterday' | 'week' | 'month' | 'last_month';
 const PRESETS: { key: Preset; label: string }[] = [
@@ -48,12 +48,6 @@ function Tile({ label, value, before, invert, sub, money = true }: { label: stri
     </Card>
   );
 }
-
-export const needsAttention = (f: FinanceReport) => [
-  f.ad_spend_unconverted > 0 ? { text: 'Ad spend is not counted yet: save the dollar rate in Sources & Ads.', to: '/admin/reports?tab=sources' } : null,
-  f.missing_cost_orders > 0 ? { text: `${f.missing_cost_orders} delivered order${f.missing_cost_orders === 1 ? ' has' : 's have'} no product cost.`, to: '/admin/products' } : null,
-  f.estimated_courier_orders > 0 ? { text: `${f.estimated_courier_orders} order${f.estimated_courier_orders === 1 ? ' uses' : 's use'} an estimated courier charge.`, to: '/admin/reports?tab=couriers' } : null,
-].filter(Boolean) as { text: string; to: string }[];
 
 /** The first page of Reports: how the business is doing right now, in a few numbers and one chart. */
 export default function OverviewTab() {
