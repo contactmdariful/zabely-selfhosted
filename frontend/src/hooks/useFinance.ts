@@ -57,6 +57,9 @@ export interface FinanceReport {
   other_income: number;
   expenses: number;
   expenses_by_category: { category: string; amount: number }[];
+  ad_spend: number;
+  /** Ad spend we could not convert to taka (no dollar rate saved). */
+  ad_spend_unconverted: number;
   net_profit: number;
   estimated_courier_orders: number;
   missing_cost_orders: number;
@@ -64,6 +67,39 @@ export interface FinanceReport {
   pipeline_value: number;
   config: FinanceConfig;
   orders?: FinanceOrderRow[];
+}
+
+export type SeriesBy = 'day' | 'week' | 'month';
+
+export interface FinanceSeriesRow {
+  start: string;
+  end: string;
+  in_progress?: boolean;
+  orders_placed: number;
+  delivered: number;
+  returned: number;
+  sales: number;
+  customer_shipping: number;
+  revenue: number;
+  goods_cost: number;
+  courier: number;
+  cod: number;
+  delivery_gap: number;
+  order_profit: number;
+  return_loss: number;
+  ad_spend: number;
+  other_income: number;
+  expenses: number;
+  net_profit: number;
+}
+
+export interface FinanceSeries {
+  by: SeriesBy;
+  from: string;
+  to: string;
+  rows: FinanceSeriesRow[];
+  total: Omit<FinanceSeriesRow, 'start' | 'end' | 'in_progress'>;
+  ad_spend_unconverted: number;
 }
 
 export interface FinanceRange { startDate: string; endDate: string }
@@ -80,6 +116,20 @@ export function useFinanceReport(range: FinanceRange, opts: { withOrders?: boole
     enabled: opts.enabled ?? true,
     staleTime: 60_000,
     queryFn: () => fetchReport(range.startDate, range.endDate, opts.withOrders),
+  });
+}
+
+/** One row per day / week (Saturday–Friday) / month for the range, plus a total row. */
+export function useFinanceSeries(range: FinanceRange, by: SeriesBy) {
+  return useQuery({
+    queryKey: ['finance-report', 'series', range.startDate, range.endDate, by],
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_finance_series' as never, { _from: range.startDate, _to: range.endDate, _by: by } as never);
+      if (error) throw error;
+      return data as unknown as FinanceSeries;
+    },
   });
 }
 

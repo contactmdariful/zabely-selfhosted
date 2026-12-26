@@ -98,6 +98,45 @@ class FinanceTest extends TestCase
         $this->assertEquals(5998, $r['pipeline_value']);
     }
 
+    public function test_ad_spend_is_taken_off_net_profit_and_series_buckets_by_day_week_month(): void
+    {
+        $today = now('Asia/Dhaka')->toDateString();
+        $now = now('UTC')->format('Y-m-d H:i:s');
+        $this->order(['status' => 'delivered', 'delivered_at' => $now, 'courier_charge' => 175, 'cod_charge' => 29.99]);
+        $this->order(['status' => 'returned', 'courier_charge' => 175, 'updated_at' => $now]);
+        $this->order(['status' => 'pending']);
+        DB::table('ad_report_settings')->insert([['key' => 'currency', 'value' => 'USD'], ['key' => 'fx_rate', 'value' => '100']]);
+        DB::table('ad_spend_daily')->insert(['day' => $today, 'ad_id' => '1', 'spend' => 3, 'currency' => 'USD']);
+        DB::table('expenses')->insert(['id' => (string) Str::uuid(), 'amount' => 50, 'expense_date' => $today]);
+
+        $r = $this->postJson('/rest/v1/rpc/admin_finance_report', ['_from' => $today, '_to' => $today], $this->admin())->assertOk()->json();
+        $this->assertEquals(300, $r['ad_spend']);
+        $this->assertEquals(0, $r['ad_spend_unconverted']);
+        // 2999−2200−150−175−29.99 = 444.01 ; return −325 ; expenses −50 ; ads −300
+        $this->assertEquals(-230.99, $r['net_profit']);
+
+        foreach (['day', 'week', 'month'] as $by) {
+            $s = $this->postJson('/rest/v1/rpc/admin_finance_series', ['_from' => $today, '_to' => $today, '_by' => $by], $this->admin())->assertOk()->json();
+            $this->assertSame($by, $s['by']);
+            $this->assertEquals(300, $s['total']['ad_spend']);
+            $this->assertEquals(-230.99, $s['total']['net_profit']);
+            $this->assertSame(3, $s['total']['orders_placed']);
+            $this->assertSame(1, $s['total']['delivered']);
+            $this->assertSame(1, $s['total']['returned']);
+            $this->assertCount(1, array_filter($s['rows'], fn ($row) => $row['in_progress']));
+            $this->assertEquals(-230.99, array_sum(array_column($s['rows'], 'net_profit')));
+        }
+        $week = $this->postJson('/rest/v1/rpc/admin_finance_series', ['_from' => $today, '_to' => $today, '_by' => 'week'], $this->admin())->json('rows.0');
+        $this->assertSame(6, \Carbon\CarbonImmutable::parse($week['start'])->dayOfWeek, 'weeks start on Saturday');
+        $this->assertSame(5, \Carbon\CarbonImmutable::parse($week['end'])->dayOfWeek, 'weeks end on Friday');
+
+        // Spend in dollars with no rate saved: not counted, and said so.
+        DB::table('ad_report_settings')->where('key', 'fx_rate')->delete();
+        $r = $this->postJson('/rest/v1/rpc/admin_finance_report', ['_from' => $today, '_to' => $today], $this->admin())->json();
+        $this->assertEquals(0, $r['ad_spend']);
+        $this->assertEquals(3, $r['ad_spend_unconverted']);
+    }
+
     public function test_staff_can_type_the_courier_charge_and_customers_cannot_see_accounts(): void
     {
         $id = $this->order(['status' => 'delivered', 'delivered_at' => now('UTC')->format('Y-m-d H:i:s')]);

@@ -20,7 +20,7 @@ final class Functions
 {
     public const NAMES = ['get_admin_auth_context', 'storefront_bootstrap', 'admin_dashboard_summary', 'public_order_number',
         'staff_product_costs', 'admin_list_review_phones', 'public_order_lookup_secure', 'confirm_incomplete_order',
-        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_stock_flow', 'admin_stock_orders', 'admin_add_order_item', 'admin_reserve_order_stock', 'admin_purge_orders', 'staff_order_return_requests', 'staff_set_return_request'];
+        'staff_receive_return', 'record_return_inspection', 'staff_set_follow_up', 'admin_finance_report', 'admin_finance_series', 'admin_order_finance', 'staff_set_courier_charge', 'admin_courier_payments', 'admin_orders_finance', 'admin_update_order_item_quantity', 'admin_undo_delivery', 'admin_update_order_item_price', 'admin_remove_order_item', 'public_add_to_recent_order', 'public_coupon_quote', 'admin_coupons', 'admin_coupon_save', 'admin_meta_event_stats', 'admin_stock_held', 'admin_stock_flow', 'admin_stock_orders', 'admin_add_order_item', 'admin_reserve_order_stock', 'admin_purge_orders', 'staff_order_return_requests', 'staff_set_return_request'];
 
     public function __construct(private readonly ?User $user) {}
 
@@ -719,6 +719,17 @@ final class Functions
         }
 
         return \App\Support\Finance\OrderFinance::report($from, $to, (bool) ($a['_with_orders'] ?? false));
+    }
+
+    /** Day / week / month rows of the same profit numbers, with a total row (Reports → Profit & Loss). */
+    public function admin_finance_series(array $a): array
+    {
+        $this->requireAccounting();
+        $day = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
+        $to = $day($a['_to'] ?? null) ?? now('Asia/Dhaka')->toDateString();
+        $from = $day($a['_from'] ?? null) ?? now('Asia/Dhaka')->startOfMonth()->toDateString();
+
+        return \App\Support\Finance\OrderFinance::series(min($from, $to), max($from, $to), (string) ($a['_by'] ?? 'day'));
     }
 
     /** Money breakdown of one order (order details). */

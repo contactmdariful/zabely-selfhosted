@@ -2,6 +2,8 @@
 
 namespace App\Support\Finance;
 
+use App\Support\Marketing\AdSpend;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,7 +55,7 @@ final class OrderFinance
         $scope($q);
         $list = $q->get(['o.id', 'o.order_number', 'o.status', 'o.total', 'o.shipping_cost', 'o.shipping_zone', 'o.created_at', 'o.delivered_at',
             'o.courier_charge', 'o.cod_charge', 'o.cod_collected', 'o.courier_charge_source', 'o.consignment_id', 'o.advance_payment_amount',
-            'o.advance_payment_status', 'i.goods', 'i.extra', 'i.missing_cost']);
+            'o.advance_payment_status', 'o.updated_at', 'o.ad_id', 'o.campaign_id', 'i.goods', 'i.extra', 'i.missing_cost']);
 
         return $list->map(fn ($o) => self::compute((array) $o, $cfg))->all();
     }
@@ -100,7 +102,8 @@ final class OrderFinance
 
         return [
             'id' => $o['id'], 'order_number' => $o['order_number'], 'status' => $status, 'kind' => $kind,
-            'created_at' => $o['created_at'], 'delivered_at' => $o['delivered_at'],
+            'created_at' => $o['created_at'], 'delivered_at' => $o['delivered_at'], 'updated_at' => $o['updated_at'] ?? null,
+            'ad_id' => $o['ad_id'] ?? null, 'campaign_id' => $o['campaign_id'] ?? null, 'shipping_zone' => $o['shipping_zone'] ?? null,
             'sales' => $r($sales), 'customer_shipping' => $r($customerShip), 'goods_cost' => $r($goods), 'extra_cost' => $r($extra),
             'courier_charge' => $kind === 'other' ? null : $r($courier),
             'courier_charge_known' => $courierKnown, 'courier_charge_source' => $o['courier_charge_source'],
@@ -136,6 +139,8 @@ final class OrderFinance
         $expenses = DB::table('expenses as e')->leftJoin('expense_categories as c', 'c.id', '=', 'e.category_id')
             ->whereBetween('e.expense_date', [$from, $to])->groupBy('c.name_en')->selectRaw('coalesce(c.name_en, ?) category, sum(e.amount) amount', ['Uncategorized'])->get();
         $expenseTotal = round((float) $expenses->sum('amount'), 2);
+        $ads = self::adSpendByDay($from, $to);
+        $adSpend = round(array_sum($ads['days']), 2);
 
         $out = [
             'from' => $from, 'to' => $to,
@@ -154,7 +159,9 @@ final class OrderFinance
             'other_income' => round($income, 2),
             'expenses' => $expenseTotal,
             'expenses_by_category' => $expenses->map(fn ($e) => ['category' => $e->category, 'amount' => round((float) $e->amount, 2)])->values()->all(),
-            'net_profit' => round($orderProfit + $returnLoss + $income - $expenseTotal, 2),
+            'ad_spend' => $adSpend,
+            'ad_spend_unconverted' => $ads['unconverted'],
+            'net_profit' => round($orderProfit + $returnLoss + $income - $expenseTotal - $adSpend, 2),
             'estimated_courier_orders' => count(array_filter([...$earned, ...$returned], fn ($r) => ! $r['courier_charge_known'])),
             'missing_cost_orders' => count(array_filter($earned, fn ($r) => $r['missing_cost'])),
             'pipeline_orders' => count($pipeline),
@@ -166,5 +173,147 @@ final class OrderFinance
         }
 
         return $out;
+    }
+
+    /** Meta ad spend per Dhaka day in taka (account currency × the saved dollar rate). `unconverted` = spend we could not convert (no rate saved). */
+    public static function adSpendByDay(string $from, string $to): array
+    {
+        $fx = AdSpend::get('fx_rate');
+        $fx = is_numeric($fx) && (float) $fx >= 1 ? (float) $fx : null;
+        $acct = strtoupper((string) AdSpend::get('currency'));
+        $days = [];
+        $unconverted = 0.0;
+        $rows = DB::table('ad_spend_daily')->whereBetween('day', [$from, $to])->groupBy('day', 'currency')->selectRaw('day, currency, sum(spend) spend')->get();
+        foreach ($rows as $r) {
+            $cur = strtoupper((string) ($r->currency ?: $acct ?: 'BDT'));
+            $rate = $cur === 'BDT' ? 1.0 : $fx;
+            if ($rate === null) {
+                $unconverted += (float) $r->spend;
+
+                continue;
+            }
+            $d = substr((string) $r->day, 0, 10);
+            $days[$d] = ($days[$d] ?? 0) + (float) $r->spend * $rate;
+        }
+
+        return ['days' => array_map(fn ($v) => round($v, 2), $days), 'unconverted' => round($unconverted, 2)];
+    }
+
+    private static function dhakaDay(?string $utc): ?string
+    {
+        return $utc ? CarbonImmutable::parse($utc, 'UTC')->setTimezone('Asia/Dhaka')->format('Y-m-d') : null;
+    }
+
+    /** First day of the bucket a Dhaka day belongs to. Weeks run Saturday to Friday. */
+    public static function bucketStart(string $day, string $by): string
+    {
+        $d = CarbonImmutable::parse($day, 'Asia/Dhaka');
+        if ($by === 'week') {
+            return $d->subDays(($d->dayOfWeek + 1) % 7)->format('Y-m-d');
+        }
+
+        return $by === 'month' ? $d->startOfMonth()->format('Y-m-d') : $d->format('Y-m-d');
+    }
+
+    public static function bucketEnd(string $start, string $by): string
+    {
+        $d = CarbonImmutable::parse($start, 'Asia/Dhaka');
+
+        return ($by === 'week' ? $d->addDays(6) : ($by === 'month' ? $d->endOfMonth() : $d))->format('Y-m-d');
+    }
+
+    /**
+     * One row per day / week / month for [from, to] (widened to whole buckets). Same rules as report(), bucketed by the day each amount counts on:
+     * delivered on the delivery day, returned on the return day, ads on the spend day, orders on the day they were placed.
+     */
+    public static function series(string $from, string $to, string $by = 'day'): array
+    {
+        $by = in_array($by, ['day', 'week', 'month'], true) ? $by : 'day';
+        $max = ['day' => 92, 'week' => 371, 'month' => 731][$by];
+        $today = now('Asia/Dhaka')->format('Y-m-d');
+        $to = min($to, $today);
+        if ($from > $to) {
+            $from = $to;
+        }
+        $from = max($from, CarbonImmutable::parse($to, 'Asia/Dhaka')->subDays($max - 1)->format('Y-m-d'));
+        $from = self::bucketStart($from, $by);
+        $to = self::bucketEnd(self::bucketStart($to, $by), $by);
+        $start = CarbonImmutable::parse("$from 00:00:00", 'Asia/Dhaka')->utc()->format('Y-m-d H:i:s.u');
+        $end = CarbonImmutable::parse("$to 23:59:59.999999", 'Asia/Dhaka')->utc()->format('Y-m-d H:i:s.u');
+
+        $blank = ['orders_placed' => 0, 'delivered' => 0, 'returned' => 0, 'sales' => 0.0, 'customer_shipping' => 0.0, 'revenue' => 0.0, 'goods_cost' => 0.0,
+            'courier' => 0.0, 'cod' => 0.0, 'delivery_gap' => 0.0, 'order_profit' => 0.0, 'return_loss' => 0.0, 'ad_spend' => 0.0, 'other_income' => 0.0, 'expenses' => 0.0];
+        $buckets = [];
+        for ($d = CarbonImmutable::parse($from, 'Asia/Dhaka'); $d->format('Y-m-d') <= $to; $d = $by === 'day' ? $d->addDay() : ($by === 'week' ? $d->addWeek() : $d->addMonth())) {
+            $k = $d->format('Y-m-d');
+            $buckets[$k] = ['start' => $k, 'end' => self::bucketEnd($k, $by)] + $blank;
+        }
+        $put = function (?string $day, string $k, float|int $v) use (&$buckets, $by) {
+            if ($day === null) {
+                return;
+            }
+            $b = self::bucketStart($day, $by);
+            if (isset($buckets[$b])) {
+                $buckets[$b][$k] += $v;
+            }
+        };
+
+        $earned = self::rows(fn ($q) => $q->whereIn('o.status', ['delivered', 'partial_delivered'])->whereRaw('coalesce(o.delivered_at, o.updated_at) between ? and ?', [$start, $end]));
+        foreach ($earned as $r) {
+            $day = self::dhakaDay($r['delivered_at'] ?? $r['updated_at']);
+            $put($day, 'delivered', 1);
+            $put($day, 'sales', $r['sales']);
+            $put($day, 'customer_shipping', $r['customer_shipping']);
+            $put($day, 'goods_cost', $r['goods_cost'] + $r['extra_cost']);
+            $put($day, 'courier', (float) $r['courier_charge']);
+            $put($day, 'cod', $r['cod_charge']);
+            $put($day, 'delivery_gap', (float) $r['delivery_gap']);
+            $put($day, 'order_profit', (float) $r['profit']);
+        }
+        $returned = self::rows(fn ($q) => $q->where('o.status', 'returned')->whereBetween('o.updated_at', [$start, $end]));
+        foreach ($returned as $r) {
+            $day = self::dhakaDay($r['updated_at']);
+            $put($day, 'returned', 1);
+            $put($day, 'return_loss', (float) $r['profit']);
+        }
+        $placed = DB::table('orders')->where('is_deleted', false)->whereBetween('created_at', [$start, $end])->pluck('created_at');
+        foreach ($placed as $c) {
+            $put(self::dhakaDay((string) $c), 'orders_placed', 1);
+        }
+        foreach (self::adSpendByDay($from, $to)['days'] as $day => $v) {
+            $put($day, 'ad_spend', $v);
+        }
+        foreach (DB::table('incomes')->whereBetween('income_date', [$from, $to])->get(['income_date', 'amount']) as $i) {
+            $put(substr((string) $i->income_date, 0, 10), 'other_income', (float) $i->amount);
+        }
+        foreach (DB::table('expenses')->whereBetween('expense_date', [$from, $to])->get(['expense_date', 'amount']) as $e) {
+            $put(substr((string) $e->expense_date, 0, 10), 'expenses', (float) $e->amount);
+        }
+
+        $rows = [];
+        $total = $blank;
+        foreach ($buckets as $b) {
+            $b['revenue'] = $b['sales'] + $b['customer_shipping'];
+            $b['net_profit'] = $b['order_profit'] + $b['return_loss'] + $b['other_income'] - $b['expenses'] - $b['ad_spend'];
+            foreach ($b as $k => $v) {
+                if (is_float($v)) {
+                    $b[$k] = round($v, 2);
+                }
+            }
+            foreach ($blank as $k => $_) {
+                $total[$k] += $b[$k];
+            }
+            $b['in_progress'] = $b['start'] <= $today && $b['end'] >= $today;
+            $rows[] = $b;
+        }
+        $total['revenue'] = $total['sales'] + $total['customer_shipping'];
+        $total['net_profit'] = $total['order_profit'] + $total['return_loss'] + $total['other_income'] - $total['expenses'] - $total['ad_spend'];
+        foreach ($total as $k => $v) {
+            if (is_float($v)) {
+                $total[$k] = round($v, 2);
+            }
+        }
+
+        return ['by' => $by, 'from' => $from, 'to' => $to, 'rows' => $rows, 'total' => $total, 'ad_spend_unconverted' => self::adSpendByDay($from, $to)['unconverted']];
     }
 }
