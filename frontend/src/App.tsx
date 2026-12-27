@@ -134,6 +134,8 @@ const AdminMenus = lazyRetry(() => import("./pages/admin/Menus"));
 const AdminReviews = lazyRetry(() => import("./pages/admin/Reviews"));
 const AdminCoupons = lazyRetry(() => import("./pages/admin/Coupons"));
 const AdminOffers = lazyRetry(() => import("./pages/admin/Offers"));
+const AdminPopups = lazyRetry(() => import("./pages/admin/Popups"));
+const OfferPopup = lazyRetry(() => import("@/components/storefront/OfferPopup"));
 const AdminLandingPages = lazyRetry(() => import("./pages/admin/LandingPages"));
 const AdminLandingTemplates = lazyRetry(() => import("./pages/admin/LandingTemplates"));
 const AdminLandingPerformance = lazyRetry(() => import("./pages/admin/LandingPerformance"));
@@ -283,6 +285,11 @@ const App = () => (
                 <ClarityRoot />
                 <TrackingHubRoot />
                 <IdlePrefetch />
+                <IdleMount timeout={4000}>
+                  <Suspense fallback={null}>
+                    <OfferPopup />
+                  </Suspense>
+                </IdleMount>
                 <AppErrorBoundary>
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
@@ -498,6 +505,14 @@ const App = () => (
                       element={
                         <ProtectedRoute>
                           <AdminOffers />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/popups"
+                      element={
+                        <ProtectedRoute>
+                          <AdminPopups />
                         </ProtectedRoute>
                       }
                     />
