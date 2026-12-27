@@ -20,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Replacements for the Supabase database triggers (run by the data API, RPCs and functions).
         \App\Support\Rest\Hooks\OrderTriggers::register();
+        \App\Support\Rest\Hooks\SeoTriggers::register();
 
         // "Authorization: Bearer <access_token>" from supabase-js. Anything that is not a valid,
         // unexpired token of an active session (including the public key) is treated as anon.
