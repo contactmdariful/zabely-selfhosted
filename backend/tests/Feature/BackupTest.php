@@ -61,7 +61,7 @@ class BackupTest extends TestCase
         $this->assertCount(1, $list);
         $this->assertSame('manual', $list[0]['kind']);
 
-        $dl = $this->post('/functions/v1/backup', ['action' => 'download', 'file' => $list[0]['name']], $admin + ['Accept' => 'application/json']);
+        $dl = $this->postJson('/functions/v1/backup', ['action' => 'download', 'file' => $list[0]['name']], $admin);
         $dl->assertOk();
         $this->assertStringContainsString('attachment', (string) $dl->headers->get('content-disposition'));
 

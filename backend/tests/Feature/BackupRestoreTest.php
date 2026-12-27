@@ -35,7 +35,7 @@ class BackupRestoreTest extends TestCase
         DB::table('customers')->insert(['id' => $cust, 'name' => "Rafi 'Ahmed' \"Q\"", 'phone' => '8801712345678']);
         $odd = "বাংলা ✓ line1\nline2 \\ back'slash \"quote\" 100% _x_";
         DB::table('site_settings')->insert(['id' => (string) Str::uuid(), 'key' => 'backup_probe', 'value' => json_encode(['t' => $odd]), 'updated_at' => now('UTC')]);
-        $mk = fn (string $status, string $num) => DB::table('orders')->insert(['id' => (string) Str::uuid(), 'customer_id' => $cust, 'order_number' => $num, 'status' => $status,
+        $mk = fn (string $status, ?string $num) => DB::table('orders')->insert(['id' => (string) Str::uuid(), 'customer_id' => $cust, 'order_number' => $num, 'status' => $status,
             'customer_name' => 'Rafi', 'customer_phone' => '8801712345678', 'customer_address' => $odd, 'subtotal' => 900.5, 'shipping_cost' => 60, 'total' => 960.5,
             'created_at' => '2026-12-01 10:00:00.123456']);
         $mk('pending', '5001');
