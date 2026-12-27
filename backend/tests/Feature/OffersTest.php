@@ -219,7 +219,7 @@ class OffersTest extends TestCase
         $q = $this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->json();
         $this->assertSame([$offerId, $cover, 99, 399], [$q['offer_id'], $q['product_id'], (int) $q['price'], (int) $q['regular_price']]);
         // already in the cart: nothing to offer
-        $this->assertNull($this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$cover], '_subtotal' => 399], ['apikey' => 'pk'])->assertOk()->json());
+        $this->assertSame('null', $this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$cover], '_subtotal' => 399], ['apikey' => 'pk'])->assertOk()->getContent());
 
         $plain = $this->place()->assertOk()->json();
         $this->assertEquals(6998, $plain['subtotal']);
@@ -240,7 +240,7 @@ class OffersTest extends TestCase
         $cover = $this->bumpProduct(0);
         $this->saveBump($admin, $cover)->assertOk();
         $offerId = DB::table('offers')->value('id');
-        $this->assertNull($this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->json());
+        $this->assertSame('null', $this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->getContent());
         // out of stock, a made-up id, and a different offer id: the order is just the cart
         $j = $this->place(['bump_offer_id' => $offerId, 'items' => [['product_id' => $this->rack, 'quantity' => 1, 'size' => null, 'color' => null]]])->assertOk()->json();
         $this->assertEquals(3499, $j['subtotal']);
@@ -255,7 +255,7 @@ class OffersTest extends TestCase
         $cover = $this->bumpProduct();
         $this->saveBump($admin, $cover, ['_config' => ['product_id' => $cover, 'price' => 99, 'min' => 5000]])->assertOk();
         $offerId = DB::table('offers')->value('id');
-        $this->assertNull($this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->json());
+        $this->assertSame('null', $this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 3499], ['apikey' => 'pk'])->assertOk()->getContent());
         $this->postJson('/rest/v1/rpc/public_order_bump', ['_product_ids' => [$this->rack], '_subtotal' => 6998], ['apikey' => 'pk'])->assertOk()->assertJsonPath('product_id', $cover);
         $this->save($admin)->assertOk(); // 5% from 5000
         $j = $this->place(['bump_offer_id' => $offerId])->assertOk()->json();
