@@ -339,14 +339,14 @@ const Inventory = () => {
     const matchesFilter =
       stockFilter === 'all' ||
       (stockFilter === 'low' && pv.stock <= LOW_STOCK_THRESHOLD && pv.stock > 0) ||
-      (stockFilter === 'out' && pv.stock === 0);
+      (stockFilter === 'out' && pv.stock <= 0);
 
     return matchesSearch && matchesFilter;
   });
 
   const stockStats = {
     total: productVariants?.length || 0,
-    outOfStock: productVariants?.filter((pv) => pv.stock === 0).length || 0,
+    outOfStock: productVariants?.filter((pv) => pv.stock <= 0).length || 0,
     lowStock: productVariants?.filter((pv) => pv.stock > 0 && pv.stock <= LOW_STOCK_THRESHOLD).length || 0,
     critical: productVariants?.filter((pv) => pv.stock > 0 && pv.stock <= CRITICAL_STOCK_THRESHOLD).length || 0,
   };
@@ -398,7 +398,7 @@ const Inventory = () => {
 
   const stockNumber = (pv: { id: string; stock: number }) => {
     const total = pv.stock + heldOf(pv.id);
-    const level = pv.stock === 0 ? 'out' : pv.stock <= CRITICAL_STOCK_THRESHOLD ? 'critical' : pv.stock <= LOW_STOCK_THRESHOLD ? 'low' : 'ok';
+    const level = pv.stock <= 0 ? 'out' : pv.stock <= CRITICAL_STOCK_THRESHOLD ? 'critical' : pv.stock <= LOW_STOCK_THRESHOLD ? 'low' : 'ok';
     const color = level === 'out' ? 'text-destructive' : level === 'critical' ? 'text-orange-600' : level === 'low' ? 'text-yellow-600' : 'text-green-700';
     return (
       <div className="flex flex-col items-end md:items-start">
@@ -444,7 +444,7 @@ const Inventory = () => {
         <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'add')} title="Add Stock" aria-label="Add stock">
           <Plus className="h-4 w-4 text-green-600" />
         </Button>
-        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'subtract')} title="Subtract Stock" aria-label="Subtract stock" disabled={pv.stock === 0}>
+        <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'subtract')} title="Subtract Stock" aria-label="Subtract stock" disabled={pv.stock <= 0}>
           <Minus className="h-4 w-4 text-red-600" />
         </Button>
         <Button variant={big ? 'outline' : 'ghost'} size="icon" className={cls} onClick={() => openAdjustModal(pv, 'set')} title="Set Stock" aria-label="Set stock">
