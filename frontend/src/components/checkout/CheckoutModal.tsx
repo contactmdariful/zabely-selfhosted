@@ -5,7 +5,7 @@ import { withDistrict, zoneForDistrict } from '@/lib/bdDistricts';
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
 import { useQuery } from '@tanstack/react-query';
 import { clearCoupon, getCoupon } from '@/lib/coupon';
-import { NO_OFFER, nextStepText, progressPercent, type OfferQuote } from '@/lib/offers';
+import { NO_OFFER, bumpText, nextStepText, progressPercent, type OfferQuote, type OrderBump } from '@/lib/offers';
 import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -226,7 +226,21 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   useEffect(() => { setSubmitError(null); }, [watchedName, phoneValue, watchedAddress, shippingZone]);
 
   const freeShipping = useCartFreeShipping(items.map((i) => i.productId));
-  const subtotal = getCartTotal();
+  const cartSubtotal = getCartTotal();
+  // Order bump (Marketing → Offers): one add-on the customer can tick. The server prices it again from the offer.
+  const [bumpOn, setBumpOn] = useState(false);
+  const bumpProductIds = items.map((i) => i.productId);
+  const { data: bump } = useQuery({
+    queryKey: ['order-bump', bumpProductIds.join(','), cartSubtotal],
+    enabled: isCheckoutOpen && cartSubtotal > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.rpc('public_order_bump' as never, { _product_ids: bumpProductIds, _subtotal: cartSubtotal } as never);
+      return (data as OrderBump | null) ?? null;
+    },
+  });
+  const bumpApplied = bumpOn && bump ? bump : null;
+  const subtotal = cartSubtotal + (bumpApplied ? bumpApplied.price : 0);
   // Coupon from the ad link: shown here, checked again by the server when the order is placed.
   const couponCode = getCoupon();
   const { data: couponQuote } = useQuery({
@@ -259,7 +273,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   const total = subtotal + shippingCost - couponDiscount - offerDiscount;
   // Regular price of the cart (each item's struck-out price where it has one) and what the offer saves.
   const regularTotal = items.reduce((sum, i) => sum + (i.comparePrice && i.comparePrice > i.price ? i.comparePrice : i.price) * i.quantity, 0);
-  const offerSaving = Math.max(0, Math.round(regularTotal - subtotal));
+  const offerSaving = Math.max(0, Math.round(regularTotal - cartSubtotal));
 
   // Draft persistence is local-only and cheap, so it stays on a short debounce.
   useEffect(() => {
@@ -311,6 +325,7 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
       riskScore: 0,
       isFlagged: false,
       couponCode: couponDiscount > 0 ? couponCode : null,
+      bumpOfferId: bumpApplied ? bumpApplied.offer_id : null,
     });
   };
 
@@ -558,8 +573,14 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                           )}
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">{offerSaving > 0 ? 'অফার মূল্য' : 'সাবটোটাল'}</span>
-                            <span className="font-semibold">{bnTaka(subtotal)}</span>
+                            <span className="font-semibold">{bnTaka(cartSubtotal)}</span>
                           </div>
+                          {bumpApplied && (
+                            <div className="flex justify-between" data-bump-line>
+                              <span className="text-muted-foreground">{bumpApplied.name}</span>
+                              <span className="font-semibold">{bnTaka(bumpApplied.price)}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
                             <span className={freeShipping || offerFreeShipping ? 'font-semibold text-primary' : ''}>{freeShipping || offerFreeShipping ? 'ফ্রি' : shippingZone ? bnTaka(shippingCost) : 'এলাকা বেছে নিন'}</span>
@@ -589,6 +610,17 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                             <span className="text-primary">{bnTaka(total)}</span>
                           </div>
                         </div>
+
+                      {bump && (
+                        <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 border-dashed p-3 text-sm touch-manipulation ${bumpOn ? 'border-primary bg-primary/5' : 'border-primary/40 bg-background'}`} data-order-bump>
+                          <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-primary" checked={bumpOn} disabled={submitting} onChange={(e) => setBumpOn(e.target.checked)} aria-label={bumpText(bump, bnTaka)} />
+                          {bump.image_url && <img src={bump.image_url} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-bold leading-snug">{bumpText(bump, bnTaka)}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{bump.name}{bump.regular_price > bump.price && <> · <span className="line-through">{bnTaka(bump.regular_price)}</span></>}</span>
+                          </span>
+                        </label>
+                      )}
 
                       <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={submitting} />
 
