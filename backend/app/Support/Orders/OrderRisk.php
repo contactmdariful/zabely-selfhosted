@@ -72,7 +72,7 @@ final class OrderRisk
         $blocked = $keys ? array_flip(array_map(fn ($v) => CustomerLookup::key((string) $v), array_merge(
             DB::table('blocked_entries')->where('type', 'phone')->pluck('value')->all(),
             DB::table('customers')->where('is_blocked', 1)->pluck('phone')->all()))) : [];
-        // Orders of the same numbers in the repeat-order window (cancelled and returned ones do not count as a repeat).
+        // Orders of the same numbers in the repeat-order window (finished orders, delivered or not, do not count as a repeat).
         $since = collect($orders)->min('created_at');
         $recent = [];
         if ($keys && $since) {
@@ -82,7 +82,7 @@ final class OrderRisk
                 array_push($variants, ...CustomerLookup::variants($k));
             }
             foreach (array_chunk($variants, 300) as $chunk) {
-                foreach (DB::table('orders')->whereIn('customer_phone', $chunk)->where('is_deleted', 0)->whereNotIn('status', ['abandoned', 'cancelled', 'returned'])
+                foreach (DB::table('orders')->whereIn('customer_phone', $chunk)->where('is_deleted', 0)->whereNotIn('status', ['abandoned', 'cancelled', 'returned', 'delivered', 'partial_delivered'])
                     ->where('created_at', '>=', $from)->get(['id', 'customer_phone', 'created_at']) as $r) {
                     $recent[CustomerLookup::key((string) $r->customer_phone)][] = [$r->id, $r->created_at];
                 }

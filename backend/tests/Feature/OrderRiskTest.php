@@ -41,9 +41,9 @@ class OrderRiskTest extends TestCase
             DB::table('customers')->insert(['id' => $cust, 'name' => 'Rafi', 'phone' => $phone]);
         }
         $id = (string) Str::uuid();
-        DB::table('orders')->insert(['id' => $id, 'customer_id' => $cust, 'order_number' => (string) random_int(1000, 99999), 'status' => $status,
+        DB::table('orders')->insert(array_merge(['id' => $id, 'customer_id' => $cust, 'order_number' => (string) random_int(1000, 99999), 'status' => $status,
             'customer_name' => 'Rafi Ahmed', 'customer_phone' => $phone, 'customer_address' => 'House 12, Road 5, Dhanmondi, Dhaka',
-            'subtotal' => $total, 'shipping_cost' => 0, 'total' => $total, 'created_at' => now('UTC')->subDays(5)->format('Y-m-d H:i:s.u')] + $extra);
+            'subtotal' => $total, 'shipping_cost' => 0, 'total' => $total, 'created_at' => now('UTC')->subDays(5)->format('Y-m-d H:i:s.u')], $extra));
 
         return $id;
     }
