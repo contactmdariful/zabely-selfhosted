@@ -58,6 +58,7 @@ import {
 } from 'lucide-react';
 import { format } from '@/lib/bdDate';
 import InventoryAnalytics from '@/components/admin/InventoryAnalytics';
+import StockCountDialog from '@/components/admin/StockCountDialog';
 
 const LOW_STOCK_THRESHOLD = 5;
 const CRITICAL_STOCK_THRESHOLD = 2;
@@ -108,6 +109,10 @@ const ADJUSTMENT_REASONS = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Reasons written by the system (purchases, counts) read better than their codes. */
+const SYSTEM_REASONS: Record<string, string> = { stock_count: 'Stock count', purchase_received: 'Purchase received', manual_order: 'Manual order', returned: 'Customer Return' };
+const reasonLabel = (r: string) => SYSTEM_REASONS[r] ?? ADJUSTMENT_REASONS.find((x) => x.value === r)?.label ?? r;
+
 const Inventory = () => {
   const [search, setSearch] = useState('');
   // ?filter=low|out opens the list already filtered (dashboard Stock card).
@@ -125,7 +130,7 @@ const Inventory = () => {
   const [isSendingAlert, setIsSendingAlert] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, userRoles } = useAuth();
 
   // Fetch all product variants with product, size, and color info
   const { data: productVariants, isLoading } = useQuery({
@@ -467,6 +472,14 @@ const Inventory = () => {
               Manage stock levels and track inventory changes
             </p>
           </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+          <StockCountDialog
+            canApply={(userRoles ?? []).some((r) => ['super_admin', 'admin', 'manager'].includes(r))}
+            variants={(productVariants ?? []).map((pv) => ({
+              id: pv.id, stock: pv.stock, held: heldOf(pv.id),
+              label: [pv.products.name_en, [pv.sizes?.name, pv.colors?.name].filter(Boolean).join(' / ')].filter(Boolean).join(' — '),
+            }))}
+          />
           <Button
             variant="outline"
             onClick={handleSendLowStockAlert}
@@ -480,6 +493,7 @@ const Inventory = () => {
             )}
             Send Stock Alert
           </Button>
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -642,7 +656,7 @@ const Inventory = () => {
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
                             <span className="font-medium">Size {adj.size}</span>
-                            <Badge variant="outline">{adj.reason}</Badge>
+                            <Badge variant="outline">{reasonLabel(adj.reason)}</Badge>
                           </div>
                           <p className="text-sm text-muted-foreground">
                             {adj.previous_stock} → {adj.new_stock} ({adj.adjustment >= 0 ? '+' : ''}{adj.adjustment})
@@ -812,7 +826,7 @@ const Inventory = () => {
                           <span className={`font-medium ${adj.adjustment >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                             {adj.adjustment >= 0 ? '+' : ''}{adj.adjustment}
                           </span>
-                          <Badge variant="outline" className="text-xs">{adj.reason}</Badge>
+                          <Badge variant="outline" className="text-xs">{reasonLabel(adj.reason)}</Badge>
                         </div>
                         <p className="text-sm text-muted-foreground">
                           {adj.previous_stock} → {adj.new_stock}
