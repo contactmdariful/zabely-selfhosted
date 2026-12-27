@@ -24,7 +24,7 @@ class HomePageController extends Controller
     use Concerns\ServesAppShell;
 
     /** Must match useBanners() in frontend/src/hooks/useSettings.ts. */
-    public const BANNER_SELECT = 'id,title_en,subtitle_en,image_url,mobile_image_url,link_url,sort_order,is_active,created_at,updated_at';
+    public const BANNER_SELECT = 'id,title_en,subtitle_en,image_url,mobile_image_url,link_url,placement,sort_order,is_active,created_at,updated_at';
 
     public function show(): \Symfony\Component\HttpFoundation\Response
     {
@@ -88,6 +88,8 @@ class HomePageController extends Controller
     /** Same URLs, srcset and sizes as HeroBanner's first slide, so the browser reuses this download. */
     private function bannerPreload(array $banners): string
     {
+        // Only the slider's banners (banner rows further down the page are not the first thing painted).
+        $banners = array_values(array_filter($banners, fn ($b) => ($b['placement'] ?? 'home_hero') === 'home_hero'));
         $first = $banners[0]['image_url'] ?? null;
         if (! $first) {
             return '';

@@ -53,6 +53,16 @@ class HomePageTest extends TestCase
         $this->assertStringNotContainsString('<link rel="stylesheet" crossorigin href="/assets/index-s.css">', $html);
     }
 
+    public function test_banner_rows_are_not_preloaded_as_the_first_slide(): void
+    {
+        DB::table('banners')->insert(['id' => (string) Str::uuid(), 'title_en' => 'Row banner', 'sort_order' => -1, 'is_active' => 1, 'placement' => 'home_strip',
+            'image_url' => 'https://zabely.com/storage/v1/object/public/branding/banners/strip.webp']);
+        $html = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('banners/big.webp?width=1200', $html); // the slider's first banner is still the preload
+        $this->assertStringNotContainsString('as="image" href="https://zabely.com/storage/v1/render/image/public/branding/banners/strip.webp', $html);
+        $this->assertStringContainsString('"placement":"home_strip"', $html); // the page data still carries it for the row
+    }
+
     public function test_phone_banner_images_get_their_own_preload(): void
     {
         DB::table('banners')->where('title_en', 'Big offer')->update(['mobile_image_url' => 'https://zabely.com/storage/v1/object/public/branding/banners/big-phone.webp']);
