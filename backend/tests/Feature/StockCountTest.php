@@ -92,7 +92,9 @@ class StockCountTest extends TestCase
     {
         $h = $this->login('admin');
         $order = (string) Str::uuid();
-        DB::table('orders')->insert(['id' => $order, 'order_number' => '9100', 'status' => 'pending', 'customer_name' => 'Rafi', 'customer_phone' => '8801733333333',
+        $cust = (string) Str::uuid();
+        DB::table('customers')->insert(['id' => $cust, 'name' => 'Rafi', 'phone' => '8801733333333']);
+        DB::table('orders')->insert(['id' => $order, 'customer_id' => $cust, 'order_number' => '9100', 'status' => 'pending', 'customer_name' => 'Rafi', 'customer_phone' => '8801733333333',
             'customer_address' => 'Dhaka', 'subtotal' => 3000, 'shipping_cost' => 60, 'total' => 3060, 'created_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
         DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $order, 'product_id' => $this->product, 'product_name' => 'Stool', 'quantity' => 2, 'product_price' => 1500, 'total' => 3000]);
         // Shelf has 10 sellable + 2 promised = 12 on hand. Counting 12 changes nothing; counting 11 takes one off the sellable stock.
