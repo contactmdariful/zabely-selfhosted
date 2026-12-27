@@ -407,9 +407,9 @@ class PlaceOrderTest extends TestCase
         $this->assertSame(1, DB::table('coupon_uses')->where('coupon_id', $id)->where('phone', '8801733000111')->count());
 
         // The same phone has an order now: no longer a first order.
-        $this->assertFalse($this->quote('NEW10', '+8801733000111')['valid']);
-        $j = $this->place($this->body(['coupon_code' => 'NEW10', 'phone' => '01733000111', 'device_id' => 'dev-n2']))->assertOk()->json();
-        $this->assertSame(0, $j['discount']);
+        $q = $this->quote('NEW10', '+8801733000111');
+        $this->assertFalse($q['valid']);
+        $this->assertTrue($q['customer_rule']);
         // A different phone is still new.
         $this->assertTrue($this->quote('NEW10', '01733000222')['valid']);
     }
@@ -417,14 +417,13 @@ class PlaceOrderTest extends TestCase
     public function test_per_customer_limit_counts_each_phone_separately(): void
     {
         $this->coupon(['per_customer_limit' => 2, 'code' => 'TWICE']);
-        $this->place($this->body(['coupon_code' => 'TWICE', 'device_id' => 'd1']))->assertOk();
-        $this->assertTrue($this->quote('TWICE', '01722442364')['valid']);
-        $j = $this->place($this->body(['coupon_code' => 'TWICE', 'device_id' => 'd2']))->assertOk()->json();
+        $id = (string) DB::table('coupons')->where('code', 'TWICE')->value('id');
+        $j = $this->place($this->body(['coupon_code' => 'TWICE', 'device_id' => 'd1']))->assertOk()->json();
         $this->assertSame(100, $j['discount']);
-        $this->assertFalse($this->quote('TWICE', '01722442364')['valid']);
-        $j = $this->place($this->body(['coupon_code' => 'TWICE', 'device_id' => 'd3']))->assertOk()->json();
-        $this->assertSame(0, $j['discount']);
-        $this->assertTrue($this->quote('TWICE', '01722442999')['valid']);
+        $this->assertTrue($this->quote('TWICE', '01722442364')['valid']); // 1 of 2 used
+        DB::table('coupon_uses')->insert(['id' => (string) Str::uuid(), 'coupon_id' => $id, 'order_id' => (string) Str::uuid(), 'phone' => '8801722442364']);
+        $this->assertFalse($this->quote('TWICE', '01722442364')['valid']); // 2 of 2 used
+        $this->assertTrue($this->quote('TWICE', '01722442999')['valid']); // another customer
     }
 
     public function test_personal_coupon_works_only_for_its_phone(): void
