@@ -60,7 +60,7 @@ class RedirectsTest extends TestCase
         $this->patchJson('/rest/v1/products?id=eq.'.$this->pid, ['slug' => 'portable-stool'], $h)->assertSuccessful();
         $this->assertSame('/product/portable-stool', DB::table('redirects')->where('from_path', '/product/stool')->value('to_path'));
         Cache::flush();
-        $this->get('/product/stool?utm_source=fb&fbclid=abc')->assertStatus(301)->assertRedirect('/product/portable-stool?utm_source=fb&fbclid=abc');
+        $this->get('/product/stool?utm_source=fb&fbclid=abc')->assertStatus(301)->assertRedirect('/product/portable-stool?fbclid=abc&utm_source=fb');
         $this->assertSame(1, (int) DB::table('redirects')->value('hits'));
         $this->get('/product/portable-stool')->assertOk();
         $this->get('/product/never-existed')->assertOk(); // still the app's own "not found"
