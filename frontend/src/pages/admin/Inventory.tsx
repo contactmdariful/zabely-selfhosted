@@ -474,7 +474,7 @@ const Inventory = () => {
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
           <StockCountDialog
-            canApply={userRoles.some((r) => ['super_admin', 'admin', 'manager'].includes(r))}
+            canApply={(userRoles ?? []).some((r) => ['super_admin', 'admin', 'manager'].includes(r))}
             variants={(productVariants ?? []).map((pv) => ({
               id: pv.id, stock: pv.stock, held: heldOf(pv.id),
               label: [pv.products.name_en, [pv.sizes?.name, pv.colors?.name].filter(Boolean).join(' / ')].filter(Boolean).join(' — '),

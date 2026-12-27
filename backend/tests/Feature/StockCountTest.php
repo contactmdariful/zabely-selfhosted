@@ -41,7 +41,7 @@ class StockCountTest extends TestCase
         return ['apikey' => 'pk', 'Authorization' => 'Bearer '.$token];
     }
 
-    private function count(array $h, array $lines, string $note = '')
+    private function apply(array $h, array $lines, string $note = '')
     {
         $this->app['auth']->forgetGuards();
 
@@ -55,11 +55,11 @@ class StockCountTest extends TestCase
 
     public function test_only_admin_roles_can_apply_a_count(): void
     {
-        $this->count($this->login('staff'), [['variant_id' => $this->variant, 'counted' => 3, 'expected' => 10]])->assertStatus(403);
+        $this->apply($this->login('staff'), [['variant_id' => $this->variant, 'counted' => 3, 'expected' => 10]])->assertStatus(403);
         $this->assertSame(10, $this->stock());
         $this->app['auth']->forgetGuards();
         $this->postJson('/rest/v1/rpc/admin_stock_count_apply', ['_lines' => []], ['apikey' => 'pk'])->assertStatus(401);
-        $this->count($this->login('manager'), [['variant_id' => $this->variant, 'counted' => 7, 'expected' => 10]])->assertOk();
+        $this->apply($this->login('manager'), [['variant_id' => $this->variant, 'counted' => 7, 'expected' => 10]])->assertOk();
         $this->assertSame(7, $this->stock());
     }
 
@@ -68,7 +68,7 @@ class StockCountTest extends TestCase
         $h = $this->login('admin');
         $other = (string) Str::uuid();
         DB::table('product_variants')->insert(['id' => $other, 'product_id' => $this->product, 'stock' => 4]);
-        $r = $this->count($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 10], ['variant_id' => $other, 'counted' => 4, 'expected' => 4]], 'Dec shelf check')->assertOk()->json();
+        $r = $this->apply($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 10], ['variant_id' => $other, 'counted' => 4, 'expected' => 4]], 'Dec shelf check')->assertOk()->json();
         $this->assertSame([['variant_id' => $this->variant, 'change' => 2]], $r['applied']);
         $this->assertSame(12, $this->stock());
         $this->assertSame(4, (int) DB::table('product_variants')->where('id', $other)->value('stock'));
@@ -82,7 +82,7 @@ class StockCountTest extends TestCase
     {
         $h = $this->login('admin');
         DB::table('product_variants')->where('id', $this->variant)->update(['stock' => 8]);
-        $r = $this->count($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 10]])->assertOk()->json();
+        $r = $this->apply($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 10]])->assertOk()->json();
         $this->assertSame([], $r['applied']);
         $this->assertSame([['variant_id' => $this->variant, 'reason' => 'changed', 'now' => 8]], $r['skipped']);
         $this->assertSame(8, $this->stock());
@@ -96,24 +96,24 @@ class StockCountTest extends TestCase
             'customer_address' => 'Dhaka', 'subtotal' => 3000, 'shipping_cost' => 60, 'total' => 3060, 'created_at' => now('UTC')->format('Y-m-d H:i:s.u')]);
         DB::table('order_items')->insert(['id' => (string) Str::uuid(), 'order_id' => $order, 'product_id' => $this->product, 'product_name' => 'Stool', 'quantity' => 2, 'product_price' => 1500, 'total' => 3000]);
         // Shelf has 10 sellable + 2 promised = 12 on hand. Counting 12 changes nothing; counting 11 takes one off the sellable stock.
-        $this->count($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 12]])->assertOk()->assertJsonPath('applied', []);
+        $this->apply($h, [['variant_id' => $this->variant, 'counted' => 12, 'expected' => 12]])->assertOk()->assertJsonPath('applied', []);
         $this->assertSame(10, $this->stock());
-        $this->count($h, [['variant_id' => $this->variant, 'counted' => 11, 'expected' => 12]])->assertOk()->assertJsonPath('applied.0.change', -1);
+        $this->apply($h, [['variant_id' => $this->variant, 'counted' => 11, 'expected' => 12]])->assertOk()->assertJsonPath('applied.0.change', -1);
         $this->assertSame(9, $this->stock());
         // A count lower than what orders hold never goes below zero.
-        $this->count($h, [['variant_id' => $this->variant, 'counted' => 0, 'expected' => 11]])->assertOk();
+        $this->apply($h, [['variant_id' => $this->variant, 'counted' => 0, 'expected' => 11]])->assertOk();
         $this->assertSame(0, $this->stock());
     }
 
     public function test_bad_lines_are_refused_and_nothing_is_applied(): void
     {
         $h = $this->login('admin');
-        $bad = fn (array $line) => $this->count($h, [['variant_id' => $this->variant, 'counted' => 5, 'expected' => 10], $line]);
+        $bad = fn (array $line) => $this->apply($h, [['variant_id' => $this->variant, 'counted' => 5, 'expected' => 10], $line]);
         $bad(['variant_id' => $this->variant, 'counted' => 1, 'expected' => 10])->assertStatus(400); // listed twice
         $bad(['variant_id' => 'nope', 'counted' => 1, 'expected' => 1])->assertStatus(400);
         $bad(['variant_id' => (string) Str::uuid(), 'counted' => -1, 'expected' => 1])->assertStatus(400);
         $bad(['variant_id' => (string) Str::uuid(), 'counted' => 1.5, 'expected' => 1])->assertStatus(400);
         $this->assertSame(10, $this->stock(), 'a bad line stops the whole count');
-        $this->count($h, [])->assertStatus(400);
+        $this->apply($h, [])->assertStatus(400);
     }
 }
