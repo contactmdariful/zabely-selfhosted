@@ -142,7 +142,8 @@ class SiteMailTest extends TestCase
     public function test_order_mails_go_to_staff_and_to_customers_with_an_address(): void
     {
         $this->brokenSmtp(['events' => ['admin_new_order' => ['on' => true], 'order_confirmed' => ['on' => true]]]);
-        $o = $this->order(['email' => 'rafi@example.com']);
+        $o = $this->order();
+        DB::table('customers')->where('id', $o->customer_id)->update(['email' => 'rafi@example.com']);
         SiteMail::notifyOrder(['new_status' => 'pending', 'order_id' => $o->id, 'order_created' => true], true);
         SiteMail::notifyOrder(['new_status' => 'pending', 'order_id' => $o->id, 'order_created' => true], true); // again: still once
         $this->assertSame(['boss@example.com'], DB::table('mail_messages')->where('kind', 'admin_new_order')->pluck('to_email')->all());
@@ -153,8 +154,9 @@ class SiteMailTest extends TestCase
         SiteMail::notifyOrder(['new_status' => 'confirmed', 'order_id' => $o->id], true);
         $this->assertSame(['rafi@example.com'], DB::table('mail_messages')->where('kind', 'order_confirmed')->pluck('to_email')->all());
 
-        // No address on the order: no customer mail.
+        // No address on the customer: no mail.
         $o2 = $this->order(['order_number' => '1002', 'status' => 'confirmed']);
+        DB::table('customers')->where('id', $o2->customer_id)->update(['email' => null]);
         SiteMail::notifyOrder(['new_status' => 'confirmed', 'order_id' => $o2->id], true);
         $this->assertSame(1, DB::table('mail_messages')->where('kind', 'order_confirmed')->count());
     }

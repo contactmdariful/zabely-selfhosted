@@ -137,7 +137,7 @@ export default function EmailSettings() {
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
               <div><CardTitle className="text-base">{e.label}</CardTitle>
-                <CardDescription>{e.to_staff ? 'Goes to the staff alert addresses above.' : 'Goes to the e-mail address on the order. Orders without one get no mail.'}</CardDescription></div>
+                <CardDescription>{e.to_staff ? 'Goes to the staff alert addresses above.' : 'Goes to the e-mail address saved on the customer. Customers without one get no mail.'}</CardDescription></div>
               <Switch aria-label={`${e.label} on`} checked={e.on} onCheckedChange={(v) => ev(key, { on: v })} />
             </div>
           </CardHeader>
@@ -151,7 +151,7 @@ export default function EmailSettings() {
           </CardContent>
         </Card>
       ))}
-      <p className="text-xs text-muted-foreground">Checkout does not ask for an e-mail address, so customer mails only go to orders that have one (for example orders added by your team). Staff alerts and password-reset mails work for everyone.</p>
+      <p className="text-xs text-muted-foreground">Checkout does not ask for an e-mail address, so customer mails only go to customers who have one saved on their profile. Staff alerts and password-reset mails work for everyone.</p>
       <Button onClick={onSave} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
 
       <Card>

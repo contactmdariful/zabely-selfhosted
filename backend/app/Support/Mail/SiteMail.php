@@ -324,7 +324,7 @@ final class SiteMail
                 self::toStaff('admin_new_order', $cfg, $order, $vars);
             }
             $key = 'order_'.$status;
-            $email = strtolower(trim((string) ($order->email ?? '')));
+            $email = strtolower(trim((string) ($order->customer_id ? DB::table('customers')->where('id', $order->customer_id)->value('email') : '')));
             if (isset($cfg['events'][$key]) && ! $cfg['events'][$key]['to_staff'] && $cfg['events'][$key]['on'] && filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $e = $cfg['events'][$key];
                 self::queue($key, "order:{$order->id}:$status", $email, self::render($e['subject'], $vars), self::render($e['body'], $vars), $order->id);
