@@ -55,7 +55,7 @@ export default function OrderDetailPage() {
   const openedStatus = useRef<string | null>(null);
   if (order && openedStatus.current === null) openedStatus.current = order.status;
   const notedThisVisit = useMemo(() => !!user && (notes ?? []).some((n) => n.user_id === user.id && new Date(`${n.created_at.replace(' ', 'T')}Z`).getTime() >= visitStart.current - 2000), [notes, user]);
-  const guardOn = team.requireNoteOnLeave && !!order && !order.is_deleted && order.status === 'pending' && openedStatus.current === 'pending' && !lock.locked && !notedThisVisit && !!notes;
+  const guardOn = team.requireNoteOnLeave && !!order && !order.is_deleted && order.status === 'pending' && openedStatus.current === 'pending' && !(order as { first_contact_at?: string | null }).first_contact_at && !lock.locked && !notedThisVisit && !!notes;
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   useLeaveGuard(guardOn, (proceed) => setLeaving(() => proceed), navigate);
   useEffect(() => { if (order) showAddress(orderPath(order)); }, [order?.id, order?.order_number]);
