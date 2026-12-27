@@ -51,6 +51,9 @@ class ProductPageController extends Controller
         try {
             $rev = (int) DB::table('storefront_revision')->where('id', 1)->value('rev');
             $data = Cache::remember('product-page:v2:'.$rev.':'.sha1($slug), 600, fn () => $this->load($slug) ?? false);
+            if (! $data && ($moved = $this->movedTo('/product/'.$slug))) {
+                return $moved;
+            }
             $html = $data ? $this->render($shell, $slug, $data) : $shell;
             $p = $data ? $data['row'] : null;
             $html = $this->withTrackingHints($html, $p ? ['id' => (string) $p['id'], 'name' => (string) ($p['name_en'] ?? ''),
