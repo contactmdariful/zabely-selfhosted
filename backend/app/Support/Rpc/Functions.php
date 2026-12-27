@@ -253,6 +253,22 @@ final class Functions
             'free_shipping' => $e['free_shipping_offer'] !== null, 'free_shipping_name' => $e['free_shipping_offer']->name ?? null, 'next' => $e['next']];
     }
 
+    /** The add-on checkout offers for this cart ("add this for ৳99"), or null. Display only: the server prices it again when the order is placed. */
+    public function public_order_bump(array $a): ?array
+    {
+        $ids = array_values(array_filter(is_array($a['_product_ids'] ?? null) ? $a['_product_ids'] : [], fn ($i) => is_string($i) && Str::isUuid($i)));
+        $sub = is_numeric($a['_subtotal'] ?? null) ? max(0, (int) round((float) $a['_subtotal'] * 100)) : 0;
+        $b = \App\Support\Orders\Offers::bumpFor(array_slice($ids, 0, 100), $sub);
+        if (! $b) {
+            return null;
+        }
+        $img = DB::table('product_images')->where('product_id', $b['product']->id)->orderBy('sort_order')->value('image_url');
+
+        return ['offer_id' => $b['offer']->id, 'product_id' => $b['product']->id, 'name' => $b['product']->name_en, 'image_url' => $img,
+            'price' => round($b['price_paisa'] / 100, 2), 'regular_price' => round((float) $b['product']->price, 2),
+            'headline' => \App\Support\Orders\Offers::config($b['offer'])['headline'] ?? ''];
+    }
+
     /** The offer rules with how often each was used, the discount given, and the average order value with and without it (last _days days). */
     public function admin_offers(array $a): array
     {
