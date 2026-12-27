@@ -5,6 +5,7 @@ import { withDistrict, zoneForDistrict } from '@/lib/bdDistricts';
 import { useCheckoutDraftCapture } from '@/hooks/useCheckoutDraftCapture';
 import { useQuery } from '@tanstack/react-query';
 import { clearCoupon, getCoupon } from '@/lib/coupon';
+import { NO_OFFER, nextStepText, progressPercent, type OfferQuote } from '@/lib/offers';
 import { unitPrice } from '@/lib/quantityTiers';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -225,9 +226,6 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
   useEffect(() => { setSubmitError(null); }, [watchedName, phoneValue, watchedAddress, shippingZone]);
 
   const freeShipping = useCartFreeShipping(items.map((i) => i.productId));
-  const shippingCost = freeShipping ? 0 : shippingZone
-    ? (shippingRates?.[shippingZone] ?? (shippingZone === 'inside_dhaka' ? 80 : 130))
-    : 0;
   const subtotal = getCartTotal();
   // Coupon from the ad link: shown here, checked again by the server when the order is placed.
   const couponCode = getCoupon();
@@ -241,7 +239,24 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
     },
   });
   const couponDiscount = couponQuote?.valid ? couponQuote.discount : 0;
-  const total = subtotal + shippingCost - couponDiscount;
+  // Offer rules (Marketing → Offers): a cart discount and / or free delivery. Display only; the server decides again.
+  const { data: offerQuoteData } = useQuery({
+    queryKey: ['offer-quote', subtotal, shippingZone, couponDiscount > 0],
+    enabled: isCheckoutOpen && subtotal > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.rpc('public_offer_quote' as never, { _subtotal: subtotal, _zone: shippingZone, _has_coupon: couponDiscount > 0 } as never);
+      return (data as OfferQuote | null) ?? NO_OFFER;
+    },
+  });
+  const offerQuote = offerQuoteData ?? NO_OFFER;
+  const offerFreeShipping = offerQuote.free_shipping && !freeShipping;
+  const shippingCost = freeShipping || offerFreeShipping ? 0 : shippingZone
+    ? (shippingRates?.[shippingZone] ?? (shippingZone === 'inside_dhaka' ? 80 : 130))
+    : 0;
+  const offerDiscount = Math.min(offerQuote.discount, Math.max(0, subtotal - couponDiscount));
+  const nudge = freeShipping && offerQuote.next?.kind === 'free_shipping' ? null : nextStepText(offerQuote.next, bnTaka);
+  const total = subtotal + shippingCost - couponDiscount - offerDiscount;
   // Regular price of the cart (each item's struck-out price where it has one) and what the offer saves.
   const regularTotal = items.reduce((sum, i) => sum + (i.comparePrice && i.comparePrice > i.price ? i.comparePrice : i.price) * i.quantity, 0);
   const offerSaving = Math.max(0, Math.round(regularTotal - subtotal));
@@ -547,12 +562,26 @@ const CheckoutModal = ({ inline = false, inlineActive = false, submitLabel }: { 
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
-                            <span className={freeShipping ? 'font-semibold text-primary' : ''}>{freeShipping ? 'ফ্রি' : shippingZone ? bnTaka(shippingCost) : 'এলাকা বেছে নিন'}</span>
+                            <span className={freeShipping || offerFreeShipping ? 'font-semibold text-primary' : ''}>{freeShipping || offerFreeShipping ? 'ফ্রি' : shippingZone ? bnTaka(shippingCost) : 'এলাকা বেছে নিন'}</span>
                           </div>
                           {couponDiscount > 0 && (
                             <div className="flex justify-between" data-coupon-line>
                               <span className="text-muted-foreground">কুপন {couponQuote?.code}</span>
                               <span className="font-semibold text-emerald-700">−{bnTaka(couponDiscount)}</span>
+                            </div>
+                          )}
+                          {offerDiscount > 0 && (
+                            <div className="flex justify-between" data-offer-line>
+                              <span className="text-muted-foreground">{offerQuote.discount_name || 'অফার'}</span>
+                              <span className="font-semibold text-emerald-700">−{bnTaka(offerDiscount)}</span>
+                            </div>
+                          )}
+                          {nudge && (
+                            <div className="pt-1" data-offer-nudge>
+                              <p className="text-[11px] font-semibold text-primary">{nudge}</p>
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progressPercent(subtotal, offerQuote.next)} aria-valuemin={0} aria-valuemax={100}>
+                                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progressPercent(subtotal, offerQuote.next)}%` }} />
+                              </div>
                             </div>
                           )}
                           <div className="mt-1.5 flex justify-between border-t pt-1.5 text-base font-bold">
