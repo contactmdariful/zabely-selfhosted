@@ -287,7 +287,7 @@ class PlaceOrderTest extends TestCase
         $this->assertSame(0, DB::table('orders')->count());
     }
 
-    public function test_placeholder_default_size_does_not_block_a_sized_product(): void
+    public function test_placeholder_default_size_is_treated_as_no_size(): void
     {
         $kg = (string) Str::uuid();
         DB::table('sizes')->insert([['id' => $kg, 'name' => '1 kg']]);
@@ -298,7 +298,8 @@ class PlaceOrderTest extends TestCase
         // The quick-add dialog sends "Default" when no size was picked.
         $j = $this->place($this->body(['items' => [['product_id' => $this->rack, 'quantity' => 1, 'size' => 'Default']]]))->assertOk()->json();
 
-        $this->assertSame(900, $j['subtotal']);
+        // No real size was named, so the product's price applies and the stock still comes off a variant.
+        $this->assertSame(3499, $j['subtotal']);
         $this->assertSame(4, (int) DB::table('product_variants')->where('id', $variant)->value('stock'));
     }
 
