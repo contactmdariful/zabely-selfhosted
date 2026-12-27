@@ -113,6 +113,7 @@ class PopupsTest extends TestCase
 
         $list = $this->postJson('/rest/v1/rpc/admin_popups', ['_days' => 30], $admin)->assertOk()->json();
         $this->assertSame([3, 1, 2], [$list['popups'][0]['views'], $list['popups'][0]['clicks'], $list['popups'][0]['closes']]);
+        $this->app['auth']->forgetGuards();
         $this->assertGreaterThanOrEqual(400, $this->postJson('/rest/v1/rpc/admin_popups', ['_days' => 30], ['apikey' => 'pk'])->status());
     }
 }
