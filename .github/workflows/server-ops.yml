@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, whatsapp-check]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, whatsapp-check, cron-show, cron-restore]
 
 jobs:
   run:
@@ -208,6 +208,26 @@ jobs:
           echo "== last scheduler runs (laravel log, whatsapp):"
           grep -hiE "whatsapp" storage/logs/laravel-*.log 2>/dev/null | tail -12 | cut -c1-260 | sed -E "s/[0-9]{10,}/<num>/g"
           echo "== connector log:"; ls storage/app/private/whatsapp 2>/dev/null | head; tail -15 storage/app/private/whatsapp/connector.log 2>/dev/null | sed -E "s/[0-9]{10,}/<num>/g" | cut -c1-220
+          SH
+              ;;
+            cron-show)
+              $S 'crontab -l 2>&1 | sed -E "s#/home/[^/ ]*/##g" | cut -c1-220; echo "-- spool:"; ls -la --time-style=+%F_%T /var/spool/cron/ 2>&1 | tail -3; echo "-- site apps:"; ls -d ~/*-app 2>/dev/null' ;;
+            cron-restore)
+              # Puts back the scheduler lines of the sites that share this cPanel, one per site, only if its line is missing.
+              $S 'bash -s' <<'SH'
+          PHP=/opt/cpanel/ea-php83/root/usr/bin/php
+          cur=$(crontab -l 2>/dev/null || true)
+          out="$cur"
+          for pair in "zabely-app:zabely-scheduler" "chinastore-app:chinastore-scheduler"; do
+            app=${pair%%:*}; mark=${pair##*:}
+            if [ -d "$HOME/$app/current" ] && ! echo "$cur" | grep -q "$mark"; then
+              out="$out
+          * * * * * cd $app/current && $PHP artisan schedule:run >> /dev/null 2>&1 # $mark"
+              echo "restored: $mark"
+            else echo "kept: $mark"; fi
+          done
+          printf '%s\n' "$out" | sed '/^$/d' | crontab -
+          echo "-- now:"; crontab -l | sed -E "s#/home/[^/ ]*/##g" | cut -c1-200
           SH
               ;;
             tracking-audit)
