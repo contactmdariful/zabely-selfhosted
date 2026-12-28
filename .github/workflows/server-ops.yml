@@ -199,7 +199,7 @@ jobs:
           echo "== last scheduler runs (laravel log, whatsapp):"
           grep -hiE "whatsapp" storage/logs/laravel-*.log 2>/dev/null | tail -12 | cut -c1-260 | sed -E "s/[0-9]{10,}/<num>/g"
           echo "== connector log:"; ls storage/app/private/whatsapp 2>/dev/null | head; tail -15 storage/app/private/whatsapp/connector.log 2>/dev/null | sed -E "s/[0-9]{10,}/<num>/g" | cut -c1-220
-SH
+          SH
               ;;
             tracking-audit)
               # Read-only, counts only (public log): orders, checkout requests and Meta event traffic since 9 Dec 12:00 Dhaka.
