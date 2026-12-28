@@ -7,7 +7,7 @@ on:
       action:
         description: 'What to do'
         type: choice
-        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check]
+        options: [autossl, cert-status, recent-errors, icons, meta-status, db-find, deletes, courier-payments, checkout-funnel, tracking-audit, courier-check, partial-check, whatsapp-check, cron-show, cron-restore]
 
 jobs:
   run:
@@ -175,6 +175,59 @@ jobs:
           echo "zone of real orders: ".DB::table("orders")->where("created_at",">=",$since)->where("status","<>","abandoned")->selectRaw("shipping_zone, count(*) n")->groupBy("shipping_zone")->pluck("n","shipping_zone")->toJson().PHP_EOL;
           '
           tail -n 2000 ~/zabely-app/shared/storage/logs/laravel-$(date -u +%F).log 2>/dev/null | grep -oE "OrderRejected[^\"]{0,120}" | sort | uniq -c | head
+          SH
+              ;;
+            whatsapp-check)
+              # Read-only: connector state, queue counts, settings switches, recent errors. Phone numbers and tokens are never printed.
+              $S 'bash -s' <<'SH'
+          cd ~/zabely-app/current
+          echo "== release: $(readlink ~/zabely-app/current | xargs basename)  cron: $(crontab -l 2>/dev/null | grep -c schedule:run) line(s)  load: $(cut -d" " -f1-3 /proc/loadavg)"
+          echo "== connector processes: $(ps -u "$USER" -o pid,etime,args 2>/dev/null | grep -E "whatsapp/dist|connector" | grep -v grep | sed -E "s#/home/[^ ]*/##g" | cut -c1-140)"
+          echo "== node binaries:"; ls /opt/alt/alt-nodejs*/root/usr/bin/node 2>/dev/null | tr "\n" " "; echo
+          echo "== dist: $(ls -la whatsapp/dist 2>/dev/null | tail -2 | awk "{print \$5, \$9}" | tr "\n" ";")"
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $c = App\Support\WhatsApp\WhatsApp::config();
+          $s = App\Support\WhatsApp\WhatsApp::status();
+          echo "enabled=", json_encode($c["enabled"]), " daily_limit=", $c["daily_limit"], " sent_today=", App\Support\WhatsApp\WhatsApp::sentToday(), " admin_numbers=", count(App\Support\WhatsApp\WhatsApp::adminPhones()), " own_admin_list=", count($c["admin_phones"]), "\n";
+          echo "events on: ", implode(",", array_keys(array_filter($c["events"], fn ($e) => $e["on"]))), "\n";
+          echo "connector: running=", json_encode($s["running"]), " state=", $s["state"], " build=", $s["build"], " expected_build=", App\Support\WhatsApp\WhatsApp::buildId(), " node=", basename((string) App\Support\WhatsApp\WhatsApp::nodeBinary()), " has_qr=", json_encode(!empty($s["qr"])), "\n";
+          echo "was-connected=", json_encode((bool) Cache::get("whatsapp:was-connected")), " down-since=", Cache::get("whatsapp:down-since") ? date("c", Cache::get("whatsapp:down-since")) : "-", "\n";
+          foreach (DB::table("whatsapp_messages")->selectRaw("status, kind, count(*) n, min(created_at) oldest, max(created_at) newest")->groupBy("status", "kind")->orderBy("status")->get() as $r) echo "queue ", $r->status, " ", $r->kind, " n=", $r->n, " oldest=", $r->oldest, " newest=", $r->newest, "\n";
+          foreach (DB::table("whatsapp_messages")->whereIn("status", ["failed", "queued", "no_whatsapp", "expired"])->orderByDesc("created_at")->limit(8)->get(["kind", "status", "attempts", "last_error", "created_at", "next_attempt_at"]) as $r) echo "recent ", json_encode($r), "\n";
+          echo "orders last 24h: ", DB::table("orders")->where("created_at", ">", now()->subDay())->count(), "\n";
+          '
+          echo "== cron line: $(crontab -l 2>/dev/null | grep schedule:run | sed -E "s#/home/[^/ ]*/##g" | cut -c1-200)"
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $t = microtime(true); $s = App\Support\WhatsApp\WhatsApp::status(); echo "status() took ", round((microtime(true) - $t) * 1000), " ms -> ", $s["state"], "\n";
+          $due = DB::table("whatsapp_messages")->where("status", "queued")->where("next_attempt_at", "<=", now())->count();
+          echo "due now=", $due, " now=", now()->toDateTimeString(), " tz=", config("app.timezone"), "\n";
+          foreach (DB::table("cache")->where("key", "like", "%schedule%")->get(["key", "expiration"]) as $r) echo "mutex ", substr($r->key, -16), " exp=", date("c", $r->expiration), "\n";
+          echo "scheduled whatsapp tasks: "; foreach (app(Illuminate\Console\Scheduling\Schedule::class)->events() as $e) if (str_contains((string) $e->description, "whatsapp") || str_contains((string) $e->description, "mail-dispatch")) echo $e->description, " ", $e->expression, "; "; echo "\n";
+          echo "latest rows touched: sent=", DB::table("whatsapp_messages")->where("status", "sent")->max("sent_at"), " mail_sent=", DB::table("information_schema.tables")->where("table_name", "mail_queue")->count(), "\n";'
+          for i in 1 2 3; do sleep 20; echo "tick $i: queued=$(/opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("whatsapp_messages")->where("status","queued")->count(), " sending=", DB::table("whatsapp_messages")->where("status","sending")->count();' 2>&1 | tail -1)"; done
+          echo "== last scheduler runs (laravel log, whatsapp):"
+          grep -hiE "whatsapp" storage/logs/laravel-*.log 2>/dev/null | tail -12 | cut -c1-260 | sed -E "s/[0-9]{10,}/<num>/g"
+          echo "== connector log:"; ls storage/app/private/whatsapp 2>/dev/null | head; tail -15 storage/app/private/whatsapp/connector.log 2>/dev/null | sed -E "s/[0-9]{10,}/<num>/g" | cut -c1-220
+          SH
+              ;;
+            cron-show)
+              $S 'crontab -l 2>&1 | sed -E "s#/home/[^/ ]*/##g" | cut -c1-220; echo "-- spool:"; ls -la --time-style=+%F_%T /var/spool/cron/ 2>&1 | tail -3; echo "-- site apps:"; ls -d ~/*-app 2>/dev/null' ;;
+            cron-restore)
+              # Puts back the scheduler lines of the sites that share this cPanel, one per site, only if its line is missing.
+              $S 'bash -s' <<'SH'
+          PHP=/opt/cpanel/ea-php83/root/usr/bin/php
+          cur=$(crontab -l 2>/dev/null || true)
+          out="$cur"
+          for pair in "zabely-app:zabely-scheduler" "chinastore-app:chinastore-scheduler"; do
+            app=${pair%%:*}; mark=${pair##*:}
+            if [ -d "$HOME/$app/current" ] && ! echo "$cur" | grep -q "$mark"; then
+              out="$out
+          * * * * * cd $app/current && $PHP artisan schedule:run >> /dev/null 2>&1 # $mark"
+              echo "restored: $mark"
+            else echo "kept: $mark"; fi
+          done
+          printf '%s\n' "$out" | sed '/^$/d' | crontab -
+          echo "-- now:"; crontab -l | sed -E "s#/home/[^/ ]*/##g" | cut -c1-200
           SH
               ;;
             tracking-audit)
