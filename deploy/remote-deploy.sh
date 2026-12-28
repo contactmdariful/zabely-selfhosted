@@ -158,7 +158,14 @@ fi
 # Only the real shop runs the scheduler: a test site never sends SMS, syncs couriers or raises alerts.
 if [ "$LIVE" = "1" ]; then
   LINE="* * * * * cd $APP/current && $PHP artisan schedule:run >> /dev/null 2>&1 # zabely-scheduler"
-  ( crontab -l 2>/dev/null | grep -v 'zabely-scheduler' || true; echo "$LINE" ) | crontab -
+  # The crontab is shared by every site on this cPanel account: if it cannot be read, leave it alone rather than
+  # rewrite it from nothing (that would drop the other sites' scheduler lines).
+  CUR=$(crontab -l 2>&1); RC=$?
+  if [ $RC -ne 0 ] && ! echo "$CUR" | grep -qi 'no crontab'; then
+    log "cron: could not read the crontab, left unchanged (re-run the deploy)"; exit 1
+  fi
+  ( printf '%s\n' "$CUR" | grep -v 'no crontab for' | grep -v 'zabely-scheduler' | sed '/^$/d' || true; echo "$LINE" ) | crontab -
+  crontab -l | grep -q 'zabely-scheduler' || { log "cron: the scheduler line was not saved"; exit 1; }
   log "cron installed"
 else
   log "test site: scheduler not installed"
