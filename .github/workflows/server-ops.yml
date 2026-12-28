@@ -196,6 +196,15 @@ jobs:
           foreach (DB::table("whatsapp_messages")->whereIn("status", ["failed", "queued", "no_whatsapp", "expired"])->orderByDesc("created_at")->limit(8)->get(["kind", "status", "attempts", "last_error", "created_at", "next_attempt_at"]) as $r) echo "recent ", json_encode($r), "\n";
           echo "orders last 24h: ", DB::table("orders")->where("created_at", ">", now()->subDay())->count(), "\n";
           '
+          echo "== cron line: $(crontab -l 2>/dev/null | grep schedule:run | sed -E "s#/home/[^/ ]*/##g" | cut -c1-200)"
+          /opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='
+          $t = microtime(true); $s = App\\Support\\WhatsApp\\WhatsApp::status(); echo "status() took ", round((microtime(true) - $t) * 1000), " ms -> ", $s["state"], "\n";
+          $due = DB::table("whatsapp_messages")->where("status", "queued")->where("next_attempt_at", "<=", now())->count();
+          echo "due now=", $due, " now=", now()->toDateTimeString(), " tz=", config("app.timezone"), "\n";
+          foreach (DB::table("cache")->where("key", "like", "%schedule%")->get(["key", "expiration"]) as $r) echo "mutex ", substr($r->key, -16), " exp=", date("c", $r->expiration), "\n";
+          echo "scheduled whatsapp tasks: "; foreach (app(Illuminate\\Console\\Scheduling\\Schedule::class)->events() as $e) if (str_contains((string) $e->description, "whatsapp") || str_contains((string) $e->description, "mail-dispatch")) echo $e->description, " ", $e->expression, "; "; echo "\n";
+          echo "latest rows touched: sent=", DB::table("whatsapp_messages")->where("status", "sent")->max("sent_at"), " mail_sent=", DB::table("information_schema.tables")->where("table_name", "mail_queue")->count(), "\n";'
+          for i in 1 2 3; do sleep 20; echo "tick $i: queued=$(/opt/cpanel/ea-php83/root/usr/bin/php artisan tinker --execute='echo DB::table("whatsapp_messages")->where("status","queued")->count(), " sending=", DB::table("whatsapp_messages")->where("status","sending")->count();' 2>&1 | tail -1)"; done
           echo "== last scheduler runs (laravel log, whatsapp):"
           grep -hiE "whatsapp" storage/logs/laravel-*.log 2>/dev/null | tail -12 | cut -c1-260 | sed -E "s/[0-9]{10,}/<num>/g"
           echo "== connector log:"; ls storage/app/private/whatsapp 2>/dev/null | head; tail -15 storage/app/private/whatsapp/connector.log 2>/dev/null | sed -E "s/[0-9]{10,}/<num>/g" | cut -c1-220
